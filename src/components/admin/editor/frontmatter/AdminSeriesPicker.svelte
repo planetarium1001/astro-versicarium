@@ -49,7 +49,7 @@ let creating = $state(false);
 let createName = $state('');
 let createError = $state('');
 
-const createFormId = `${id}-create-form`;
+const createFormId = $derived(`${id}-create-form`);
 const createSlug = $derived(slugifyEntryTitle(createName));
 const createSlugValid = $derived(isAdminSeriesSlugValid(createSlug));
 

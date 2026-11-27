@@ -176,7 +176,7 @@
   border-color: var(--admin-row-border);
 }
 
-.admin-date-field__day[aria-selected='true'] {
+.admin-date-field__day[aria-pressed='true'] {
   background: color-mix(in srgb, var(--admin-status-neutral-accent) 18%, var(--panel) 82%);
   font-weight: 600;
 }

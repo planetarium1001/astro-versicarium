@@ -48,7 +48,7 @@ let open = $state(false);
 let popoverStyle = $state('top: 0; left: 0;');
 let keyboard = $state<DateFieldKeyboardState>(createDateFieldKeyboardState({ open: false }));
 
-const popoverId = `${id}-popover`;
+const popoverId = $derived(`${id}-popover`);
 const grid = $derived(buildDateFieldMonthGrid({
   year: keyboard.viewYear,
   month: keyboard.viewMonth,
@@ -143,7 +143,7 @@ const handleFocusOut = (event: FocusEvent) => {
     aria-haspopup="dialog"
     aria-expanded={open}
     aria-controls={open ? popoverId : undefined}
-    aria-invalid={invalid ? 'true' : undefined}
+    data-invalid={invalid ? 'true' : undefined}
     aria-describedby={describedBy}
     {disabled}
     onclick={() => (open ? closePopover() : openPopover())}
@@ -190,7 +190,7 @@ const handleFocusOut = (event: FocusEvent) => {
             class="admin-date-field__day"
             type="button"
             tabindex="-1"
-            aria-selected={cell.dateText === value}
+            aria-pressed={cell.dateText === value}
             aria-label={cell.dateText}
             data-outside={cell.inMonth ? undefined : 'true'}
             data-today={cell.isToday ? 'true' : undefined}

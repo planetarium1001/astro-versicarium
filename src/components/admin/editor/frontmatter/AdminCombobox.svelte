@@ -62,7 +62,7 @@ let activeValue = $state<string | null>(null);
 let popoverStyle = $state('top: 0; left: 0;');
 let composing = false;
 
-const listboxId = `${id}-listbox`;
+const listboxId = $derived(`${id}-listbox`);
 const visibleItems = $derived(filterComboboxItems(items, open ? query : ''));
 
 const selectedLabel = $derived(value ? getComboboxItemLabel(items, value) : '');
@@ -111,6 +111,33 @@ const commitSelection = (nextValue: string) => {
   query = getComboboxItemLabel(items, nextValue);
   open = false;
   activeValue = null;
+};
+
+// 选项的「激活」：点击与键盘（Enter / 空格）走同一个函数，语义与视觉都只有一套。
+const activateOption = (item: ComboboxItem) => {
+  if (item.disabled) return;
+  commitSelection(item.value);
+};
+
+const activateCreate = () => {
+  closeList();
+  onCreateRequest();
+};
+
+const isActivationKey = (key: string) => key === 'Enter' || key === ' ';
+
+// listbox 里的选项不抢焦点（焦点始终在 input，键盘归约在 `combobox-keyboard.ts`），
+// 这里的 onkeydown 只为让选项本身具备键盘可达性语义：真被聚焦时 Enter / 空格能激活。
+const handleOptionKeydown = (event: KeyboardEvent, item: ComboboxItem) => {
+  if (!isActivationKey(event.key)) return;
+  event.preventDefault();
+  activateOption(item);
+};
+
+const handleCreateKeydown = (event: KeyboardEvent) => {
+  if (!isActivationKey(event.key)) return;
+  event.preventDefault();
+  activateCreate();
 };
 
 const handleInput = (event: Event & { currentTarget: HTMLInputElement }) => {
@@ -247,7 +274,8 @@ $effect(() => {
         data-active={item.value === activeValue ? 'true' : undefined}
         data-disabled={item.disabled ? 'true' : undefined}
         onpointerdown={(event) => event.preventDefault()}
-        onclick={() => { if (!item.disabled) commitSelection(item.value); }}
+        onclick={() => activateOption(item)}
+        onkeydown={(event) => handleOptionKeydown(event, item)}
       >
         <span>{item.label}</span>
         {#if item.meta}
@@ -264,7 +292,8 @@ $effect(() => {
         role="option"
         aria-selected="false"
         onpointerdown={(event) => event.preventDefault()}
-        onclick={() => { closeList(); onCreateRequest(); }}
+        onclick={activateCreate}
+        onkeydown={handleCreateKeydown}
       >
         {createLabel}
       </li>

@@ -52,10 +52,10 @@ const utcHintText = $derived(
     : ''
 );
 
-const timeId = `${id}-time`;
-const exactId = `${id}-exact`;
-const exactErrorId = `${id}-exact-error`;
-const utcHintId = `${id}-utc`;
+const timeId = $derived(`${id}-time`);
+const exactId = $derived(`${id}-exact`);
+const exactErrorId = $derived(`${id}-exact-error`);
+const utcHintId = $derived(`${id}-utc`);
 
 // 精确编辑框是本地草稿：只有解析成功才写回 value，避免把半截文本写进 frontmatter。
 let committedValue = $state(value);

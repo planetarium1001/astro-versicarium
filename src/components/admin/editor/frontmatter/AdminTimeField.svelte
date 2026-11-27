@@ -44,7 +44,7 @@ let menuButtonEl = $state<HTMLButtonElement | null>(null);
 let menuEl = $state<HTMLDivElement | null>(null);
 let menuStyle = $state('top: 0; left: 0;');
 
-const menuId = `${id}-quick`;
+const menuId = $derived(`${id}-quick`);
 
 $effect(() => {
   if (value === text) return;

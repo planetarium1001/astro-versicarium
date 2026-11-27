@@ -1557,11 +1557,21 @@ export const initAdminContentOrderMode = (
     const unit = grip.closest(SELECTORS.unit);
     if (!(item instanceof HTMLElement) || !(unit instanceof HTMLElement)) return;
 
+    // 指针捕获失败不能挡住拖拽：某些环境（旧 WebView、指针已失效、元素刚被替换）
+    // 会抛 NotFoundError，照旧用 root 上的 pointermove 继续即可。
+    try {
+      grip.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* 捕获失败仍可在 root 上收到 pointermove */
+    }
+
     // 按下即禁选：不等 6px 阈值——阈值之前那段位移已经会选中文本（D1）。
     event.preventDefault();
-    doc.getSelection?.()?.removeAllRanges();
-    item.setAttribute(ORDER_ARMED_ATTR, 'true');
-    doc.documentElement.setAttribute(ORDER_ARMED_ATTR, 'true');
+    try {
+      doc.getSelection?.()?.removeAllRanges();
+    } catch {
+      /* 选区 API 不可用时忽略：CSS 的 user-select:none 仍然生效 */
+    }
     const rect = item.getBoundingClientRect();
     pointerState = {
       grip,
@@ -1576,7 +1586,10 @@ export const initAdminContentOrderMode = (
       dragging: false,
       ghost: null
     };
-    grip.setPointerCapture?.(event.pointerId);
+    // 先建 session 再写 armed 属性：反过来的话，万一中途抛错会留下「armed 有、session 无」的残窗，
+    // 全页 user-select:none 与 grabbing 光标就再也回不来了。
+    item.setAttribute(ORDER_ARMED_ATTR, 'true');
+    doc.documentElement.setAttribute(ORDER_ARMED_ATTR, 'true');
     grip.focus({ preventScroll: true });
   };
 
@@ -2208,16 +2221,46 @@ export const initAdminContentOrderMode = (
     if (pointerState) endPointerDrag('cancel');
   };
 
+  /**
+   * 指针链路兜底：任何一步抛异常都不能把会话留在半途（否则 ghost / 占位 / 全局禁选会滞留，
+   * 作者看到的正是「拖不动、页面像卡住」）。异常一律取消本次拖拽并记录到控制台，不静默吞掉。
+   */
+  const guardPointer = <E extends Event>(handler: (event: E) => void) => (event: Event): void => {
+    try {
+      handler(event as E);
+    } catch (error) {
+      console.error('[admin-content-order] 拖拽处理出错，已取消本次移动', error);
+      try {
+        if (pointerState) endPointerDrag('cancel');
+      } catch {
+        /* 取消失败时不再继续抛：保证后续交互仍可用 */
+      }
+      // 收尾阶段抛错时 DOM 顺序可能已经变了：把编号、位次胶囊与控件状态重新对齐一次。
+      try {
+        renumberAll();
+        refreshControls();
+      } catch {
+        /* 复位也失败就到此为止，至少不要连带把页面卡住 */
+      }
+    }
+  };
+
   root.addEventListener('keydown', onKeyDown as EventListener);
-  root.addEventListener('pointerdown', onPointerDown as EventListener);
-  root.addEventListener('pointermove', onPointerMove as EventListener);
-  root.addEventListener('pointerup', onPointerUp as EventListener);
-  root.addEventListener('pointercancel', onPointerCancel as EventListener);
+  const pointerHandlers = {
+    down: guardPointer(onPointerDown) as EventListener,
+    move: guardPointer(onPointerMove) as EventListener,
+    up: guardPointer(onPointerUp) as EventListener,
+    cancel: guardPointer(onPointerCancel) as EventListener
+  };
+  root.addEventListener('pointerdown', pointerHandlers.down);
+  root.addEventListener('pointermove', pointerHandlers.move);
+  root.addEventListener('pointerup', pointerHandlers.up);
+  root.addEventListener('pointercancel', pointerHandlers.cancel);
   root.addEventListener('lostpointercapture', onLostPointerCapture as EventListener);
   root.addEventListener('dragstart', onDragStart as EventListener);
   root.addEventListener('click', onClick as EventListener);
-  win?.addEventListener('pointerup', onPointerUp as EventListener);
-  win?.addEventListener('pointercancel', onPointerCancel as EventListener);
+  win?.addEventListener('pointerup', pointerHandlers.up);
+  win?.addEventListener('pointercancel', pointerHandlers.cancel);
   exitLinks.forEach((link) => link.addEventListener('click', onExitClick as EventListener));
   win?.addEventListener('beforeunload', onBeforeUnload);
   win?.addEventListener('blur', onDragContextLost);
@@ -2243,15 +2286,15 @@ export const initAdminContentOrderMode = (
     for (const timer of restoredStatusTimers) win?.clearTimeout?.(timer);
     restoredStatusTimers.length = 0;
     root.removeEventListener('keydown', onKeyDown as EventListener);
-    root.removeEventListener('pointerdown', onPointerDown as EventListener);
-    root.removeEventListener('pointermove', onPointerMove as EventListener);
-    root.removeEventListener('pointerup', onPointerUp as EventListener);
-    root.removeEventListener('pointercancel', onPointerCancel as EventListener);
+    root.removeEventListener('pointerdown', pointerHandlers.down);
+    root.removeEventListener('pointermove', pointerHandlers.move);
+    root.removeEventListener('pointerup', pointerHandlers.up);
+    root.removeEventListener('pointercancel', pointerHandlers.cancel);
     root.removeEventListener('lostpointercapture', onLostPointerCapture as EventListener);
     root.removeEventListener('dragstart', onDragStart as EventListener);
     root.removeEventListener('click', onClick as EventListener);
-    win?.removeEventListener('pointerup', onPointerUp as EventListener);
-    win?.removeEventListener('pointercancel', onPointerCancel as EventListener);
+    win?.removeEventListener('pointerup', pointerHandlers.up);
+    win?.removeEventListener('pointercancel', pointerHandlers.cancel);
     exitLinks.forEach((link) => link.removeEventListener('click', onExitClick as EventListener));
     win?.removeEventListener('beforeunload', onBeforeUnload);
     win?.removeEventListener('blur', onDragContextLost);
