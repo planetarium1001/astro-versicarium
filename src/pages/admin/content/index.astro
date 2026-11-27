@@ -3,31 +3,54 @@ import AdminLayout from '../../../components/admin/AdminLayout.astro';
 import AdminIcon from '../../../components/admin/AdminIcon.astro';
 import AdminReadonlyNotice from '../../../components/admin/AdminReadonlyNotice.astro';
 import AdminShell from '../../../components/admin/AdminShell.astro';
+import AdminContentOrderBar from '../../../components/admin/content/AdminContentOrderBar.astro';
 import ContentRow from '../../../components/admin/content/ContentRow.astro';
 import {
   ADMIN_CONTENT_DRAFT_OPTIONS,
+  ADMIN_CONTENT_ORDER_MODE_VALUE,
   ADMIN_CONTENT_SORT_OPTIONS,
+  buildAdminContentOrderRows,
+  buildAdminContentSeriesView,
   getAdminContentConsolePageData,
   getAdminContentFilterHref,
   getAdminContentEntryListHref,
-  getAdminContentCollectionCapability
+  getAdminContentCollectionCapability,
+  getAdminContentOrderModeHref,
+  isAdminContentManualOrderCollection,
+  loadAdminContentOrderSession
 } from '../../../lib/admin-console/content';
 import type {
   AdminContentCollectionKey,
   AdminContentDraftFilter,
+  AdminContentIndexItem,
+  AdminContentManualOrderCollection,
   AdminContentScopeKey,
   AdminContentSortKey
 } from '../../../lib/admin-console/content';
 import type { AdminContentCreatableCollectionKey } from '../../../lib/admin-console/content-collections';
 import {
   buildAdminContentListSections,
-  buildAdminContentListProjectSections
+  buildAdminContentListProjectSections,
+  type AdminContentListSection,
+  type AdminContentSeriesGroup,
+  type AdminContentListStandaloneSection,
+  type AdminContentListVersionGroupSection
 } from '../../../lib/admin-console/content-series';
+import {
+  ADMIN_CONTENT_COLLECTION_COPY,
+  ADMIN_CONTENT_ORDER_COPY,
+  ADMIN_CONTENT_FIELD_COPY,
+  ADMIN_CONTENT_SERIES_ORDER_COPY,
+  getAdminContentCountLabel,
+  getAdminContentCountTitle,
+  getAdminContentEmptyMessage
+} from '../../../lib/admin-console/content-copy';
 import {
   ADMIN_CONTENT_CREATE_API_PATH,
   ADMIN_CONTENT_CREATE_VERSION_API_PATH,
   ADMIN_CONTENT_DELETE_API_PATH,
   ADMIN_CONTENT_ENTRY_API_PATH,
+  ADMIN_CONTENT_ORDER_API_PATH,
   ADMIN_CONTENT_BULK_STATUS_API_PATH,
   ADMIN_CONTENT_BULK_DELETE_API_PATH,
   ADMIN_CONTENT_BULK_EXPORT_API_PATH
@@ -44,25 +67,48 @@ const { settings } = getThemeSettings();
 const bitsDefaultAuthor = settings.page.bits.defaultAuthor;
 const { default: adminShellStylesHref } = await import('../../../styles/components/admin/shell.css?url');
 const contentHref = '/admin/content/';
+const pageTitle = '写作';
+const pageSubtitle = '内容区与条目';
+const searchPlaceholder = '搜索标题、标签或公开地址别名…';
 
 const loadContentDevState = async () => {
   const [
     { default: adminContentStylesHref },
-    { default: adminContentFilterMenusScriptHref }
+    { default: adminContentFilterMenusScriptHref },
+    { default: adminContentOrderModeScriptHref },
+    { default: adminContentMembershipScriptHref }
   ] = await Promise.all([
     import('../../../styles/components/admin/content/index.css?url'),
-    import('../../../scripts/admin-content/filter-menus.ts?url')
+    import('../../../scripts/admin-content/filter-menus.ts?url'),
+    import('../../../scripts/admin-content/order-mode.ts?url'),
+    import('../../../scripts/admin-content/membership-bind.ts?url')
   ]);
+
+  const pageData = await getAdminContentConsolePageData(Astro.url.searchParams);
+  // 普通 blog 列表也要顺序快照（行内置顶开关要写 pinned）；projects 只在排序模式里读。
+  const orderSessionCollection = pageData.mode === 'collection'
+    && isAdminContentManualOrderCollection(pageData.collection)
+    ? pageData.collection
+    : null;
+  const shouldLoadOrderSession = orderSessionCollection !== null
+    && (pageData.filterState.isManualOrder || orderSessionCollection === 'blog');
+  const orderSession = shouldLoadOrderSession && orderSessionCollection
+    ? await loadAdminContentOrderSession(orderSessionCollection)
+    : null;
 
   return {
     stylesHref: [adminShellStylesHref, adminContentStylesHref],
     filterMenusScriptHref: adminContentFilterMenusScriptHref,
-    pageData: await getAdminContentConsolePageData(Astro.url.searchParams)
+    orderModeScriptHref: adminContentOrderModeScriptHref,
+    membershipScriptHref: adminContentMembershipScriptHref,
+    pageData,
+    orderSession
   };
 };
 
 const contentDevState = shouldShowContentConsole ? await loadContentDevState() : null;
 const pageData = contentDevState?.pageData ?? null;
+const orderSession = contentDevState?.orderSession ?? null;
 // list-action island 仅在 DEV 下动态导入；生产构建跳过 Svelte 集成。
 let ContentListActionsIsland: any = null;
 let ContentBulkActionsIsland: any = null;
@@ -75,21 +121,54 @@ if (import.meta.env.DEV && pageData) {
   ContentBulkActionsIsland = actions[1].default;
 }
 const adminStylesHref = contentDevState?.stylesHref ?? adminShellStylesHref;
-const contentConsoleSubtitle = '内容管理';
 const resetHref = withBase(contentHref);
 const adminContentEntryEndpoint = withBase(ADMIN_CONTENT_ENTRY_API_PATH);
 const adminContentCreateEndpoint = withBase(ADMIN_CONTENT_CREATE_API_PATH);
 const adminContentCreateVersionEndpoint = withBase(ADMIN_CONTENT_CREATE_VERSION_API_PATH);
 const adminContentDeleteEndpoint = withBase(ADMIN_CONTENT_DELETE_API_PATH);
+const adminContentOrderEndpoint = withBase(ADMIN_CONTENT_ORDER_API_PATH);
 const adminContentBulkStatusEndpoint = withBase(ADMIN_CONTENT_BULK_STATUS_API_PATH);
 const adminContentBulkDeleteEndpoint = withBase(ADMIN_CONTENT_BULK_DELETE_API_PATH);
 const adminContentBulkExportEndpoint = withBase(ADMIN_CONTENT_BULK_EXPORT_API_PATH);
 const adminContentFilterMenusScriptHref = contentDevState?.filterMenusScriptHref ?? null;
-const shouldOpenContentFilters = pageData?.hasActiveFilters ?? false;
-const clearScopedStateHref = pageData && pageData.collection !== 'all'
+const adminContentOrderModeScriptHref = contentDevState?.orderModeScriptHref ?? null;
+const adminContentMembershipScriptHref = contentDevState?.membershipScriptHref ?? null;
+
+const isOrderMode = Boolean(pageData?.filterState.isManualOrder);
+const isSeriesView = Boolean(pageData?.filterState.series);
+const orderCollection = orderSession?.collection ?? null;
+// 排序模式 / 系列视图：一屏完整集合，不分页不筛选；其余模式照旧。
+const isOrderLikeMode = isOrderMode || isSeriesView;
+const collectionItems = pageData ? pageData.sections.flatMap((section) => section.items) : [];
+const orderRows = pageData && orderSession && isOrderMode
+  ? buildAdminContentOrderRows({ items: collectionItems, session: orderSession })
+  : [];
+const seriesView = pageData && pageData.collection === 'blog' && isSeriesView
+  ? buildAdminContentSeriesView({ items: collectionItems, slug: pageData.filterState.series ?? '' })
+  : null;
+// 内容系列层（口径 B）：只对 blog 非空；渲染在 blog 集合段里，是「独立文章 / 版本组」之外的额外一层。
+const contentSeriesGroups = pageData?.seriesGroups ?? [];
+const hasContentSeriesGroups = contentSeriesGroups.length > 0;
+const pinnedKeys = new Set(orderSession?.pinned ?? []);
+const orderStateJson = orderSession
+  ? JSON.stringify({
+      revision: orderSession.revision,
+      pinned: orderSession.pinned,
+      order: orderSession.order,
+      dates: orderSession.dates
+    })
+  : null;
+const shouldLoadOrderScript = Boolean(
+  pageData
+  && (isOrderMode || isSeriesView || hasContentSeriesGroups || pageData.collection === 'blog')
+);
+// 行内归属快捷操作在普通列表与系列视图里都可用；排序模式下隐藏行操作。
+const shouldLoadMembershipScript = Boolean(pageData && !isOrderMode);
+const scopedExitHref = pageData && pageData.collection !== 'all'
   ? withBase(getAdminContentEntryListHref(pageData.collection))
   : resetHref;
-const searchPlaceholder = '搜索标题、标签或 slug…';
+const shouldOpenContentFilters = pageData?.hasActiveFilters ?? false;
+const clearScopedStateHref = scopedExitHref;
 
 const getCollectionListHref = (collection: AdminContentCollectionKey): string =>
   withBase(getAdminContentEntryListHref(collection));
@@ -159,57 +238,86 @@ const hiddenFilterInputs = pageData && pageData.collection !== 'all'
   : [];
 const contentFilterMenuGroupName = 'admin-content-filter-menu';
 
-const getContentEmptyMessage = (sectionLabel: string): string => {
-  const query = pageData?.filterState.query.trim() ?? '';
-  if (query) return `${sectionLabel}中没有命中“${query}”的内容。`;
-  if (pageData?.hasActiveFilters) return `${sectionLabel}中没有符合当前筛选条件的内容。`;
-  return `${sectionLabel}中暂无内容。`;
-};
+const getContentEmptyMessage = (sectionLabel: string): string =>
+  getAdminContentEmptyMessage(
+    sectionLabel,
+    pageData?.filterState.query.trim() ?? '',
+    pageData?.hasActiveFilters ?? false
+  );
 
 const CONTENT_CREATE_ACTIONS = {
   blog: {
     attribute: 'data-admin-content-create-action',
-    label: '新建文章',
     collection: 'blog'
   },
   projects: {
     attribute: 'data-admin-content-projects-create-action',
-    label: '新建项目',
     collection: 'projects'
   },
   bits: {
     attribute: 'data-admin-content-bits-create-action',
-    label: '新建动态',
     collection: 'bits'
   },
   devlog: {
     attribute: 'data-admin-content-devlog-create-action',
-    label: '新建更新',
     collection: 'devlog'
   }
 } as const satisfies Record<
   AdminContentCreatableCollectionKey,
-  { attribute: string; label: string; collection: AdminContentCreatableCollectionKey }
+  { attribute: string; collection: AdminContentCreatableCollectionKey }
 >;
 
 const hasContentCreateAction = (
   collection: AdminContentCollectionKey
 ): collection is AdminContentCreatableCollectionKey =>
-  collection in CONTENT_CREATE_ACTIONS;
+  Object.prototype.hasOwnProperty.call(CONTENT_CREATE_ACTIONS, collection);
 
 const getContentCreateAction = (
   collection: AdminContentCollectionKey
 ): { attribute: string; label: string; collection: AdminContentCreatableCollectionKey } | null => {
   if (!hasContentCreateAction(collection)) return null;
-  return CONTENT_CREATE_ACTIONS[collection];
+  return {
+    ...CONTENT_CREATE_ACTIONS[collection],
+    // 新建入口文案单一来源：内容区名 + 前缀，不再各处手写「新建更新」。
+    label: ADMIN_CONTENT_COLLECTION_COPY[collection].createLabel
+  };
 };
+
+const getContentOrderEntryHref = (collection: AdminContentCollectionKey): string =>
+  withBase(getAdminContentOrderModeHref(collection as AdminContentManualOrderCollection));
+
+// 列表的子段类型收窄与「系列层只属于 blog」都放在 frontmatter：
+// 模板表达式里只写值，不写泛型类型注解（会与 Astro 表达式的 TS 解析相撞）。
+const getListStandaloneSection = (
+  sections: readonly AdminContentListSection<AdminContentIndexItem>[]
+): AdminContentListStandaloneSection<AdminContentIndexItem> | undefined =>
+  sections.find((contentSection) => contentSection.kind === 'standalone');
+
+const getListVersionGroupSection = (
+  sections: readonly AdminContentListSection<AdminContentIndexItem>[]
+): AdminContentListVersionGroupSection<AdminContentIndexItem> | undefined =>
+  sections.find((contentSection) => contentSection.kind === 'version-group');
+
+const getSectionSeriesGroups = (
+  collection: AdminContentCollectionKey,
+  groups: readonly AdminContentSeriesGroup<AdminContentIndexItem>[]
+): readonly AdminContentSeriesGroup<AdminContentIndexItem>[] =>
+  collection === 'blog' ? groups : [];
+
+// 总览（collection=all）与单集合视图共用「按集合分段渲染」的段头：
+// 只要是支持手工排序的集合，两种视图都在段头给出「调整顺序」入口，
+// 作者不必先猜到 ?collection=<blog|projects> 才能进排序模式。
+const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
+  Boolean(getAdminContentCollectionCapability(collection).manualOrder)
+  && !isOrderLikeMode
+  && (pageData?.mode === 'overview' || pageData?.mode === 'collection');
 ---
 
-<AdminLayout title="Content Console" stylesHref={adminStylesHref}>
+<AdminLayout title={pageTitle} stylesHref={adminStylesHref}>
   <AdminShell
     currentRoute="content"
-    title="Content Console"
-    subtitle={contentConsoleSubtitle}
+    title={pageTitle}
+    subtitle={pageSubtitle}
     showNav={shouldShowAdminNav}
   >
     {ContentListActionsIsland ? (
@@ -221,6 +329,7 @@ const getContentCreateAction = (
           createVersionEndpoint={adminContentCreateVersionEndpoint}
           deleteEndpoint={adminContentDeleteEndpoint}
           bitsDefaultAuthor={bitsDefaultAuthor}
+          dialogOptions={pageData?.dialogOptions}
         />
       </div>
     ) : null}
@@ -231,403 +340,690 @@ const getContentCreateAction = (
           class:list={[
             'admin-content-console',
             `admin-content-console--mode-${pageData.mode}`,
-            `admin-content-console--scope-${pageData.collection}`
+            `admin-content-console--scope-${pageData.collection}`,
+            isOrderMode && 'admin-content-console--manual-order',
+            isSeriesView && 'admin-content-console--series-view'
           ]}
           data-admin-content-root
+          data-admin-content-collection={pageData.collection}
+          data-admin-content-options={JSON.stringify(pageData.dialogOptions)}
+          data-admin-order-collection={orderCollection ?? undefined}
+          data-admin-order-endpoint={orderSession ? adminContentOrderEndpoint : undefined}
+          data-admin-entry-endpoint={orderSession || hasContentSeriesGroups ? adminContentEntryEndpoint : undefined}
+          data-admin-order-state={orderStateJson ?? undefined}
+          data-admin-order-mode={isOrderMode ? ADMIN_CONTENT_ORDER_MODE_VALUE : undefined}
+          data-admin-order-series={isSeriesView ? pageData.filterState.series : undefined}
         >
-          <form class="admin-content-toolbar" method="get">
-            <div class="admin-content-home-toolbar">
-              <h2 id="admin-content-home-title" class="admin-content-home-toolbar__title">内容管理</h2>
-              <span class="admin-content-home-toolbar__separator" aria-hidden="true">｜</span>
-
-              <input
-                id="admin-content-filter-toggle"
-                class="admin-sr-only admin-content-filter-toggle"
-                type="checkbox"
-                checked={shouldOpenContentFilters}
-              />
-              <label
-                class="admin-btn admin-btn--tool admin-btn--compact admin-content-filter-summary"
-                for="admin-content-filter-toggle"
-              >
-                <AdminIcon name="funnel" size={16} />
-                <span>筛选</span>
-                {
-                  pageData.hasActiveFilters ? (
-                    <span class="admin-content-filter-summary__count" aria-label={`当前结果数 ${pageData.filteredCount}`}>{pageData.filteredCount}</span>
-                  ) : null
-                }
-              </label>
-              <div class="admin-content-bulk-slot">
-                {ContentBulkActionsIsland ? (
-                  <ContentBulkActionsIsland
-                    entryEndpoint={adminContentEntryEndpoint}
-                    statusEndpoint={adminContentBulkStatusEndpoint}
-                    deleteEndpoint={adminContentBulkDeleteEndpoint}
-                    exportEndpoint={adminContentBulkExportEndpoint}
-                  />
-                ) : null}
-              </div>
-              <label class="admin-content-toolbar-search">
-                <span class="admin-sr-only">搜索</span>
-                <input
-                  class="admin-content-toolbar-search__input"
-                  type="search"
-                  name="q"
-                  value={pageData.filterState.query}
-                  placeholder={searchPlaceholder}
-                />
-                <AdminIcon name="search" size={17} />
-              </label>
-              {hiddenFilterInputs.map((input) => (
-                <input type="hidden" name={input.name} value={input.value} />
-              ))}
-
-              <div id="admin-content-filter-panel" class="admin-content-filter-panel">
-                <div class="admin-content-filter-bar">
-                  <div class="admin-content-filter-menus" aria-label="内容筛选">
-                    <details class="admin-content-filter-menu admin-content-filter-menu--scope" name={contentFilterMenuGroupName}>
-                      <summary class="admin-content-filter-trigger">
-                        <span>{pageData.collectionLabel}</span>
-                        <AdminIcon name="chevron-down" size={14} />
-                      </summary>
-                      <div class="admin-content-filter-menu__panel" aria-label="内容范围">
-                        {
-                          pageData.collectionOptions.map((option) => (
-                            <a
-                              class:list={[
-                                'admin-content-filter-option',
-                                option.value === pageData.filterState.collection && 'is-active'
-                              ]}
-                              href={getContentFilterHref({ collection: option.value })}
-                            >
-                              <span>{option.label}</span>
-                              <span class="admin-content-filter-option__count">{option.count}</span>
-                            </a>
-                          ))
-                        }
-                      </div>
-                    </details>
-
-                    {
-                      shouldEnableScopedFilterMenus ? (
-                        <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
-                          <summary class="admin-content-filter-trigger">
-                            <span>{currentDraftLabel}</span>
-                            <AdminIcon name="chevron-down" size={14} />
-                          </summary>
-                          <div class="admin-content-filter-menu__panel" aria-label="内容状态">
-                            {
-                              ADMIN_CONTENT_DRAFT_OPTIONS.map((option) => (
-                                <a
-                                  class:list={[
-                                    'admin-content-filter-option',
-                                    option.value === pageData.filterState.draft && 'is-active'
-                                  ]}
-                                  href={getContentFilterHref({ draft: option.value })}
-                                >
-                                  {getDraftFilterLabel(option.value)}
-                                </a>
-                              ))
-                            }
-                          </div>
-                        </details>
-                      ) : (
-                        <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
-                          <span>{currentDraftLabel}</span>
-                        </span>
-                      )
-                    }
-
-                    {
-                      shouldEnableScopedFilterMenus ? (
-                        <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
-                          <summary class="admin-content-filter-trigger">
-                            <span>{currentSortLabel}</span>
-                            <AdminIcon name="chevron-down" size={14} />
-                          </summary>
-                          <div class="admin-content-filter-menu__panel" aria-label="排序方式">
-                            {
-                              ADMIN_CONTENT_SORT_OPTIONS.map((option) => (
-                                <a
-                                  class:list={[
-                                    'admin-content-filter-option',
-                                    option.value === pageData.filterState.sort && 'is-active'
-                                  ]}
-                                  href={getContentFilterHref({ sort: option.value })}
-                                >
-                                  {option.label}
-                                </a>
-                              ))
-                            }
-                          </div>
-                        </details>
-                      ) : (
-                        <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
-                          <span>{currentSortLabel}</span>
-                        </span>
-                      )
-                    }
-
-                    {
-                      shouldEnableScopedFilterMenus ? (
-                        <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
-                          <summary class="admin-content-filter-trigger">
-                            <span>{currentYearLabel}</span>
-                            <AdminIcon name="chevron-down" size={14} />
-                          </summary>
-                          <div class="admin-content-filter-menu__panel" aria-label="内容年份">
-                            <a
-                              class:list={[
-                                'admin-content-filter-option',
-                                pageData.filterState.year === null && 'is-active'
-                              ]}
-                              href={getContentFilterHref({ year: null })}
-                            >
-                              全部年份
-                            </a>
-                            {
-                              pageData.yearOptions.map((option) => (
-                                <a
-                                  class:list={[
-                                    'admin-content-filter-option',
-                                    option.value === (pageData.filterState.year !== null ? String(pageData.filterState.year) : '') && 'is-active'
-                                  ]}
-                                  href={getContentFilterHref({ year: option.value })}
-                                >
-                                  <span>{option.label}</span>
-                                  <span class="admin-content-filter-option__count">{option.count}</span>
-                                </a>
-                              ))
-                            }
-                          </div>
-                        </details>
-                      ) : (
-                        <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
-                          <span>{currentYearLabel}</span>
-                        </span>
-                      )
-                    }
-                  </div>
-
-                  <div class="admin-content-filter-actions">
-                    {
-                      pageData.mode === 'entry' ? (
-                        <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={clearScopedStateHref}>清除定位</a>
-                      ) : pageData.mode === 'search' ? (
-                        <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={resetHref}>清除搜索</a>
-                      ) : pageData.collection !== 'all' ? (
-                        <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={clearScopedStateHref}>清除筛选</a>
-                      ) : null
-                    }
-                    {
-                      pageData.collection !== 'all' ? (
-                        <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={resetHref}>全部内容</a>
-                      ) : null
-                    }
-                  </div>
+          {
+            isOrderMode && orderSession ? (
+              <div class="admin-content-order-mode">
+                <div class="admin-content-order-banner" data-admin-order-banner>
+                  <p class="admin-content-order-banner__text">
+                    <strong>{ADMIN_CONTENT_ORDER_COPY.modeBanner}</strong>
+                    <span>拖动把手或用键盘调整次序，保存后写入 <code>_order.json</code>，公开端顺序随之更新。</span>
+                  </p>
+                  <a
+                    class="admin-btn admin-btn--ghost admin-btn--compact"
+                    href={scopedExitHref}
+                    data-admin-order-exit
+                  >
+                    退出排序
+                  </a>
                 </div>
+                <section class="admin-content-module" aria-labelledby="admin-content-order-title">
+                  <div class="admin-content-module__head">
+                    <h3 id="admin-content-order-title">
+                      <span>{ADMIN_CONTENT_COLLECTION_COPY[orderSession.collection].label}</span>
+                      <span class="admin-content-module__route">手工顺序</span>
+                    </h3>
+                  </div>
+                  {
+                    orderRows.length > 0 ? (
+                      <ol
+                        class="admin-content-list admin-content-order-list"
+                        data-admin-order-unit={orderSession.collection}
+                        aria-label={`${ADMIN_CONTENT_COLLECTION_COPY[orderSession.collection].label}手工顺序`}
+                      >
+                        {orderRows.map((row) => (
+                          <ContentRow
+                            item={row.item}
+                            mode="order"
+                            position={row.position}
+                            positionTotal={orderRows.length}
+                            pinned={row.pinned}
+                            orderKey={row.key}
+                            unitChip={row.unitChip}
+                          />
+                        ))}
+                      </ol>
+                    ) : (
+                      <p class="admin-content-empty">
+                        {getAdminContentEmptyMessage(ADMIN_CONTENT_COLLECTION_COPY[orderSession.collection].label, '', false)}
+                      </p>
+                    )
+                  }
+                </section>
+                <AdminContentOrderBar
+                  collection={orderSession.collection}
+                  exitHref={scopedExitHref}
+                  unitCount={orderRows.length}
+                  supportsReset={orderSession.collection === 'projects'}
+                />
               </div>
-            </div>
-          </form>
+            ) : isSeriesView ? (
+              <div class="admin-content-series-view">
+                <div class="admin-content-order-banner" data-admin-series-banner>
+                  <p class="admin-content-order-banner__text">
+                    <strong>系列视图：{seriesView?.name ?? pageData.filterState.series}</strong>
+                    <span>拖动把手或用键盘调整阅读次序，保存后写入 frontmatter 的 seriesOrder（10/20/30…）。</span>
+                  </p>
+                  <a class="admin-btn admin-btn--ghost admin-btn--compact" href={scopedExitHref} data-admin-order-exit>返回文章列表</a>
+                  <p id="admin-order-instructions" class="admin-sr-only">
+                    按空格拾起条目，用上下方向键移动，Home 与 End 到首尾，再按空格放下，Esc 取消。
+                  </p>
+                </div>
+                <section class="admin-content-module" aria-labelledby="admin-content-series-view-title">
+                  <div class="admin-content-module__head">
+                    <h3 id="admin-content-series-view-title">
+                      <span>{seriesView?.name ?? pageData.filterState.series}</span>
+                      <span class="admin-content-module__route">{seriesView ? `${seriesView.rows.length} 篇` : '0 篇'}</span>
+                    </h3>
+                  </div>
+                  {
+                    seriesView && seriesView.rows.length > 0 ? (
+                      <>
+                        <ol
+                          class="admin-content-list admin-content-order-list admin-content-order-list--series"
+                          data-admin-order-unit="blog"
+                          data-admin-order-series-list={pageData.filterState.series ?? ''}
+                          aria-label={`${seriesView.name}系列成员`}
+                        >
+                          {seriesView.rows.map((row) => (
+                            <ContentRow
+                              item={row.item}
+                              mode="series"
+                              position={row.position}
+                              positionTotal={seriesView.rows.length}
+                              orderKey={row.key}
+                              orderEntryId={row.entryId}
+                              seriesOrder={row.seriesOrder}
+                            />
+                          ))}
+                        </ol>
+                        {/* 系列视图与列表里的内容系列小节共用同一套显式保存控件（契约见 design 第 4 节）：
+                            控件必须在各自 unit 容器内被解析，因此紧跟在成员 <ol> 之后渲染，事件由单元 07 绑定。 */}
+                        <div
+                          class="admin-content-series-actions"
+                          data-admin-order-actions="series"
+                          data-admin-order-actions-scope={pageData.filterState.series ?? ''}
+                        >
+                          <p
+                            class="admin-content-series-actions__status"
+                            data-admin-order-status
+                            data-state="idle"
+                            hidden
+                          ></p>
+                          <span class="admin-content-series-actions__count" data-admin-order-count></span>
+                          <button
+                            type="button"
+                            class="admin-btn admin-btn--ghost admin-btn--compact"
+                            data-admin-order-undo
+                            disabled
+                          >{ADMIN_CONTENT_SERIES_ORDER_COPY.undo}</button>
+                          <button
+                            type="button"
+                            class="admin-btn admin-btn--secondary admin-btn--compact"
+                            data-admin-order-save
+                            disabled
+                          >{ADMIN_CONTENT_SERIES_ORDER_COPY.save}</button>
+                        </div>
+                      </>
+                    ) : (
+                      <p class="admin-content-empty">
+                        没有找到系列「{pageData.filterState.series}」中的文章。<a href={scopedExitHref}>返回文章列表</a>
+                      </p>
+                    )
+                  }
+                </section>
+              </div>
+            ) : (
+              <>
+                <form class="admin-content-toolbar" method="get">
+                  <div class="admin-content-home-toolbar">
+                    <h2 id="admin-content-home-title" class="admin-content-home-toolbar__title">{pageTitle}</h2>
+                    <span class="admin-content-home-toolbar__separator" aria-hidden="true">｜</span>
 
-          <div class="admin-content-modules">
-            {
-              pageData.sections.map((section) => {
-                const sectionTitleId = `admin-content-${section.collection}-title`;
-                const sectionCapability = getAdminContentCollectionCapability(section.collection);
-                const createAction = sectionCapability.create
-                  ? getContentCreateAction(section.collection)
-                  : null;
-                const shouldShowSectionCreateAction = Boolean(createAction);
-                const isSectionTitleLinked = pageData.mode === 'overview';
-                // projects 用项目稳定 slug 归并版本；其余 collection 按 blog versionGroup 分组。
-                const isProjectSection = section.collection === 'projects';
-                const sectionContentSections = isProjectSection
-                  ? []
-                  : buildAdminContentListSections(section.items);
-                const projectGroups = isProjectSection
-                  ? buildAdminContentListProjectSections(section.items).flatMap(
-                    (projectSection) => projectSection.groups
-                  )
-                  : [];
-                const sectionHasVersionGroups = sectionContentSections.some(
-                  (contentSection) => contentSection.kind === 'version-group'
-                );
-                return (
-                  <section class="admin-content-module" aria-labelledby={sectionTitleId}>
-                    <div class="admin-content-module__head">
-                      <h3 id={sectionTitleId}>
-                        {
-                          isSectionTitleLinked ? (
-                            <a
-                              class="admin-content-module__title-link"
-                              href={getCollectionListHref(section.collection)}
-                              title={`查看全部${section.collectionLabel}`}
-                            >
-                              <span>{section.collectionLabel}</span>
-                              {
-                                !sectionCapability.fixedPage ? (
-                                  <span class="admin-content-module__title-count">{section.filteredCount}</span>
-                                ) : null
-                              }
-                            </a>
-                          ) : (
-                            <span>{section.collectionLabel}</span>
-                          )
-                        }
-                        <span class="admin-content-module__route">{sectionCapability.consoleSectionHref}</span>
-                      </h3>
+                    <input
+                      id="admin-content-filter-toggle"
+                      class="admin-sr-only admin-content-filter-toggle"
+                      type="checkbox"
+                      checked={shouldOpenContentFilters}
+                    />
+                    <label
+                      class="admin-btn admin-btn--tool admin-btn--compact admin-content-filter-summary"
+                      for="admin-content-filter-toggle"
+                    >
+                      <AdminIcon name="funnel" size={16} />
+                      <span>筛选</span>
                       {
-                        shouldShowSectionCreateAction ? (
-                          <div class="admin-content-module__actions">
-                            {
-                              shouldShowSectionCreateAction && createAction ? (
-                                <button
-                                  class="admin-btn admin-btn--ghost admin-btn--compact admin-content-create-action"
-                                  type="button"
-                                  {...{ [createAction.attribute]: true }}
-                                  data-create-action-label={createAction.label}
-                                  data-create-collection={createAction.collection}
-                                  disabled
-                                >
-                                  <AdminIcon name="plus" size={13} strokeWidth={2.2} class="admin-content-create-action__icon" />
-                                  <span>{createAction.label}</span>
-                                </button>
-                              ) : null
-                            }
-                          </div>
+                        pageData.hasActiveFilters ? (
+                          <span class="admin-content-filter-summary__count" aria-label={`当前结果数 ${pageData.filteredCount}`}>{pageData.filteredCount}</span>
                         ) : null
                       }
+                    </label>
+                    <div class="admin-content-bulk-slot">
+                      {ContentBulkActionsIsland ? (
+                        <ContentBulkActionsIsland
+                          entryEndpoint={adminContentEntryEndpoint}
+                          statusEndpoint={adminContentBulkStatusEndpoint}
+                          deleteEndpoint={adminContentBulkDeleteEndpoint}
+                          exportEndpoint={adminContentBulkExportEndpoint}
+                        />
+                      ) : null}
                     </div>
+                    <label class="admin-content-toolbar-search">
+                      <span class="admin-sr-only">搜索</span>
+                      <input
+                        class="admin-content-toolbar-search__input"
+                        type="search"
+                        name="q"
+                        value={pageData.filterState.query}
+                        placeholder={searchPlaceholder}
+                      />
+                      <AdminIcon name="search" size={17} />
+                    </label>
+                    {hiddenFilterInputs.map((input) => (
+                      <input type="hidden" name={input.name} value={input.value} />
+                    ))}
 
-                    {
-                      section.items.length > 0 ? (
-                        <ol class="admin-content-list" aria-label={`${section.collectionLabel}内容条目`}>
+                    <div id="admin-content-filter-panel" class="admin-content-filter-panel">
+                      <div class="admin-content-filter-bar">
+                        <div class="admin-content-filter-menus" aria-label="内容筛选">
+                          <details class="admin-content-filter-menu admin-content-filter-menu--scope" name={contentFilterMenuGroupName}>
+                            <summary class="admin-content-filter-trigger">
+                              <span>{pageData.collectionLabel}</span>
+                              <AdminIcon name="chevron-down" size={14} />
+                            </summary>
+                            <div class="admin-content-filter-menu__panel" aria-label="内容区">
+                              {
+                                pageData.collectionOptions.map((option) => (
+                                  <a
+                                    class:list={[
+                                      'admin-content-filter-option',
+                                      option.value === pageData.filterState.collection && 'is-active'
+                                    ]}
+                                    href={getContentFilterHref({ collection: option.value })}
+                                  >
+                                    <span>{option.label}</span>
+                                    <span class="admin-content-filter-option__count">{option.count}</span>
+                                  </a>
+                                ))
+                              }
+                            </div>
+                          </details>
+
                           {
-                            isProjectSection ? (
-                              projectGroups.length > 0 ? (
-                                <>
-                                  <li class="admin-content-list-subhead" data-admin-content-subhead="project">
-                                    <span class="admin-content-list-subhead__label">项目</span>
-                                    <span class="admin-content-list-subhead__count">{projectGroups.length} 个项目</span>
-                                  </li>
-                                  {projectGroups.map((group) => (
-                                    <li
-                                      class="admin-content-series"
-                                      data-admin-content-project-group={group.projectSlug}
-                                    >
-                                      <details class="admin-content-series-details">
-                                        <summary class="admin-content-series-head">
-                                          <span class="admin-content-series-head__title">
-                                            <strong class="admin-content-series-head__name">{group.displayTitle}</strong>
-                                            <code class="admin-content-series-head__series">{group.projectSlug}</code>
-                                          </span>
-                                          <span class="admin-content-series-head__meta">
-                                            <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
-                                            <span class="admin-content-series-head__chevron" aria-hidden="true">
-                                              <AdminIcon name="chevron-down" size={14} />
-                                            </span>
-                                          </span>
-                                        </summary>
-                                        <ol
-                                          class="admin-content-series-versions"
-                                          aria-label={`${group.displayTitle}版本`}
-                                        >
-                                          {group.items.map((item) => <ContentRow item={item} />)}
-                                        </ol>
-                                      </details>
-                                    </li>
-                                  ))}
-                                </>
-                              ) : null
+                            shouldEnableScopedFilterMenus ? (
+                              <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
+                                <summary class="admin-content-filter-trigger">
+                                  <span>{currentDraftLabel}</span>
+                                  <AdminIcon name="chevron-down" size={14} />
+                                </summary>
+                                <div class="admin-content-filter-menu__panel" aria-label="内容状态">
+                                  {
+                                    ADMIN_CONTENT_DRAFT_OPTIONS.map((option) => (
+                                      <a
+                                        class:list={[
+                                          'admin-content-filter-option',
+                                          option.value === pageData.filterState.draft && 'is-active'
+                                        ]}
+                                        href={getContentFilterHref({ draft: option.value })}
+                                      >
+                                        {getDraftFilterLabel(option.value)}
+                                      </a>
+                                    ))
+                                  }
+                                </div>
+                              </details>
                             ) : (
-                              sectionContentSections.map((contentSection) => (
-                                <>
-                                  {contentSection.kind === 'standalone' ? (
-                                    <>
-                                      {sectionHasVersionGroups ? (
-                                        <li class="admin-content-list-subhead" data-admin-content-subhead="standalone">
-                                          <span class="admin-content-list-subhead__label">{contentSection.label}</span>
-                                          <span class="admin-content-list-subhead__count">{contentSection.count} 篇</span>
-                                        </li>
-                                      ) : null}
-                                      {contentSection.items.map((item) => <ContentRow item={item} />)}
-                                    </>
-                                  ) : (
-                                    <>
-                                      <li class="admin-content-list-subhead" data-admin-content-subhead="version-group">
-                                        <span class="admin-content-list-subhead__label">{contentSection.label}</span>
-                                        <span class="admin-content-list-subhead__count">{contentSection.count} 个版本组</span>
-                                      </li>
-                                      {contentSection.groups.map((group) => (
-                                        <li
-                                          class="admin-content-series"
-                                          data-admin-content-version-group={group.versionGroup}
-                                        >
-                                          <details class="admin-content-series-details">
-                                            <summary class="admin-content-series-head">
-                                              <span class="admin-content-series-head__title">
-                                                <strong class="admin-content-series-head__name">{group.displayTitle}</strong>
-                                                <code class="admin-content-series-head__series">{group.versionGroup}</code>
-                                              </span>
-                                              <span class="admin-content-series-head__meta">
-                                                <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
-                                                <span class="admin-content-series-head__chevron" aria-hidden="true">
-                                                  <AdminIcon name="chevron-down" size={14} />
-                                                </span>
-                                              </span>
-                                            </summary>
-                                            <ol
-                                              class="admin-content-series-versions"
-                                              aria-label={`${group.displayTitle}版本`}
-                                            >
-                                              {group.items.map((item) => <ContentRow item={item} />)}
-                                            </ol>
-                                          </details>
-                                        </li>
-                                      ))}
-                                    </>
-                                  )}
-                                </>
-                              ))
+                              <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
+                                <span>{currentDraftLabel}</span>
+                              </span>
                             )
                           }
-                        </ol>
-                      ) : (
-                        <p class="admin-content-empty">
-                          {getContentEmptyMessage(section.collectionLabel)}
-                        </p>
-                      )
-                    }
-                  </section>
-                );
-              })
-            }
-          </div>
 
-          {
-            pageData.pagination && pageData.pagination.totalPages > 1 ? (
-              <nav class="admin-content-pagination" aria-label="内容分页">
-                {pageData.pagination.hasPrev ? (
-                  <a class="admin-btn admin-btn--ghost admin-btn--compact" href={getContentPaginationHref(pageData.pagination.page - 1)}>上一页</a>
-                ) : (
-                  <span class="admin-btn admin-btn--ghost admin-btn--compact is-disabled" aria-disabled="true">上一页</span>
-                )}
-                <p class="admin-content-pagination__status">
-                  {pageData.pagination.page} / {pageData.pagination.totalPages}
-                </p>
-                {pageData.pagination.hasNext ? (
-                  <a class="admin-btn admin-btn--ghost admin-btn--compact" href={getContentPaginationHref(pageData.pagination.page + 1)}>下一页</a>
-                ) : (
-                  <span class="admin-btn admin-btn--ghost admin-btn--compact is-disabled" aria-disabled="true">下一页</span>
-                )}
-              </nav>
-            ) : null
+                          {
+                            shouldEnableScopedFilterMenus ? (
+                              <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
+                                <summary class="admin-content-filter-trigger">
+                                  <span>{currentSortLabel}</span>
+                                  <AdminIcon name="chevron-down" size={14} />
+                                </summary>
+                                <div class="admin-content-filter-menu__panel" aria-label="排序方式">
+                                  {
+                                    ADMIN_CONTENT_SORT_OPTIONS.map((option) => (
+                                      <a
+                                        class:list={[
+                                          'admin-content-filter-option',
+                                          option.value === pageData.filterState.sort && 'is-active'
+                                        ]}
+                                        href={getContentFilterHref({ sort: option.value })}
+                                      >
+                                        {option.label}
+                                      </a>
+                                    ))
+                                  }
+                                </div>
+                              </details>
+                            ) : (
+                              <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
+                                <span>{currentSortLabel}</span>
+                              </span>
+                            )
+                          }
+
+                          {
+                            shouldEnableScopedFilterMenus ? (
+                              <details class="admin-content-filter-menu" name={contentFilterMenuGroupName}>
+                                <summary class="admin-content-filter-trigger">
+                                  <span>{currentYearLabel}</span>
+                                  <AdminIcon name="chevron-down" size={14} />
+                                </summary>
+                                <div class="admin-content-filter-menu__panel" aria-label="发布年份">
+                                  <a
+                                    class:list={[
+                                      'admin-content-filter-option',
+                                      pageData.filterState.year === null && 'is-active'
+                                    ]}
+                                    href={getContentFilterHref({ year: null })}
+                                  >
+                                    全部年份
+                                  </a>
+                                  {
+                                    pageData.yearOptions.map((option) => (
+                                      <a
+                                        class:list={[
+                                          'admin-content-filter-option',
+                                          option.value === (pageData.filterState.year !== null ? String(pageData.filterState.year) : '') && 'is-active'
+                                        ]}
+                                        href={getContentFilterHref({ year: option.value })}
+                                      >
+                                        <span>{option.label}</span>
+                                        <span class="admin-content-filter-option__count">{option.count}</span>
+                                      </a>
+                                    ))
+                                  }
+                                </div>
+                              </details>
+                            ) : (
+                              <span class="admin-content-filter-trigger admin-content-filter-trigger--disabled" aria-disabled="true">
+                                <span>{currentYearLabel}</span>
+                              </span>
+                            )
+                          }
+                        </div>
+
+                        <div class="admin-content-filter-actions">
+                          {
+                            pageData.mode === 'entry' ? (
+                              <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={clearScopedStateHref}>清除定位</a>
+                            ) : pageData.mode === 'search' ? (
+                              <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={resetHref}>清除搜索</a>
+                            ) : pageData.collection !== 'all' ? (
+                              <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={clearScopedStateHref}>清除筛选</a>
+                            ) : null
+                          }
+                          {
+                            pageData.collection !== 'all' ? (
+                              <a class="admin-btn admin-btn--ghost admin-btn--compact admin-content-reset" href={resetHref}>全部内容区</a>
+                            ) : null
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </form>
+
+                <div class="admin-content-modules">
+                  {
+                    pageData.sections.map((section) => {
+                      const sectionTitleId = `admin-content-${section.collection}-title`;
+                      const sectionCapability = getAdminContentCollectionCapability(section.collection);
+                      const createAction = sectionCapability.create
+                        ? getContentCreateAction(section.collection)
+                        : null;
+                      const shouldShowSectionCreateAction = Boolean(createAction);
+                      const shouldShowOrderEntry = canEnterOrderMode(section.collection);
+                      const isSectionTitleLinked = pageData.mode === 'overview';
+                      // projects 用项目稳定 slug 归并版本；其余 collection 按 blog versionGroup 分组。
+                      const isProjectSection = section.collection === 'projects';
+                      const sectionContentSections = isProjectSection
+                        ? []
+                        : buildAdminContentListSections(section.items);
+                      const projectGroups = isProjectSection
+                        ? buildAdminContentListProjectSections(section.items).flatMap(
+                          (projectSection) => projectSection.groups
+                        )
+                        : [];
+                      const sectionHasVersionGroups = sectionContentSections.some(
+                        (contentSection) => contentSection.kind === 'version-group'
+                      );
+                      // 「内容系列」是 blog 段额外的一层（口径 B）：不改独立文章 / 版本组的语义与计数，
+                      // 同一篇文章因此可以既出现在系列小节，又出现在它的版本组小节里。
+                      const sectionSeriesGroups = getSectionSeriesGroups(
+                        section.collection,
+                        contentSeriesGroups
+                      );
+                      const standaloneSection = getListStandaloneSection(sectionContentSections);
+                      const versionGroupSection = getListVersionGroupSection(sectionContentSections);
+                      const countLabel = getAdminContentCountLabel(section.totalCount);
+                      const countTitle = getAdminContentCountTitle(section.totalCount);
+                      // 只有页面带顺序快照（blog 集合页）才渲染置顶开关；总览模式不渲染死按钮。
+                      const getRowPinned = (item: AdminContentIndexItem): boolean | undefined =>
+                        orderSession && section.collection === 'blog' && Boolean(item.orderKey)
+                          ? pinnedKeys.has(item.orderKey ?? '')
+                          : undefined;
+                      return (
+                        <section class="admin-content-module" aria-labelledby={sectionTitleId}>
+                          <div class="admin-content-module__head">
+                            <h3 id={sectionTitleId}>
+                              {
+                                isSectionTitleLinked ? (
+                                  <a
+                                    class="admin-content-module__title-link"
+                                    href={getCollectionListHref(section.collection)}
+                                    title={`查看全部${section.collectionLabel}`}
+                                  >
+                                    <span>{section.collectionLabel}</span>
+                                    <span class="admin-content-module__title-count" title={countTitle}>{countLabel}</span>
+                                  </a>
+                                ) : (
+                                  <>
+                                    <span>{section.collectionLabel}</span>
+                                    <span class="admin-content-module__title-count" title={countTitle}>{countLabel}</span>
+                                  </>
+                                )
+                              }
+                              <span class="admin-content-module__route">{sectionCapability.consoleSectionHref}</span>
+                            </h3>
+                            {
+                              (shouldShowSectionCreateAction || shouldShowOrderEntry) ? (
+                                <div class="admin-content-module__actions">
+                                  {
+                                    shouldShowOrderEntry ? (
+                                      <a
+                                        class="admin-btn admin-btn--ghost admin-btn--compact admin-content-order-entry"
+                                        href={getContentOrderEntryHref(section.collection)}
+                                        title={ADMIN_CONTENT_ORDER_COPY.entryTitle}
+                                        data-admin-content-order-entry
+                                      >
+                                        {ADMIN_CONTENT_ORDER_COPY.entryButton}
+                                      </a>
+                                    ) : null
+                                  }
+                                  {
+                                    shouldShowSectionCreateAction && createAction ? (
+                                      <button
+                                        class="admin-btn admin-btn--ghost admin-btn--compact admin-content-create-action"
+                                        type="button"
+                                        {...{ [createAction.attribute]: true }}
+                                        data-create-action-label={createAction.label}
+                                        data-create-collection={createAction.collection}
+                                        disabled
+                                      >
+                                        <AdminIcon name="plus" size={13} strokeWidth={2.2} class="admin-content-create-action__icon" />
+                                        <span>{createAction.label}</span>
+                                      </button>
+                                    ) : null
+                                  }
+                                </div>
+                              ) : null
+                            }
+                          </div>
+
+                          {
+                            section.items.length > 0 ? (
+                              <>
+                                {/* 内容系列行与 ?series= 系列视图共用同一份操作说明（把手 aria-describedby 指向它）。 */}
+                                {sectionSeriesGroups.length > 0 ? (
+                                  <p id="admin-order-instructions" class="admin-sr-only">
+                                    按空格拾起条目，用上下方向键移动，Home 与 End 到首尾，再按空格放下，Esc 取消。
+                                  </p>
+                                ) : null}
+                                <ol class="admin-content-list" aria-label={`${section.collectionLabel}内容条目`}>
+                                  {
+                                    isProjectSection ? (
+                                      projectGroups.length > 0 ? (
+                                        <>
+                                          <li class="admin-content-list-subhead" data-admin-content-subhead="project">
+                                            <span class="admin-content-list-subhead__label">项目</span>
+                                            <span class="admin-content-list-subhead__count">· {projectGroups.length} 个项目</span>
+                                          </li>
+                                          {projectGroups.map((group) => (
+                                            <li
+                                              class="admin-content-series"
+                                              data-admin-content-project-group={group.projectSlug}
+                                            >
+                                              <details class="admin-content-series-details">
+                                                <summary class="admin-content-series-head">
+                                                  <span class="admin-content-series-head__title">
+                                                    <span class="admin-sr-only">项目：</span>
+                                                    <strong class="admin-content-series-head__name">{group.displayTitle}</strong>
+                                                    <code class="admin-content-series-head__series">{group.projectSlug}</code>
+                                                  </span>
+                                                  <span class="admin-content-series-head__meta">
+                                                    <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
+                                                    <span class="admin-content-series-head__order-hint">按版本顺序（date → versionOrder）</span>
+                                                    <span class="admin-content-series-head__chevron" aria-hidden="true">
+                                                      <AdminIcon name="chevron-down" size={14} />
+                                                    </span>
+                                                  </span>
+                                                </summary>
+                                                <ol
+                                                  class="admin-content-series-versions"
+                                                  aria-label={`${group.displayTitle}版本`}
+                                                >
+                                                  {group.items.map((item) => <ContentRow item={item} pinned={getRowPinned(item)} />)}
+                                                </ol>
+                                              </details>
+                                            </li>
+                                          ))}
+                                        </>
+                                      ) : null
+                                    ) : (
+                                      <>
+                                        {/* 独立文章：语义与计数保持不变。 */}
+                                        {standaloneSection ? (
+                                          <>
+                                            {(sectionHasVersionGroups || sectionSeriesGroups.length > 0) ? (
+                                              <li class="admin-content-list-subhead" data-admin-content-subhead="standalone">
+                                                <span class="admin-content-list-subhead__label">独立文章</span>
+                                                <span class="admin-content-list-subhead__count">· {standaloneSection.count} 篇</span>
+                                              </li>
+                                            ) : null}
+                                            {standaloneSection.items.map((item) => <ContentRow item={item} pinned={getRowPinned(item)} />)}
+                                          </>
+                                        ) : null}
+
+                                        {/*
+                                          内容系列（口径 B 新增的额外一层）：放在「独立文章」之后、「版本组」之前。
+                                          位置理由：版本组段是「同一篇文章的不同版本」，系列段是「并列文章的阅读次序」，
+                                          把系列紧跟在独立文章之后，读者先看到文章集合，再看它的跨文章结构，最后才看版本折叠。
+                                          成员行保留 list 的行操作（编辑 / 更多），并带常驻把手（series-list 模式）。
+                                        */}
+                                        {sectionSeriesGroups.length > 0 ? (
+                                          <>
+                                            <li class="admin-content-list-subhead" data-admin-content-subhead="series">
+                                              <span class="admin-content-list-subhead__label">{ADMIN_CONTENT_FIELD_COPY.series}</span>
+                                              <span class="admin-content-list-subhead__count">· {sectionSeriesGroups.length} 个系列</span>
+                                            </li>
+                                            {sectionSeriesGroups.map((group) => (
+                                              <li class="admin-content-series" data-admin-content-series-group={group.slug}>
+                                                <details class="admin-content-series-details">
+                                                  <summary class="admin-content-series-head">
+                                                    <span class="admin-content-series-head__title">
+                                                      <span class="admin-sr-only">{ADMIN_CONTENT_FIELD_COPY.series}：</span>
+                                                      <strong class="admin-content-series-head__name">{group.name}</strong>
+                                                      <code class="admin-content-series-head__series">{group.slug}</code>
+                                                    </span>
+                                                    <span class="admin-content-series-head__meta">
+                                                      <span class="admin-content-series-head__count">{group.total} 篇</span>
+                                                      <span class="admin-content-series-head__order-hint">按阅读次序（seriesOrder）</span>
+                                                      <span
+                                                        class="admin-content-series-head__dirty"
+                                                        data-admin-order-dirty
+                                                        hidden
+                                                      >{ADMIN_CONTENT_SERIES_ORDER_COPY.unsavedBadge}</span>
+                                                      <span class="admin-content-series-head__chevron" aria-hidden="true">
+                                                        <AdminIcon name="chevron-down" size={14} />
+                                                      </span>
+                                                    </span>
+                                                  </summary>
+                                                  <ol
+                                                    class="admin-content-series-versions"
+                                                    data-admin-order-unit="blog"
+                                                    data-admin-order-series-list={group.slug}
+                                                    aria-label={`${group.name}系列成员`}
+                                                  >
+                                                    {group.rows.map((row) => (
+                                                      <ContentRow
+                                                        item={row.item}
+                                                        mode="series-list"
+                                                        position={row.position}
+                                                        positionTotal={group.rows.length}
+                                                        orderKey={row.key}
+                                                        orderEntryId={row.entryId}
+                                                        seriesOrder={row.seriesOrder}
+                                                      />
+                                                    ))}
+                                                  </ol>
+                                                  <div
+                                                    class="admin-content-series-actions"
+                                                    data-admin-order-actions="series"
+                                                    data-admin-order-actions-scope={group.slug}
+                                                  >
+                                                    <p
+                                                      class="admin-content-series-actions__status"
+                                                      data-admin-order-status
+                                                      data-state="idle"
+                                                      hidden
+                                                    ></p>
+                                                    <span class="admin-content-series-actions__count" data-admin-order-count></span>
+                                                    <button
+                                                      type="button"
+                                                      class="admin-btn admin-btn--ghost admin-btn--compact"
+                                                      data-admin-order-undo
+                                                      disabled
+                                                    >{ADMIN_CONTENT_SERIES_ORDER_COPY.undo}</button>
+                                                    <button
+                                                      type="button"
+                                                      class="admin-btn admin-btn--secondary admin-btn--compact"
+                                                      data-admin-order-save
+                                                      disabled
+                                                    >{ADMIN_CONTENT_SERIES_ORDER_COPY.save}</button>
+                                                  </div>
+                                                </details>
+                                              </li>
+                                            ))}
+                                          </>
+                                        ) : null}
+
+                                        {/* 版本组：语义与计数保持不变（同一组的多版本折叠成一行组头 + 组内版本行）。 */}
+                                        {versionGroupSection ? (
+                                          <>
+                                            <li class="admin-content-list-subhead" data-admin-content-subhead="version-group">
+                                              <span class="admin-content-list-subhead__label">{versionGroupSection.label}</span>
+                                              <span class="admin-content-list-subhead__count">· {versionGroupSection.count} 个版本组</span>
+                                            </li>
+                                            {versionGroupSection.groups.map((group) => (
+                                              <li
+                                                class="admin-content-series"
+                                                data-admin-content-version-group={group.versionGroup}
+                                              >
+                                                <details class="admin-content-series-details">
+                                                  <summary class="admin-content-series-head">
+                                                    <span class="admin-content-series-head__title">
+                                                      <span class="admin-sr-only">{ADMIN_CONTENT_FIELD_COPY.versionGroup}：</span>
+                                                      <strong class="admin-content-series-head__name">{group.displayTitle}</strong>
+                                                      <code class="admin-content-series-head__series">{group.versionGroup}</code>
+                                                    </span>
+                                                    <span class="admin-content-series-head__meta">
+                                                      <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
+                                                      <span class="admin-content-series-head__order-hint">按版本顺序（date → versionOrder）</span>
+                                                      <span class="admin-content-series-head__chevron" aria-hidden="true">
+                                                        <AdminIcon name="chevron-down" size={14} />
+                                                      </span>
+                                                    </span>
+                                                  </summary>
+                                                  <ol
+                                                    class="admin-content-series-versions"
+                                                    aria-label={`${group.displayTitle}版本`}
+                                                  >
+                                                    {group.items.map((item) => <ContentRow item={item} pinned={getRowPinned(item)} />)}
+                                                  </ol>
+                                                </details>
+                                              </li>
+                                            ))}
+                                          </>
+                                        ) : null}
+                                      </>
+                                    )
+                                  }
+                                </ol>
+                              </>
+                            ) : (
+                              <p class="admin-content-empty">
+                                {getContentEmptyMessage(section.collectionLabel)}
+                              </p>
+                            )
+                          }
+                        </section>
+                      );
+                    })
+                  }
+                </div>
+
+                {
+                  pageData.pagination && pageData.pagination.totalPages > 1 ? (
+                    <nav class="admin-content-pagination" aria-label="内容分页">
+                      {pageData.pagination.hasPrev ? (
+                        <a class="admin-btn admin-btn--ghost admin-btn--compact" href={getContentPaginationHref(pageData.pagination.page - 1)}>上一页</a>
+                      ) : (
+                        <span class="admin-btn admin-btn--ghost admin-btn--compact is-disabled" aria-disabled="true">上一页</span>
+                      )}
+                      <p class="admin-content-pagination__status">
+                        {pageData.pagination.page} / {pageData.pagination.totalPages}
+                      </p>
+                      {pageData.pagination.hasNext ? (
+                        <a class="admin-btn admin-btn--ghost admin-btn--compact" href={getContentPaginationHref(pageData.pagination.page + 1)}>下一页</a>
+                      ) : (
+                        <span class="admin-btn admin-btn--ghost admin-btn--compact is-disabled" aria-disabled="true">下一页</span>
+                      )}
+                    </nav>
+                  ) : null
+                }
+
+                {adminContentFilterMenusScriptHref ? (
+                  <script is:inline type="module" src={adminContentFilterMenusScriptHref}></script>
+                ) : null}
+              </>
+            )
           }
 
-          {adminContentFilterMenusScriptHref ? (
-            <script is:inline type="module" src={adminContentFilterMenusScriptHref}></script>
+          <p
+            class="admin-sr-only"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-admin-order-announcer
+          ></p>
+
+          {shouldLoadOrderScript && adminContentOrderModeScriptHref ? (
+            <script is:inline type="module" src={adminContentOrderModeScriptHref}></script>
+          ) : null}
+
+          {shouldLoadMembershipScript && adminContentMembershipScriptHref ? (
+            <script is:inline type="module" src={adminContentMembershipScriptHref}></script>
           ) : null}
         </section>
       ) : (

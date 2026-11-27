@@ -1,0 +1,315 @@
+/* 后台内容编辑器 frontmatter 分组卡
+   信息弹窗的 2 列网格、<details> 分组卡外观（组头 / 摘要 / 问题数徽标）、
+   页脚状态行与 ≤680px 全屏。由 frontmatter.css @import 引入，不新增样式入口。
+*/
+
+/* 顶层网格：新建 / 归属弹窗直接把短字段放进这个网格（发布日期 + 系列、图标 + 封面）。
+   信息弹窗只放分组卡，分组卡整宽——那里真正的两列配对发生在组体里（见 .admin-frontmatter-group__body）。 */
+.admin-frontmatter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  min-width: 0;
+}
+
+.admin-frontmatter-grid > .admin-field--span-2,
+.admin-frontmatter-grid > .admin-frontmatter-group {
+  grid-column: 1 / -1;
+}
+
+.admin-frontmatter-group {
+  min-width: 0;
+  border: 1px solid var(--admin-row-divider);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 62%, var(--bg) 38%);
+}
+
+.admin-frontmatter-group[open] {
+  border-color: var(--admin-row-border);
+}
+
+.admin-frontmatter-group__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  list-style: none;
+}
+
+/* 原生 marker 与自定义 caret 会重复，统一收掉。 */
+.admin-frontmatter-group__summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-frontmatter-group__summary::marker {
+  content: '';
+}
+
+.admin-frontmatter-group__caret {
+  flex: 0 0 auto;
+  color: var(--faint);
+  transition: transform 120ms ease;
+}
+
+.admin-frontmatter-group[open] .admin-frontmatter-group__caret {
+  transform: rotate(90deg);
+}
+
+.admin-frontmatter-group__title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.admin-frontmatter-group__digest {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--muted) 88%, var(--text) 12%);
+  font-size: var(--admin-text-xs);
+  font-weight: 400;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-frontmatter-group__issues {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--admin-error-accent) 12%, transparent);
+  color: var(--admin-error-accent);
+  font-size: var(--admin-text-2xs);
+  font-weight: 600;
+}
+
+.admin-frontmatter-group__body {
+  display: grid;
+  /* 860px 弹窗里每列约 400px：短字段真正并排（系列次序 + 系列名称、
+     版本顺序 + 版本号、分享图 + 分享图描述），长字段仍靠 span 规则占整行。 */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 14px;
+  padding: 2px 10px 12px;
+  min-width: 0;
+}
+
+/* 跨列字段：与 .admin-frontmatter-grid 的 span 语义一致（宽内容、二级 details、整行提示）。
+   只有显式带 admin-field--span-2 / --wide 的项才拉满，其余按两列自动排。 */
+.admin-frontmatter-group__body > .admin-field--span-2,
+.admin-frontmatter-group__body > .admin-editor-frontmatter__note--wide {
+  grid-column: 1 / -1;
+}
+
+/* 组首项占整行：时间组只有「日期」一个字段，左半列空着会像漏排。 */
+.admin-frontmatter-group__body > :first-child {
+  grid-column: 1 / -1;
+}
+
+/* 组内二级 details（更新日期、版本摘要、手动输入标识）。 */
+.admin-frontmatter-group__nested > summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--admin-text-xs);
+  line-height: 1.4;
+  text-underline-offset: 3px;
+}
+
+.admin-frontmatter-group__nested > summary:hover,
+.admin-frontmatter-group__nested > summary:focus-visible {
+  color: var(--text);
+}
+
+.admin-frontmatter-group__hint {
+  margin: 4px 0 0;
+  color: color-mix(in srgb, var(--muted) 84%, var(--text) 16%);
+  font-size: var(--admin-text-xs);
+  line-height: 1.5;
+}
+
+.admin-frontmatter-group__readonly {
+  min-height: 31px;
+  padding: 6px 8px;
+  border: 1px dashed var(--admin-row-divider);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: var(--admin-text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* 弹窗内的状态 / 错误 / 正文提示：双通道 live region。 */
+.admin-modal__feedback {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 10px;
+}
+
+.admin-dialog-feedback__alert,
+.admin-dialog-feedback__status,
+.admin-dialog-feedback__hint {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: var(--admin-text-xs);
+  line-height: 1.5;
+}
+
+.admin-dialog-feedback__alert {
+  background: color-mix(in srgb, var(--admin-error-accent) 8%, var(--panel) 92%);
+  color: var(--admin-error-accent);
+}
+
+.admin-dialog-feedback__status {
+  background: color-mix(in srgb, var(--admin-status-neutral-accent) 8%, var(--panel) 92%);
+  color: color-mix(in srgb, var(--text) 76%, var(--muted) 24%);
+}
+
+.admin-dialog-feedback__hint {
+  background: var(--admin-status-warning-bg);
+  color: var(--admin-status-warning-text);
+}
+
+.admin-dialog-feedback__details > summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--admin-text-xs);
+}
+
+.admin-dialog-feedback__details ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+
+/* 页脚：草稿 / 已发布两态 radio + 状态行 + 还原 / 保存信息。 */
+.admin-dialog-draft-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.admin-dialog-draft-state legend {
+  padding: 0;
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+}
+
+.admin-dialog-draft-state__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  color: var(--text);
+  font-size: var(--admin-text-sm);
+  cursor: pointer;
+}
+
+.admin-dialog-draft-state__option input {
+  margin: 0;
+}
+
+.admin-dialog-draft-state__hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--admin-text-xs);
+  line-height: 1.45;
+}
+
+@media (max-width: 680px) {
+  .admin-editor-frontmatter-popover {
+    --admin-modal-width: 100vw;
+    --admin-modal-max-height: 100dvh;
+  }
+
+  .admin-editor-frontmatter-popover__panel {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .admin-frontmatter-grid,
+  .admin-frontmatter-group__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-frontmatter-group__body {
+    padding-inline: 8px;
+  }
+
+  .admin-editor-frontmatter-popover .admin-modal__actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .admin-editor-frontmatter-popover__buttons {
+    flex: 1 1 100%;
+  }
+
+  .admin-editor-frontmatter-popover__buttons .admin-btn {
+    flex: 1 1 0;
+    min-height: var(--admin-tap-min, 44px);
+  }
+
+  .admin-frontmatter-group__summary {
+    min-height: 40px;
+  }
+}
+
+@media (pointer: coarse) {
+  .admin-dialog-draft-state__option {
+    min-height: var(--admin-tap-min, 44px);
+  }
+
+  .admin-frontmatter-group__summary {
+    min-height: var(--admin-tap-min, 44px);
+  }
+}
+
+/* 新建弹窗：只读派生预览（源目录 / 公开地址）。 */
+.admin-create-entry-dialog {
+  --admin-modal-width: min(560px, calc(100vw - 32px));
+}
+
+.admin-create-entry-dialog__actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-create-entry-dialog__derived {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.admin-create-entry-dialog__derived > div {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.admin-create-entry-dialog__derived dt {
+  color: var(--faint);
+  font-size: var(--admin-text-xs);
+}
+
+.admin-create-entry-dialog__derived dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

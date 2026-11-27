@@ -1,0 +1,36 @@
+---
+import AdminDragSortGripIcon from '../AdminDragSortGripIcon.astro';
+
+/**
+ * 排序把手：唯一可拖 / 可键盘拾起的控件。
+ *
+ * 语义：`role="button"` + `aria-label`（含「当前第 N / 共 M」）+ `aria-describedby` 指向
+ * 吸底条/页面里的操作说明。不使用已废弃的 `aria-grabbed`；拾起状态用 `data-admin-order-lifted`
+ * 表达，并由唯一的 live region 播报（见 `src/scripts/admin-content/order-mode.ts`）。
+ */
+type Props = {
+  /** 可访问名：`调整「标题」的顺序，当前第 3 篇，共 7 篇`。 */
+  label: string;
+  /** 单成员系列 / 单项目：不可排序时仍渲染占位，但不可聚焦。 */
+  disabled?: boolean;
+  class?: string;
+};
+
+const { label, disabled = false, class: className } = Astro.props as Props;
+const instructionsId = 'admin-order-instructions';
+---
+
+<span
+  class:list={['admin-content-order-grip', className]}
+  role="button"
+  tabindex={disabled ? -1 : 0}
+  aria-label={label}
+  aria-describedby={instructionsId}
+  aria-disabled={disabled ? 'true' : undefined}
+  data-admin-order-handle
+  data-admin-order-handle-disabled={disabled ? true : undefined}
+  draggable={false}
+  title={disabled ? '只有一个单元，无需排序' : '拖动排序（可用空格拾起、上下方向键移动）'}
+>
+  <AdminDragSortGripIcon class="admin-content-order-grip__icon" />
+</span>

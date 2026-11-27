@@ -1,8 +1,17 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { CONTENT_ROOT } from '../../site.config.mjs';
+import {
+  CONTENT_ORDER_FILE_NAME,
+  createEmptyContentOrderDoc,
+  parseContentOrderDoc,
+  type ContentOrderCollection,
+  type ContentOrderDoc
+} from './content-order';
 import { parseMarkdownFrontmatterDocument, splitMarkdownFrontmatter } from './frontmatter';
 import { isRecord } from './is-record';
+import { getProjectRoot } from './project-root';
 
 export type ContentEntryFile = {
   entryId: string;
@@ -18,6 +27,13 @@ type CandidateFile = {
 const MARKDOWN_EXT_RE = /\.md$/i;
 const ASSET_DIR_NAMES = new Set(['images', 'files', 'assets']);
 
+/**
+ * `_` 前缀的文件与目录是「非条目文件」（`_order.json`、`_drafts/` 之类）：
+ * 它们既不是内容条目，也不应让 loader 报「根级 Markdown」。规则放在一处，
+ * 后台 manifest 与公开 loader 因此不会各漏一个。
+ */
+const isIgnoredEntryName = (name: string): boolean => name.startsWith('_');
+
 export const readRawFrontmatter = (source: string): Record<string, unknown> => {
   const section = splitMarkdownFrontmatter(source);
   const document = parseMarkdownFrontmatterDocument(section.frontmatterText);
@@ -28,7 +44,7 @@ export const readRawFrontmatter = (source: string): Record<string, unknown> => {
 const readCandidateFiles = async (directory: string): Promise<CandidateFile[]> => {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = entries
-    .filter((entry) => entry.isFile() && MARKDOWN_EXT_RE.test(entry.name))
+    .filter((entry) => entry.isFile() && !isIgnoredEntryName(entry.name) && MARKDOWN_EXT_RE.test(entry.name))
     .map((entry) => entry.name);
 
   const candidates: CandidateFile[] = [];
@@ -102,7 +118,7 @@ const collectEntryDirectories = async (
 
   const results: Array<{ entryId: string; directory: string }> = [];
   for (const entry of directoryEntries) {
-    if (!entry.isDirectory() || ASSET_DIR_NAMES.has(entry.name)) continue;
+    if (!entry.isDirectory() || ASSET_DIR_NAMES.has(entry.name) || isIgnoredEntryName(entry.name)) continue;
     const childRelative = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
     results.push(...await collectEntryDirectories(root, childRelative));
   }
@@ -141,4 +157,63 @@ export const resolveCollectionEntryFiles = async (
   }
 
   return resolved;
+};
+
+export type ContentOrderDocFileRead = {
+  doc: ContentOrderDoc;
+  /** `missing` = 文件不存在（现状 = 日期序）；`invalid` = 文件存在但不可用（回退日期序）。 */
+  status: 'ok' | 'missing' | 'invalid';
+  relativePath: string;
+  /** 坏文件的可读提示；`ok` / `missing` 为 null。 */
+  problem: string | null;
+};
+
+/** 同一个坏文件只在进程内提示一次，避免每次列表渲染刷屏。 */
+const warnedOrderDocPaths = new Set<string>();
+
+const describeOrderDocProblem = (doc: ContentOrderDoc): string | null => {
+  if (doc.issues.invalidDocument) return '内容不是合法 JSON 对象';
+  if (doc.issues.unsupportedSchema !== null) {
+    return `schema ${doc.issues.unsupportedSchema} 不是当前版本 ${1}`;
+  }
+  if (doc.issues.invalidFields.length > 0) {
+    return `字段类型无效：${doc.issues.invalidFields.join('、')}`;
+  }
+  if (doc.issues.invalidKeys.length > 0) {
+    return '存在非字符串或空键';
+  }
+  return null;
+};
+
+/**
+ * 读取集合的顺序表 `content/<collection>/_order.json`。
+ *
+ * 缺失 = 现状（日期序），坏文件也回退日期序，但会给出 `problem` 并在控制台提示一次；
+ * 页面、后台索引与写入侧都走这里，不各自拼路径。
+ */
+export const readContentOrderDocFile = async (
+  collection: ContentOrderCollection,
+  projectRoot: string = getProjectRoot()
+): Promise<ContentOrderDocFileRead> => {
+  const filePath = path.join(projectRoot, CONTENT_ROOT, collection, CONTENT_ORDER_FILE_NAME);
+  const relativePath = path.relative(projectRoot, filePath).replace(/\\/g, '/');
+
+  let text: string;
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch {
+    return { doc: createEmptyContentOrderDoc(), status: 'missing', relativePath, problem: null };
+  }
+
+  const doc = parseContentOrderDoc(text);
+  const problem = describeOrderDocProblem(doc);
+  if (!problem) return { doc, status: 'ok', relativePath, problem: null };
+
+  if (!warnedOrderDocPaths.has(filePath)) {
+    warnedOrderDocPaths.add(filePath);
+    console.warn(
+      `[astro-whono] ${relativePath} 无法解析（${problem}）；已回退按日期排序。修好或删除该文件即可。`
+    );
+  }
+  return { doc, status: 'invalid', relativePath, problem };
 };

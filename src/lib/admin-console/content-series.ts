@@ -59,6 +59,13 @@ export type AdminContentSeriesBadge = {
 export type AdminContentVersionState = {
   isLatestVersion: boolean;
   versionGroupSize: number;
+  /**
+   * 组内**升序**序号：最早版 = 1，最新版 = `versionGroupSize`（行内「第 N/M 版」的 N）。
+   *
+   * `compareAdminContentVersions` 是倒序（最新在前），所以 `versionIndex = ordered.length - index`；
+   * 没有版本组的条目视为自身唯一版本，恒为 1。
+   */
+  versionIndex: number;
 };
 
 export type AdminContentProjectListEntry = AdminContentProjectVersionLike & {
@@ -94,7 +101,7 @@ export type AdminContentListGroup<T extends AdminContentVersionGroupListEntry> =
 export type AdminContentListStandaloneSection<T extends AdminContentVersionGroupListEntry> = {
   kind: 'standalone';
   key: 'standalone';
-  label: '单篇文章';
+  label: '独立文章';
   count: number;
   items: T[];
 };
@@ -179,8 +186,8 @@ export const compareAdminContentVersions = (
 };
 
 /**
- * 给每个条目补上最新/历史状态与版本数：
- * 同版本组内按上面的排序取第一条为最新；无 versionGroup 的条目视为自身唯一版本。
+ * 给每个条目补上最新/历史状态、版本数与升序版本序号：
+ * 同版本组内按上面的倒序排序取第一条为最新；无 versionGroup 的条目视为自身唯一版本。
  */
 export const resolveAdminContentVersionGroupStates = (
   items: readonly AdminContentVersionGroupLike[]
@@ -198,7 +205,7 @@ export const resolveAdminContentVersionGroupStates = (
 
   for (const item of items) {
     if (!item.versionGroup) {
-      states.set(item.id, { isLatestVersion: true, versionGroupSize: 1 });
+      states.set(item.id, { isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 });
     }
   }
 
@@ -207,7 +214,9 @@ export const resolveAdminContentVersionGroupStates = (
     ordered.forEach((member, index) => {
       states.set(member.id, {
         isLatestVersion: index === 0,
-        versionGroupSize: ordered.length
+        versionGroupSize: ordered.length,
+        // 排序是倒序：索引 0 是最新版，它的升序序号等于组内总数。
+        versionIndex: ordered.length - index
       });
     });
   }
@@ -294,6 +303,132 @@ export const getAdminContentSeriesBadgeLabel = (
   badge: Pick<AdminContentSeriesBadge, 'name' | 'index' | 'total'>
 ): string => `${badge.name} · 第 ${badge.index}/${badge.total} 篇`;
 
+/** 系列分组的输入：系列字段 + 版本组字段（后者用来把同一版本组收敛成一行）。 */
+export type AdminContentSeriesGroupSource = AdminContentVersionGroupListEntry & {
+  series: string | null;
+  seriesName?: string | null;
+  seriesOrder?: number | null;
+  /** `_order.json` 的展示单元键；缺失时按版本组 / 条目 id 兜底。 */
+  orderKey?: string | null;
+};
+
+/** 系列内的一行 = 一个展示单元（版本组共用同一键），不是「每个源文件一行」。 */
+export type AdminContentSeriesGroupRow<T extends AdminContentSeriesGroupSource> = {
+  key: string;
+  /** `seriesOrder` 的落点：代表条目（版本组取最新版）的 id。 */
+  entryId: string;
+  item: T;
+  seriesOrder: number | null;
+  /** 1-based 阅读位次。 */
+  position: number;
+};
+
+export type AdminContentSeriesGroup<T extends AdminContentSeriesGroupSource> = {
+  slug: string;
+  name: string;
+  total: number;
+  /** 代表条目，按阅读次序排列（与 `rows` 同序、同长度）。 */
+  members: T[];
+  /** 拖拽 / 渲染用的成员行：`key` 是展示单元键，`entryId` 是 `seriesOrder` 的落点。 */
+  rows: AdminContentSeriesGroupRow<T>[];
+};
+
+/** 系列 slug 的空值口径：缺省、空白、纯空白一律视为「不在任何系列」。 */
+const normalizeSeriesSlug = (value: string | null | undefined): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+/** 未设置 `seriesOrder` 的成员按「无穷大」排在已排序成员之后（与公开端一致）。 */
+const resolveAdminContentSeriesOrderValue = (value: number | null | undefined): number =>
+  value === null || value === undefined || !Number.isFinite(value)
+    ? Number.POSITIVE_INFINITY
+    : value;
+
+/**
+ * 系列成员的阅读次序：`seriesOrder` 升序 → date 升序 → id。
+ * 这是后台系列视图与公开端 `buildBlogSeriesIndexFromGroups` 共用的唯一排序口径。
+ */
+export const compareAdminContentSeriesMembers = (
+  left: { id: string; date: Date | null; seriesOrder?: number | null },
+  right: { id: string; date: Date | null; seriesOrder?: number | null }
+): number => {
+  const leftOrder = resolveAdminContentSeriesOrderValue(left.seriesOrder);
+  const rightOrder = resolveAdminContentSeriesOrderValue(right.seriesOrder);
+  if (leftOrder !== rightOrder) return leftOrder < rightOrder ? -1 : 1;
+
+  const leftDate = left.date?.valueOf() ?? Number.POSITIVE_INFINITY;
+  const rightDate = right.date?.valueOf() ?? Number.POSITIVE_INFINITY;
+  if (leftDate !== rightDate) return leftDate - rightDate;
+
+  return left.id.localeCompare(right.id, 'en');
+};
+
+/**
+ * 内容系列分组：每个非空 `series` 一个组，组内按阅读次序排成员。
+ *
+ * - 同一版本组的多个版本是同一篇文章：收敛成一行（代表条目取最新版），
+ *   与列表折叠 / 排序模式的口径一致，避免系列里出现同一篇文章的两个位置；
+ * - `members` 是代表条目，`rows` 带展示单元键与 `seriesOrder` 落点，两者一一对应；
+ * - 组顺序取该系列在入参列表里首次出现的位置；没有 `series` 的条目不产出空组；
+ * - 纯函数：不改入参，也不读文件（调用方负责只传 blog 条目）。
+ */
+export const buildAdminContentSeriesGroups = <T extends AdminContentSeriesGroupSource>(
+  items: readonly T[]
+): AdminContentSeriesGroup<T>[] => {
+  const itemsBySlug = new Map<string, T[]>();
+
+  for (const item of items) {
+    const slug = normalizeSeriesSlug(item.series);
+    if (!slug) continue;
+    const members = itemsBySlug.get(slug) ?? [];
+    members.push(item);
+    itemsBySlug.set(slug, members);
+  }
+
+  const groups: AdminContentSeriesGroup<T>[] = [];
+
+  for (const [slug, seriesItems] of itemsBySlug) {
+    const membersByKey = new Map<string, T[]>();
+
+    for (const item of seriesItems) {
+      const key = item.orderKey?.trim()
+        || (item.versionGroup ? `versionGroup:${item.versionGroup}` : `single:${item.id}`);
+      const members = membersByKey.get(key) ?? [];
+      members.push(item);
+      membersByKey.set(key, members);
+    }
+
+    const units = Array.from(membersByKey.entries()).map(([key, members]) => ({
+      key,
+      representative: members.slice().sort(compareAdminContentVersions)[0]!
+    }));
+
+    units.sort((left, right) => compareAdminContentSeriesMembers(left.representative, right.representative));
+
+    if (units.length === 0) continue;
+
+    const rows: AdminContentSeriesGroupRow<T>[] = units.map((unit, index) => ({
+      key: unit.key,
+      entryId: unit.representative.id,
+      item: unit.representative,
+      seriesOrder: unit.representative.seriesOrder ?? null,
+      position: index + 1
+    }));
+
+    groups.push({
+      slug,
+      // 系列显示名与公开端同一条规则：第一个非空 seriesName，缺省回退 slug。
+      name: rows
+        .map((row) => row.item.seriesName?.trim() ?? '')
+        .find((name) => name.length > 0) ?? slug,
+      total: rows.length,
+      members: rows.map((row) => row.item),
+      rows
+    });
+  }
+
+  return groups;
+};
+
 /**
  * 项目版本状态：按 projectSlug 归并，组内排序与公开项目路由一致（date → versionOrder → id）。
  * projectSlug 缺失的条目视为自身唯一版本，避免把无稳定键的项目误并成一组。
@@ -317,7 +452,9 @@ export const resolveAdminContentProjectVersionStates = (
     ordered.forEach((member, index) => {
       states.set(member.id, {
         isLatestVersion: index === 0,
-        versionGroupSize: ordered.length
+        versionGroupSize: ordered.length,
+        // 与 blog 版本组同一条口径：倒序索引 → 升序序号。
+        versionIndex: ordered.length - index
       });
     });
   }
@@ -439,7 +576,7 @@ export const buildAdminContentListVersionGroups = <T extends AdminContentVersion
 };
 
 /**
- * 后台列表的两段式顺序：先「单篇文章」（无 versionGroup 的独立行），再「版本组」。
+ * 后台列表的两段式顺序：先「独立文章」（无 versionGroup 的独立行），再「版本组」。
  * 每组内部仍保持列表原有顺序；版本组内版本顺序由 buildAdminContentListVersionGroups 保证。
  */
 export const buildAdminContentListSections = <T extends AdminContentVersionGroupListEntry>(
@@ -459,7 +596,7 @@ export const buildAdminContentListSections = <T extends AdminContentVersionGroup
     sections.push({
       kind: 'standalone',
       key: 'standalone',
-      label: '单篇文章',
+      label: '独立文章',
       count: standaloneItems.length,
       items: standaloneItems
     });

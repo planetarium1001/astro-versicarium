@@ -3,15 +3,21 @@ import { tick } from 'svelte';
 import type {
   AdminContentCollectionKey
 } from '../../../../lib/admin-console/content-collections';
+import { ADMIN_CONTENT_ACTION_COPY } from '../../../../lib/admin-console/content-copy';
 import type {
   AdminContentWorkspaceEditorValues
 } from '../../../../lib/admin-console/content-editor-payload';
 import type { BitsCardAuthorInput } from '../../../../lib/bits-card-view-model';
+import type {
+  AdminContentSeriesOption,
+  AdminProjectOption,
+  AdminVersionGroupOption
+} from '../../../../lib/admin-console/content-series-options';
 import { createModalDialogFocusController } from '../../../../scripts/admin-console/modal-dialog-focus';
+import { bindModalBackgroundInert } from '../../../../scripts/admin-console/modal-background-inert';
 import { bindModalScrollLock } from '../../../../scripts/admin-console/modal-scroll-binding';
 import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
 import FrontmatterSidebar from './FrontmatterSidebar.svelte';
-import { isBlogEditorValues } from '../shared/content-editor-adapters';
 
 type AdminContentIssue = {
   path: string;
@@ -27,9 +33,23 @@ type Props = {
   loading?: boolean;
   dirty?: boolean;
   canSave?: boolean;
+  /** 非字段级错误（409、写盘失败、响应异常）——弹窗内可见，不再只在背景状态条里。 */
+  errors?: readonly string[];
+  statusState?: 'idle' | 'loading' | 'ready' | 'ok' | 'warn' | 'error';
+  /** 如「已保存 · 16:12」「正在保存…」。 */
+  statusText?: string;
+  /** 正文有未保存改动：弹窗只写 frontmatter，必须明示这条边界。 */
+  bodyDirtyHint?: boolean;
+  /** 保存失败时要露出的组（来自面板状态机的一次性 reveal）。 */
+  revealGroupId?: string | null;
+  groupOpen?: Readonly<Record<string, boolean>>;
   entryId?: string;
   showEntryId?: boolean;
   slugPlaceholder?: string;
+  publicUrlPreview?: string;
+  seriesOptions?: readonly AdminContentSeriesOption[];
+  versionGroupOptions?: readonly AdminVersionGroupOption[];
+  projectOptions?: readonly AdminProjectOption[];
   relativePath?: string;
   bitsDefaultAuthor?: BitsCardAuthorInput;
   dialogTitle?: string;
@@ -55,18 +75,28 @@ let {
   loading = false,
   dirty = false,
   canSave = false,
+  errors = [],
+  statusState = 'idle',
+  statusText = '',
+  bodyDirtyHint = false,
+  revealGroupId = null,
+  groupOpen = {},
   entryId = '',
   showEntryId = false,
   slugPlaceholder = '',
+  publicUrlPreview = '',
+  seriesOptions = [],
+  versionGroupOptions = [],
+  projectOptions = [],
   relativePath = '',
   bitsDefaultAuthor = {},
   dialogTitle = '文章信息',
-  fieldsAriaLabel = '随笔字段',
+  fieldsAriaLabel = '信息字段',
   fieldScope = 'all',
   showPublishToggles = true,
   draftLocked = false,
   draftLockHelp = '',
-  saveLabel = '保存',
+  saveLabel = ADMIN_CONTENT_ACTION_COPY.saveInfo,
   onEntryIdInput = () => {},
   onDirty = () => {},
   onClose,
@@ -81,6 +111,25 @@ const loadingText = $derived(`正在加载${dialogTitle}`);
 const issueFocusKey = $derived(issues.map((issue) => `${issue.path}:${issue.message}`).join('\n'));
 let focusedIssueKey = '';
 
+/** 只有带 `draft` 字段的集合才渲染页脚状态控件（about 没有草稿态）。 */
+type DraftStateValues = { draft?: boolean };
+const readDraftState = (values: object): boolean =>
+  (values as unknown as DraftStateValues).draft === true;
+const hasDraftState = $derived(Object.prototype.hasOwnProperty.call(value, 'draft'));
+const draftValue = $derived(hasDraftState && readDraftState(value));
+// 状态行的色调：'loading'（正在保存）与 idle 都不上色，只有 error / warn / ok 有语义。
+const statusTone = $derived(
+  statusState === 'error'
+    ? 'error'
+    : statusState === 'warn'
+      ? 'warn'
+      : statusState === 'ok' || statusState === 'ready'
+        ? 'ok'
+        : statusState === 'loading'
+          ? 'loading'
+          : 'neutral'
+);
+
 const closeDialog = () => {
   onClose();
   dialogFocus.restoreFocus();
@@ -89,6 +138,7 @@ const closeDialog = () => {
 const getFirstInvalidFieldControl = (): HTMLElement | null =>
   panelEl?.querySelector<HTMLElement>('.admin-field.is-invalid .admin-frontmatter-tags-input__input:not([disabled])')
   ?? panelEl?.querySelector<HTMLElement>('.admin-field.is-invalid .admin-field__control:not([disabled])')
+  ?? panelEl?.querySelector<HTMLElement>('.admin-field.is-invalid .admin-date-field__trigger:not([disabled])')
   ?? null;
 
 const getInitialFocus = (): HTMLElement | null => {
@@ -104,12 +154,21 @@ const dialogFocus = createModalDialogFocusController({
   onClose: closeDialog
 });
 
+/** 供列表 / 编辑器在打开前捕获触发按钮，关闭后归还焦点。 */
 export const captureReturnFocus = (trigger?: Element | null) => {
   dialogFocus.captureReturnFocus(trigger);
 };
 
 export const restoreFocus = () => {
   dialogFocus.restoreFocus();
+};
+
+const setDraft = (next: boolean) => {
+  if (!hasDraftState) return;
+  const record = value as unknown as DraftStateValues;
+  if (record.draft === next) return;
+  record.draft = next;
+  onDirty();
 };
 
 $effect(() => {
@@ -126,6 +185,14 @@ $effect(() => {
   const panel = panelEl;
   if (!panel) return;
   return bindModalScrollLock(panel);
+});
+
+// 弹窗打开时把背景移出无障碍树；关闭 / 销毁时恢复（逐层兄弟子树，不碰面板祖先）。
+$effect(() => {
+  if (!open) return;
+  const panel = panelEl;
+  if (!panel) return;
+  return bindModalBackgroundInert(panel);
 });
 
 $effect(() => {
@@ -149,6 +216,8 @@ $effect(() => {
     <button
       class="admin-modal__backdrop admin-editor-frontmatter-popover__backdrop"
       type="button"
+      tabindex="-1"
+      aria-hidden="true"
       aria-label={closeLabel}
       onclick={closeDialog}
     ></button>
@@ -159,6 +228,7 @@ $effect(() => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-editor-frontmatter-panel-title"
+      aria-busy={loading ? 'true' : undefined}
       tabindex="-1"
     >
       <header class="admin-modal__head admin-editor-frontmatter-popover__head">
@@ -190,6 +260,38 @@ $effect(() => {
             {loadingText}
           </div>
         {:else}
+          <div class="admin-modal__feedback" data-dialog-feedback>
+            {#if errors.length > 0}
+              <p class="admin-dialog-feedback__alert" role="alert" data-dialog-errors>
+                保存失败 · 共 {errors.length} 项需要处理
+              </p>
+              <details class="admin-dialog-feedback__details">
+                <summary>{errors.length} 条明细</summary>
+                <ul>
+                  {#each errors as error}
+                    <li>{error}</li>
+                  {/each}
+                </ul>
+              </details>
+            {/if}
+            {#if statusText}
+              <p
+                class="admin-dialog-feedback__status"
+                class:admin-dialog-feedback__status--error={statusTone === 'error'}
+                role="status"
+                aria-live="polite"
+                data-dialog-status={statusTone}
+              >
+                {statusText}
+              </p>
+            {/if}
+            {#if bodyDirtyHint}
+              <p class="admin-dialog-feedback__hint" data-dialog-body-hint>
+                正文有未保存改动，用页脚「保存内容」保存；这里只保存信息字段。
+              </p>
+            {/if}
+          </div>
+
           <FrontmatterSidebar
             bind:value
             {collection}
@@ -198,7 +300,13 @@ $effect(() => {
             {entryId}
             {showEntryId}
             {slugPlaceholder}
+            {publicUrlPreview}
+            {seriesOptions}
+            {versionGroupOptions}
+            {projectOptions}
             {bitsDefaultAuthor}
+            {revealGroupId}
+            {groupOpen}
             ariaLabel={fieldsAriaLabel}
             {fieldScope}
             {onEntryIdInput}
@@ -211,37 +319,62 @@ $effect(() => {
         class:admin-editor-frontmatter-popover__actions--compact={!showPublishToggles}
         class:admin-editor-frontmatter-popover__actions--locked={draftLocked}
       >
-        {#if showPublishToggles}
+        {#if showPublishToggles && hasDraftState}
           <div class="admin-editor-frontmatter-popover__publish-state">
-            <div class="admin-editor-frontmatter-popover__toggles">
-              {#if draftLocked}
-                <span class="admin-badge admin-editor-frontmatter-popover__state-badge">草稿</span>
-                {#if collection === 'blog' && isBlogEditorValues(value)}
-                  <span class="admin-badge admin-editor-frontmatter-popover__state-badge">归档</span>
-                {/if}
+            {#if draftLocked}
+              <div class="admin-editor-frontmatter-popover__toggles">
+                <span class="admin-badge admin-editor-frontmatter-popover__state-badge">{ADMIN_CONTENT_ACTION_COPY.draftBadge}</span>
                 {#if draftLockHelp}
                   <p class="admin-editor-frontmatter-popover__hint">{draftLockHelp}</p>
                 {/if}
-              {:else}
-                <label class="admin-toggle-row">
-                  <input name="draft" type="checkbox" bind:checked={value.draft} disabled={disabled || loading} onchange={onDirty} />
-                  <span>草稿</span>
+              </div>
+            {:else}
+              <fieldset class="admin-dialog-draft-state" data-dialog-draft-state disabled={disabled || loading}>
+                <legend>状态</legend>
+                <label class="admin-dialog-draft-state__option">
+                  <input
+                    type="radio"
+                    name="draft"
+                    value="draft"
+                    checked={draftValue}
+                    onchange={() => setDraft(true)}
+                  />
+                  <span>{ADMIN_CONTENT_ACTION_COPY.draftBadge}</span>
                 </label>
-                {#if collection === 'blog' && isBlogEditorValues(value)}
-                  <label class="admin-toggle-row">
-                    <input name="archive" type="checkbox" bind:checked={value.archive} disabled={disabled || loading} onchange={onDirty} />
-                    <span>归档</span>
-                  </label>
-                {/if}
-              {/if}
-            </div>
+                <label class="admin-dialog-draft-state__option">
+                  <input
+                    type="radio"
+                    name="draft"
+                    value="published"
+                    checked={!draftValue}
+                    onchange={() => setDraft(false)}
+                  />
+                  <span>{ADMIN_CONTENT_ACTION_COPY.publishedBadge}</span>
+                </label>
+              </fieldset>
+              <p class="admin-dialog-draft-state__hint">草稿状态只在这一处；发布动作在编辑页页头。</p>
+            {/if}
+            {#if statusText && statusTone === 'ok'}
+              <p class="admin-editor-frontmatter-popover__hint" role="status" aria-live="polite">{statusText}</p>
+            {/if}
           </div>
         {/if}
         <div class="admin-editor-frontmatter-popover__buttons">
-          <button class="admin-btn admin-btn--ghost admin-btn--compact" type="button" onclick={onReset} disabled={disabled || loading || !dirty}>
-            还原
+          <button
+            class="admin-btn admin-btn--ghost admin-btn--compact"
+            type="button"
+            title="只还原信息字段，不动正文"
+            onclick={onReset}
+            disabled={disabled || loading || !dirty}
+          >
+            {ADMIN_CONTENT_ACTION_COPY.resetInfo}
           </button>
-          <button class="admin-btn admin-btn--primary admin-btn--compact" type="button" onclick={onSave} disabled={loading || !canSave}>
+          <button
+            class="admin-btn admin-btn--primary admin-btn--compact"
+            type="button"
+            onclick={onSave}
+            disabled={loading || !canSave}
+          >
             {saveLabel}
           </button>
         </div>

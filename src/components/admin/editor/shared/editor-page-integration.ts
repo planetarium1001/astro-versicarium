@@ -18,6 +18,11 @@ type EditorNavigationGuardOptions = {
   isDirty: () => boolean;
   message: string;
   onBlocked: () => void;
+  /**
+   * 守卫放行（作者确认离开）之前先同步 flush 本地备份：
+   * 「确定离开 = 丢弃」因此变成「可从恢复条找回」。
+   */
+  onBeforeGuard?: () => void;
   documentRoot?: Document;
   windowRef?: Window;
 };
@@ -116,6 +121,7 @@ export const bindEditorNavigationGuard = ({
   isDirty,
   message,
   onBlocked,
+  onBeforeGuard,
   documentRoot,
   windowRef
 }: EditorNavigationGuardOptions): Cleanup => {
@@ -147,6 +153,8 @@ export const bindEditorNavigationGuard = ({
     ) {
       return;
     }
+
+    onBeforeGuard?.();
 
     if (win.confirm(message)) return;
 

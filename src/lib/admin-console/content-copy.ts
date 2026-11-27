@@ -1,0 +1,315 @@
+/**
+ * 后台文案单一来源：结构标签、字段中文名、次序字段方向、排序模式字面量。
+ *
+ * 纯常量与纯函数，零 import：`scripts/check-admin-content-source-boundary.mjs`
+ * 会扫描本文件，任何 import `src/lib/content.ts` / `src/lib/bits.ts` 或出现
+ * 公开端条目类型的写法都会失败。别处不得再自写集合名、字段名或方向短语。
+ */
+
+export type AdminContentCopyCollectionKey = 'blog' | 'projects' | 'bits' | 'devlog' | 'about';
+
+export type AdminContentCollectionCopy = {
+  /** 内容区名：文章 / 项目 / 动态 / 开发日志 / 关于页 */
+  label: string;
+  /** 新建入口：新建文章 / 新建项目 / … （关于页无新建，空串） */
+  createLabel: string;
+  /** 信息弹窗标题：文章信息 / 项目信息 / … */
+  infoDialogTitle: string;
+  /** 弹窗字段分组 aria-label */
+  fieldsAriaLabel: string;
+  /** 列表一行的单位：条目 */
+  entryNoun: string;
+  /** 计数单位：条目 / 篇 / 个项目（由调用方按口径选） */
+  countUnit: string;
+};
+
+/** T1/T3/T4/T10/T11：后台结构标签的唯一来源。 */
+export const ADMIN_CONTENT_COLLECTION_COPY: Record<
+  AdminContentCopyCollectionKey,
+  AdminContentCollectionCopy
+> = {
+  blog: {
+    label: '文章',
+    createLabel: '新建文章',
+    infoDialogTitle: '文章信息',
+    fieldsAriaLabel: '文章信息字段',
+    entryNoun: '条目',
+    countUnit: '条目'
+  },
+  projects: {
+    label: '项目',
+    createLabel: '新建项目',
+    infoDialogTitle: '项目信息',
+    fieldsAriaLabel: '项目信息字段',
+    entryNoun: '条目',
+    countUnit: '条目'
+  },
+  bits: {
+    label: '动态',
+    createLabel: '新建动态',
+    infoDialogTitle: '动态信息',
+    fieldsAriaLabel: '动态字段',
+    entryNoun: '条目',
+    countUnit: '条目'
+  },
+  devlog: {
+    label: '开发日志',
+    createLabel: '新建开发日志',
+    infoDialogTitle: '开发日志信息',
+    fieldsAriaLabel: '开发日志字段',
+    entryNoun: '条目',
+    countUnit: '条目'
+  },
+  about: {
+    label: '关于页',
+    createLabel: '',
+    infoDialogTitle: '关于页信息',
+    fieldsAriaLabel: '关于页字段',
+    entryNoun: '条目',
+    countUnit: '条目'
+  }
+};
+
+/**
+ * T5–T9 + T12：字段中文名（错误信息、写盘失败列表、字段标签共同消费）。
+ *
+ * 同一个键在不同内容区含义不同的情况（最典型是 `slug`：文章里是「公开地址别名」，
+ * 项目里是「项目标识」），由 {@link ADMIN_CONTENT_COLLECTION_FIELD_COPY} 覆盖。
+ */
+export const ADMIN_CONTENT_FIELD_COPY: Readonly<Record<string, string>> = {
+  title: '标题',
+  subtitle: '副标题',
+  description: '摘要',
+  date: '日期',
+  publishedAt: '详细时间',
+  updatedAt: '更新日期',
+  tags: '标签',
+  tagsText: '标签',
+  draft: '草稿状态',
+  kind: '类型标签',
+  type: '类型',
+  icon: '图标',
+  image: '展示图',
+  images: '图片',
+  imagesText: '图片',
+  author: '作者',
+  authorName: '作者名称',
+  authorAvatar: '作者头像',
+  ogImage: '分享图',
+  ogImageAlt: '分享图描述',
+  badge: '分类胶囊',
+  versionGroup: '版本组',
+  versionLabel: '版本号',
+  versionName: '版本名称',
+  versionSummary: '版本摘要',
+  versionOrder: '版本顺序',
+  projectOrder: '项目次序',
+  series: '内容系列',
+  seriesName: '系列名称',
+  seriesOrder: '系列次序',
+  project: '项目归属',
+  projectSlug: '项目标识',
+  slug: '公开地址别名',
+  body: '正文'
+};
+
+type AdminContentFieldCopy = Readonly<Record<string, string>>;
+
+const mergeFieldCopy = (overrides: AdminContentFieldCopy): AdminContentFieldCopy => ({
+  ...ADMIN_CONTENT_FIELD_COPY,
+  ...overrides
+});
+
+/** 按内容区覆盖字段名：同一键在不同内容区的叫法分开，避免 a 区串到 b 区。 */
+export const ADMIN_CONTENT_COLLECTION_FIELD_COPY: Record<
+  AdminContentCopyCollectionKey,
+  AdminContentFieldCopy
+> = {
+  blog: mergeFieldCopy({ slug: '公开地址别名' }),
+  projects: mergeFieldCopy({ slug: '项目标识' }),
+  bits: mergeFieldCopy({}),
+  devlog: mergeFieldCopy({ project: '项目归属', projectSlug: '项目标识' }),
+  about: mergeFieldCopy({})
+};
+
+/** 方向短语：固定写法，别处不得自造，也不写「升序 / 降序」。 */
+export const ADMIN_CONTENT_ORDER_DIRECTION = {
+  versionOrder: '越大越新',
+  seriesOrder: '越小越靠前',
+  projectOrder: '越小越靠前'
+} as const;
+
+export type AdminContentOrderField = keyof typeof ADMIN_CONTENT_ORDER_DIRECTION;
+
+/** 排序模式（`?order=manual`）的全部字面量；实现处 import，不另写字面量。 */
+export const ADMIN_CONTENT_ORDER_COPY = {
+  entryButton: '调整顺序',
+  entryTitle: '进入排序模式：筛选与分页会暂停',
+  modeBanner: '排序模式：筛选与分页已暂停',
+  dirtyBar: (n: number) => `已调整 ${n} 行`,
+  undo: '撤销',
+  save: '保存排序',
+  resetToDate: '恢复按日期排序',
+  resetConfirm: (n: number) =>
+    `再点一次确认：将清空 ${n} 个项目的项目次序，恢复按最新日期排序。`,
+  saved: '已保存，公开端顺序已更新',
+  unsetBadge: '未设置',
+  projectAnnounce: (i: number, n: number) => `项目次序第 ${i}，共 ${n} 个项目`
+} as const;
+
+/** 动作词表：丢弃信息字段改动 / 丢弃全部改动，作用域不同不可互相替代。 */
+export const ADMIN_CONTENT_ACTION_COPY = {
+  saveInfo: '保存信息',
+  resetInfo: '还原信息',
+  resetAll: '还原全部改动',
+  publish: '发布',
+  unpublish: '改草稿',
+  publishHint: '写完在编辑页点「发布」',
+  draftBadge: '草稿',
+  publishedBadge: '已发布'
+} as const;
+
+/** 空状态文案：列表一行的单位是「条目」。 */
+export const getAdminContentEmptyMessage = (
+  sectionLabel: string,
+  query: string,
+  filtered: boolean
+): string => {
+  if (query) return `${sectionLabel}中没有命中“${query}”的条目。`;
+  if (filtered) return `${sectionLabel}中没有符合当前筛选条件的条目。`;
+  return `${sectionLabel}中暂无条目。`;
+};
+
+const stripIndexSuffix = (path: string): string => path.replace(/\[\d+\]/gu, '');
+
+/** path → 中文名；次序字段带上方向；未知字段回落原始 path（作者至少能照抄给维护者）。 */
+export const getAdminContentFieldLabel = (
+  path: string,
+  collection?: AdminContentCopyCollectionKey
+): string => {
+  const key = stripIndexSuffix(path);
+  if (isAdminContentOrderField(key)) return getAdminContentOrderLabel(key);
+  const labels = collection ? ADMIN_CONTENT_COLLECTION_FIELD_COPY[collection] : null;
+  const label = labels?.[key] ?? ADMIN_CONTENT_FIELD_COPY[key];
+  return label ?? path;
+};
+
+const isAdminContentOrderField = (field: string): field is AdminContentOrderField =>
+  Object.prototype.hasOwnProperty.call(ADMIN_CONTENT_ORDER_DIRECTION, field);
+
+/** `版本顺序 versionOrder（越大越新）`：标签自带方向，方向不只靠 title。 */
+export const getAdminContentOrderLabel = (field: AdminContentOrderField): string =>
+  `${ADMIN_CONTENT_FIELD_COPY[field]} ${field}（${ADMIN_CONTENT_ORDER_DIRECTION[field]}）`;
+
+/** `同系列第 3 篇，共 5 篇`：系列专属口径，不得出现「最新 / 历史」。 */
+export const getAdminContentSeriesBadgeTitle = (badge: {
+  index: number;
+  total: number;
+}): string => `同系列第 ${badge.index} 篇，共 ${badge.total} 篇`;
+
+/** `共 12 个条目，含历史版本与草稿`：集合计数的口径说明。 */
+export const getAdminContentCountTitle = (count: number): string =>
+  `共 ${count} 个条目，含历史版本与草稿`;
+
+/**
+ * 列表内「内容系列」小节的手工次序控件（每系列一组，**显式保存**）。
+ *
+ * 拖拽只改本地次序，点「保存次序」才逐条 PATCH `seriesOrder`；
+ * 排序模式（`?order=manual`）仍用 {@link ADMIN_CONTENT_ORDER_COPY}，两者文案不互换。
+ */
+export const ADMIN_CONTENT_SERIES_ORDER_COPY = {
+  save: '保存次序',
+  undo: '撤销',
+  idle: '拖动把手调整阅读次序，点「保存次序」写入 seriesOrder',
+  saving: '正在保存系列次序…',
+  saved: '系列次序已保存，公开端顺序已更新',
+  clean: '次序未改动',
+  unsavedBadge: '未保存',
+  dirty: (n: number) => `待保存 ${n} 行`,
+  failure: (message: string) => `保存系列次序失败：${message}。顺序尚未写入，可重试。`,
+  conflict: '系列次序已在别处改动，已载入最新次序，请重新调整'
+} as const;
+
+/**
+ * 行内元信息胶囊（chip）的可见文案与可访问名。
+ *
+ * 口径：**行内不出现「版本组：」这类类型前缀**，类型只由分区标题表达；
+ * 一枚 chip = 一个短标签，字号永远小于行标题（见 `.admin-content-chip`）。
+ */
+
+/** 版本 chip 可见文案：`v2.0 · 第 2/2 版 · 最新`；没有版本号时省略首段。 */
+export const getAdminContentVersionChipLabel = (input: {
+  versionLabel?: string | null;
+  index: number;
+  total: number;
+  isLatest: boolean;
+}): string => {
+  const label = input.versionLabel?.trim();
+  const parts: string[] = [];
+  if (label) parts.push(label);
+  parts.push(`第 ${input.index}/${input.total} 版`);
+  parts.push(input.isLatest ? '最新' : '历史');
+  return parts.join(' · ');
+};
+
+/** 版本 chip 完整可访问名：`版本组 beta 的介绍 v2.0：最新版本，第 2 版，共 2 版`。 */
+export const getAdminContentVersionChipTitle = (input: {
+  versionGroup: string;
+  versionLabel?: string | null;
+  versionName?: string | null;
+  index: number;
+  total: number;
+  isLatest: boolean;
+}): string => {
+  const head = [
+    `版本组 ${input.versionGroup}`,
+    input.versionName?.trim(),
+    input.versionLabel?.trim()
+  ].filter((part): part is string => Boolean(part)).join(' ');
+  return `${head}：${input.isLatest ? '最新版本' : '历史版本'}，第 ${input.index} 版，共 ${input.total} 版`;
+};
+
+/** 系列 chip 完整可访问名：`内容系列后台体验演示：同系列第 4 篇，共 4 篇`。 */
+export const getAdminContentSeriesChipTitle = (input: {
+  series: string;
+  name?: string | null;
+  index: number;
+  total: number;
+}): string => {
+  const name = input.name?.trim() || input.series;
+  return `内容系列${name}：${getAdminContentSeriesBadgeTitle({
+    index: input.index,
+    total: input.total
+  })}`;
+};
+
+/**
+ * 排序模式的展示单元 chip：blog 版本组 = `2 个版本`；
+ * projects = `项目标识：x · 3 个版本`（单版本项目只显示项目标识）。
+ * 返回 null 表示这一行没有需要补充的单元信息（普通文章 / 单版本项目）。
+ */
+export const getAdminContentOrderUnitChipLabel = (input: {
+  memberCount: number;
+  projectSlug?: string | null;
+  hasVersionGroup?: boolean;
+}): string | null => {
+  const slug = input.projectSlug?.trim();
+  const parts: string[] = [];
+  if (slug) parts.push(`${ADMIN_CONTENT_FIELD_COPY.projectSlug}：${slug}`);
+  if (input.hasVersionGroup || input.memberCount > 1) {
+    parts.push(`${input.memberCount} 个版本`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+};
+
+/** 排序模式展示单元 chip 的可访问名：`版本组演示修订：2 个版本，可整组拖动`。 */
+export const getAdminContentOrderUnitChipTitle = (input: {
+  title: string;
+  memberCount: number;
+  hasVersionGroup?: boolean;
+}): string => (input.hasVersionGroup
+  ? `版本组${input.title}：${input.memberCount} 个版本，整组按一个单元排序`
+  : `${input.title}：${input.memberCount} 个版本`);
+
+/** `12 条目`：集合标题上的计数，不带口径说明（口径放 title）。 */
+export const getAdminContentCountLabel = (count: number): string => `${count} 条目`;

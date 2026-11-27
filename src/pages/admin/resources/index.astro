@@ -59,7 +59,7 @@ const endpoints = {
       >
         <div class="resources-intro">
           <p class="resources-intro__description">
-            按内容集合、版本组和版本浏览资源。上传会自动落到当前条目的 images/ 或 files/，构建时只输出被引用的文件。
+            按内容区、版本组和版本浏览资源。上传会自动落到当前条目的 images/ 或 files/，构建时只输出被引用的文件。
           </p>
           <div class="resources-intro__actions">
             <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-import-open>
@@ -149,14 +149,14 @@ const endpoints = {
             <form class="resources-filters" data-resources-filters hidden>
               <div class="resources-filters__grid">
                 <label class="resources-field">
-                  <span class="resources-field__label">内容集合</span>
+                  <span class="resources-field__label">内容区</span>
                   <select class="resources-field__control" name="collection">
-                    <option value="">全部集合</option>
+                    <option value="">全部内容区</option>
                     {collectionOptions.map((option) => <option value={option.value}>{option.label}</option>)}
                   </select>
                 </label>
 
-                <!-- 版本组指同一内容的版本线（frontmatter versionGroup），与文章的内容系列 series 不是一回事。 -->
+                <!-- 版本组是同一篇文章的多个版本（frontmatter versionGroup），与内容系列 series 不是一回事。 -->
                 <div class="resources-combobox" data-resources-combobox="versionGroup">
                   <span class="resources-field__label">版本组</span>
                   <div class="resources-combobox__control">

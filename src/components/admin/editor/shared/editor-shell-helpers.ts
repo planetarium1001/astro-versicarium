@@ -649,3 +649,11 @@ export const storeWriteFeedback = (
     // 反馈保留只改善刷新后的可见性，不应影响保存主流程。
   }
 };
+
+/** `已保存 16:42`：页脚常驻时间（本地时刻；刷新后不伪造，显示「尚未保存」）。 */
+export const formatEditorSavedAt = (savedAt: Date): string => {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `已保存 ${pad(savedAt.getHours())}:${pad(savedAt.getMinutes())}`;
+};
+
+export const EDITOR_NOT_SAVED_YET_TEXT = '尚未保存';

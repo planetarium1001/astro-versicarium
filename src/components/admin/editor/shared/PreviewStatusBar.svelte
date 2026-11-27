@@ -1,8 +1,5 @@
 <script lang="ts">
-import type {
-  AdminContentIssue,
-  AdminContentWriteResult
-} from '../../../../scripts/admin-content/entry-transport';
+import type { AdminContentIssue } from '../../../../scripts/admin-content/entry-transport';
 import AdminEditorIcon from './AdminEditorIcon.svelte';
 
 type Props = {
@@ -12,7 +9,6 @@ type Props = {
   issues?: readonly AdminContentIssue[];
   previewError?: string;
   previewWarnings?: readonly string[];
-  writeResult?: AdminContentWriteResult | null;
   syncScrollEnabled?: boolean;
   scrollSyncToggleLabel: string;
   scrollSyncControlDisabled?: boolean;
@@ -29,7 +25,6 @@ let {
   issues = [],
   previewError = '',
   previewWarnings = [],
-  writeResult = null,
   syncScrollEnabled = false,
   scrollSyncToggleLabel,
   scrollSyncControlDisabled = false,
@@ -76,7 +71,7 @@ let {
           <ul class="admin-editor-shell__preview-detail-list">
             {#each issues as issue}
               <li>
-                <span class="admin-editor-shell__preview-detail-path">{issue.path}</span>
+                <span class="admin-editor-shell__preview-detail-path">{getWriteFieldLabel(issue.path)}</span>
                 {issue.message}
               </li>
             {/each}
@@ -115,30 +110,6 @@ let {
       </details>
     {/if}
 
-    {#if writeResult}
-      {@const result = writeResult}
-      <details class="admin-editor-shell__preview-detail admin-editor-shell__preview-detail--ok">
-        <summary class="admin-editor-shell__preview-detail-trigger">
-          <AdminEditorIcon name="check" size={13} strokeWidth={2} class="admin-icon" />
-          <span>{result.changed ? `写入 ${result.changedFields.length}` : '无改动'}</span>
-        </summary>
-        <div class="admin-editor-shell__preview-detail-panel" role="group" aria-label="写入结果详情">
-          <p class="admin-editor-shell__preview-detail-label">写入结果</p>
-          <p class="admin-editor-shell__preview-detail-copy">
-            {result.changed
-              ? `${result.relativePath || '当前条目'} 已更新，本次更新 ${result.changedFields.length} 个字段。`
-              : '当前内容无改动。'}
-          </p>
-          {#if result.changedFields.length > 0}
-            <ul class="admin-editor-shell__preview-detail-list">
-              {#each result.changedFields as field}
-                <li>{getWriteFieldLabel(field)}</li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
-      </details>
-    {/if}
   </div>
   <div class="admin-editor-shell__preview-bar-actions" aria-label="预览滚动控制">
     <button

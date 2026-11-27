@@ -1,0 +1,70 @@
+---
+import { ADMIN_CONTENT_ORDER_COPY } from '../../../lib/admin-console/content-copy';
+
+/**
+ * 排序模式吸底条（`?order=manual`）。
+ *
+ * 只负责 DOM 与可访问结构，全部行为在 `src/scripts/admin-content/order-mode.ts`：
+ * - `data-admin-order-count` 显示「已调整 N 行」（N = 与保存基线位置不同的行数）；
+ * - 撤销 / 保存 / 恢复按日期 / 返回列表都带稳定 `data-*` 钩子；
+ * - 页面里只有一处 `aria-live`：index.astro 的 `[data-admin-order-announcer]`，
+ *   这里的 `data-admin-order-status` 只是视觉反馈（不放 aria-live，避免双播报）。
+ */
+type Props = {
+  collection: 'blog' | 'projects';
+  /** 返回列表：`?collection=blog`（不带 order / 筛选 / 分页）。 */
+  exitHref: string;
+  /** 排序单元数：`恢复按日期排序` 的二次确认文案里用。 */
+  unitCount: number;
+  /** 只有 projects 渲染「恢复按日期排序」；blog 的顺序只在普通列表里用置顶开关调整。 */
+  supportsReset?: boolean;
+};
+
+const { collection, exitHref, unitCount, supportsReset = false } = Astro.props as Props;
+const orderCopy = ADMIN_CONTENT_ORDER_COPY;
+---
+
+<div class="admin-content-order-bar" data-admin-order-bar data-order-collection={collection}>
+  <p class="admin-content-order-bar__count" data-admin-order-count>{orderCopy.dirtyBar(0)}</p>
+  <div class="admin-content-order-bar__actions">
+    <button
+      type="button"
+      class="admin-btn admin-btn--ghost admin-btn--compact"
+      data-admin-order-undo
+      disabled
+    >
+      {orderCopy.undo}
+    </button>
+    <button
+      type="button"
+      class="admin-btn admin-btn--primary admin-btn--compact"
+      data-admin-order-save
+      disabled
+    >
+      {orderCopy.save}
+    </button>
+    {
+      supportsReset ? (
+        <button
+          type="button"
+          class="admin-btn admin-btn--ghost admin-btn--compact"
+          data-admin-order-reset
+          data-order-reset-count={unitCount}
+        >
+          {orderCopy.resetToDate}
+        </button>
+      ) : null
+    }
+    <a
+      class="admin-btn admin-btn--ghost admin-btn--compact admin-content-order-bar__exit"
+      data-admin-order-exit
+      href={exitHref}
+    >
+      返回列表
+    </a>
+  </div>
+  <p class="admin-content-order-bar__status" data-admin-order-status data-state="idle" hidden></p>
+  <p id="admin-order-instructions" class="admin-sr-only">
+    按空格拾起条目，用上下方向键移动，Home 与 End 到首尾，再按空格放下，Esc 取消。
+  </p>
+</div>

@@ -1,3 +1,5 @@
+import { ADMIN_CONTENT_COLLECTION_COPY } from './content-copy';
+
 export type AdminImageOrigin = 'public' | 'src/assets' | 'content' | 'cloud';
 export type AdminImageBrowseGroup =
   | 'all'
@@ -15,10 +17,10 @@ export const ADMIN_IMAGE_DEFAULT_LIST_LIMIT = 20;
 
 export const ADMIN_IMAGE_BROWSE_GROUP_LABELS = {
   all: '全部',
-  blog: '博客',
-  projects: '项目',
-  bits: '动态',
-  devlog: '更新',
+  blog: ADMIN_CONTENT_COLLECTION_COPY.blog.label,
+  projects: ADMIN_CONTENT_COLLECTION_COPY.projects.label,
+  bits: ADMIN_CONTENT_COLLECTION_COPY.bits.label,
+  devlog: ADMIN_CONTENT_COLLECTION_COPY.devlog.label,
   assets: '配置素材',
   pages: '页面插图',
   cloud: '云端图片',

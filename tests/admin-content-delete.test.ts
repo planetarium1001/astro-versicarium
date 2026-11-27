@@ -124,7 +124,7 @@ describe('admin content delete api', () => {
     expect(response.status).toBe(400);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(false);
-    expect(payload.errors[0]).toContain('about 是固定单页内容');
+    expect(payload.errors[0]).toContain('关于页是固定单页，不能在这里删除');
     await expect(readFile(path.join(getTempRoot(), 'content', 'about', 'index.md'), 'utf8')).resolves.toContain('about body');
   });
 

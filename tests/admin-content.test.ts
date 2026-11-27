@@ -78,6 +78,7 @@ const createItem = (overrides: Partial<AdminContentIndexItem> = {}): AdminConten
     versionOrder: null,
     versionGroupSize: 1,
     isLatestVersion: true,
+    versionIndex: 1,
     series: null,
     seriesName: null,
     seriesOrder: null,
@@ -376,12 +377,12 @@ describe('admin-console/content', () => {
       hasNext: false
     });
     expect(pageData.collectionOptions).toEqual([
-      { value: 'all', label: '全部内容', count: 6 },
-      { value: 'blog', label: '博客', count: 2 },
+      { value: 'all', label: '全部内容区', count: 6 },
+      { value: 'blog', label: '文章', count: 2 },
       { value: 'projects', label: '项目', count: 1 },
       { value: 'bits', label: '动态', count: 1 },
-      { value: 'devlog', label: '更新', count: 1 },
-      { value: 'about', label: '关于', count: 1 }
+      { value: 'devlog', label: '开发日志', count: 1 },
+      { value: 'about', label: '关于页', count: 1 }
     ]);
     expect('tagOptions' in pageData).toBe(false);
     expect(pageData.sections).toHaveLength(1);
@@ -994,5 +995,187 @@ describe('admin-console/content', () => {
     expect(mockedSourceIndex.loadAdminContentSourceIndexWithBody).toHaveBeenCalledWith(defaultManifest, 'about');
     expect(pageData.filteredCount).toBe(1);
     expect(pageData.sections[0]?.items[0]?.collection).toBe('about');
+  });
+});
+
+describe('admin-console/content 内容系列层（seriesGroups）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSourceItems({});
+    setSourceCounts();
+    mockedSourceIndex.loadAdminContentSourceManifest.mockResolvedValue(defaultManifest);
+    mockedSourceIndex.getAdminContentSourceCounts.mockImplementation(() => sourceCounts);
+    mockedSourceIndex.loadAdminContentSourceIndex.mockImplementation(async (_manifest, collection) =>
+      sourceItemsByCollection[collection].map(toSourceItem)
+    );
+    mockedSourceIndex.loadAdminContentSourceIndexWithBody.mockImplementation(async (_manifest, collection) =>
+      bodyItemsByCollection[collection].map(toSourceItemWithBody)
+    );
+  });
+
+  const demoItem = (
+    order: number,
+    overrides: Partial<AdminContentIndexItem> = {}
+  ): AdminContentIndexItem => createItem({
+    id: `demo-${order}`,
+    publicEntryId: `demo-${order}`,
+    title: `Demo ${order}`,
+    series: 'admin-ux-demo',
+    seriesName: '后台体验演示',
+    seriesOrder: order,
+    orderKey: `slug:demo-${order}`,
+    date: new Date(`2026-11-${String(19 + order)}T00:00:00.000Z`),
+    dateLabel: `2026-11-${String(19 + order)}`,
+    ...overrides
+  });
+
+  it('只聚合 blog 条目并按 seriesOrder 排序：独立文章不产生空系列，projects 不进入系列层', async () => {
+    const projectWithSeries = createItem({
+      collection: 'projects',
+      collectionLabel: '项目',
+      id: 'project-with-series',
+      publicEntryId: 'project-with-series',
+      projectSlug: 'project-with-series',
+      series: 'admin-ux-demo',
+      seriesName: '后台体验演示',
+      seriesOrder: 1
+    });
+    setSourceItems({
+      blog: [
+        demoItem(3),
+        demoItem(1),
+        demoItem(4),
+        demoItem(2),
+        createItem({ id: 'plain', publicEntryId: 'plain', title: 'Plain', series: null, seriesOrder: null })
+      ],
+      projects: [projectWithSeries]
+    });
+    setSourceCounts({ blog: 5, projects: 1 });
+
+    const blogPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+
+    expect(blogPage.seriesGroups).toHaveLength(1);
+    const [group] = blogPage.seriesGroups;
+    expect(group).toMatchObject({ slug: 'admin-ux-demo', name: '后台体验演示', total: 4 });
+    expect(group!.rows.map((row) => row.item.id)).toEqual(['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+    expect(group!.rows.map((row) => row.position)).toEqual([1, 2, 3, 4]);
+    // 系列成员与列表里可见的条目是同一批对象，不会重复加载或另造一份。
+    expect(group!.members.map((item) => item.id)).toEqual(['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+    expect(overview.seriesGroups.map((entry) => entry.slug)).toEqual(['admin-ux-demo']);
+    expect(overview.seriesGroups[0]!.rows.every((row) => row.item.collection === 'blog')).toBe(true);
+  });
+
+  it('空系列不出现；非 blog scope 的系列层恒为空', async () => {
+    setSourceItems({
+      blog: [createItem({ id: 'plain', publicEntryId: 'plain', series: null, seriesName: null, seriesOrder: null })]
+    });
+
+    const blogPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    const projectsPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'projects']]));
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+
+    expect(blogPage.seriesGroups).toEqual([]);
+    expect(projectsPage.seriesGroups).toEqual([]);
+    expect(overview.seriesGroups).toEqual([]);
+  });
+
+  it('同一版本组在系列里只占一行：代表条目取最新版，entryId 是 seriesOrder 的落点', async () => {
+    const versionMembers = [1, 2].map((versionOrder) => createItem({
+      id: `layout-v${versionOrder}`,
+      publicEntryId: `layout-v${versionOrder}`,
+      title: `Layout: v${versionOrder}`,
+      versionGroup: 'layout',
+      versionName: `v${versionOrder}`,
+      versionOrder,
+      versionGroupSize: 2,
+      isLatestVersion: versionOrder === 2,
+      orderKey: 'versionGroup:layout',
+      series: 'theme-build-notes',
+      seriesName: '主题搭建手记',
+      seriesOrder: 20,
+      date: new Date(`2026-10-0${versionOrder}T00:00:00.000Z`)
+    }));
+    setSourceItems({
+      blog: [
+        ...versionMembers,
+        createItem({
+          id: 'intro',
+          publicEntryId: 'intro',
+          title: 'Intro',
+          orderKey: 'slug:intro',
+          series: 'theme-build-notes',
+          seriesName: '主题搭建手记',
+          seriesOrder: 10,
+          date: new Date('2026-10-03T00:00:00.000Z')
+        })
+      ]
+    });
+    setSourceCounts({ blog: 3 });
+
+    const pageData = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    const [group] = pageData.seriesGroups;
+
+    expect(group!.total).toBe(2);
+    expect(group!.rows.map((row) => row.item.id)).toEqual(['intro', 'layout-v2']);
+    expect(group!.rows.map((row) => row.key)).toEqual(['slug:intro', 'versionGroup:layout']);
+    expect(group!.rows[1]!.entryId).toBe('layout-v2');
+    // 列表里的两段语义不受影响：版本组段仍是 1 行组头 + 2 个版本行。
+    const versionGroupSection = buildAdminContentListSections(
+      pageData.sections.find((section) => section.collection === 'blog')?.items ?? []
+    ).find((section) => section.kind === 'version-group');
+    expect(versionGroupSection?.kind === 'version-group' && versionGroupSection.count).toBe(1);
+  });
+
+  it('筛选 / 搜索 / 排序 / 单系列视图中不叠加系列层（避免对可见子集重编号）', async () => {
+    setSourceItems({ blog: [demoItem(1), demoItem(2)] });
+    setSourceCounts({ blog: 2 });
+
+    const narrowedParamSets = [
+      [['collection', 'blog'], ['draft', 'draft']],
+      [['collection', 'blog'], ['tag', 'admin']],
+      [['collection', 'blog'], ['year', '2026']],
+      [['q', 'demo']],
+      [['collection', 'blog'], ['order', 'manual']],
+      [['collection', 'blog'], ['series', 'admin-ux-demo']]
+    ];
+
+    for (const params of narrowedParamSets) {
+      const pageData = await getAdminContentConsolePageData(new URLSearchParams(params));
+      expect(pageData.seriesGroups).toEqual([]);
+    }
+
+    const unfiltered = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    expect(unfiltered.seriesGroups).toHaveLength(1);
+  });
+
+  it('系列成员不受分页窗口截断：翻页后仍给出整组成员，避免重编号撞上看不见的成员', async () => {
+    const newerEntries = Array.from({ length: 22 }, (_, index) => createItem({
+      id: `newer-${String(index + 1).padStart(2, '0')}`,
+      publicEntryId: `newer-${String(index + 1).padStart(2, '0')}`,
+      title: `Newer ${index + 1}`,
+      date: new Date(2026, 5, 1 + index)
+    }));
+    const seriesEntries = [1, 2, 3].map((order) => createItem({
+      id: `old-demo-${order}`,
+      publicEntryId: `old-demo-${order}`,
+      title: `Old demo ${order}`,
+      orderKey: `slug:old-demo-${order}`,
+      series: 'admin-ux-demo',
+      seriesName: '后台体验演示',
+      seriesOrder: order,
+      date: new Date(`2026-01-0${order}T00:00:00.000Z`)
+    }));
+    setSourceItems({ blog: [...newerEntries, ...seriesEntries] });
+    setSourceCounts({ blog: 25 });
+
+    const pageData = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+
+    expect(pageData.pagination?.totalPages).toBe(2);
+    expect(pageData.sections[0]?.items).toHaveLength(20);
+    expect(pageData.seriesGroups).toHaveLength(1);
+    expect(pageData.seriesGroups[0]!.rows.map((row) => row.item.id))
+      .toEqual(['old-demo-1', 'old-demo-2', 'old-demo-3']);
   });
 });

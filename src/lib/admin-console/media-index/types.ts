@@ -17,7 +17,7 @@ export type AdminMediaItem = {
   size: number;
   mtimeMs: number | null;
   collection: AdminContentCollectionKey;
-  /** 版本线键（frontmatter `versionGroup`）；同一键的多个目录是同一内容的不同版本。 */
+  /** 版本组键（frontmatter `versionGroup`）；同一键的多个目录是同一内容的不同版本。 */
   versionGroup: string;
   versionGroupLabel: string;
   hasVersionGroup: boolean;
@@ -114,7 +114,7 @@ export type MediaEntryMeta = {
 export const MARKDOWN_EXT_RE = /\.(?:md|mdx)$/i;
 export const ASSET_DIR_NAMES = new Set(['images', 'files', 'assets']);
 const IGNORED_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
-// 「版本组」是旧代码里的「系列」：媒体树按版本线分组，与 frontmatter 的内容系列 series 无关。
+// 「版本组」是旧代码里的「系列」：媒体树按版本组分组，与 frontmatter 的内容系列 series 无关。
 export const UNASSIGNED_VERSION_GROUP = '(未归类)';
 export const UNASSIGNED_VERSION = '(未归类)';
 export const UNASSIGNED_LABEL = '未归属条目';

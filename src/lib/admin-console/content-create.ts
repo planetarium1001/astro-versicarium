@@ -16,6 +16,13 @@ import {
   validateBlogPublicSlug
 } from './content-blog-frontmatter';
 import { suggestAvailableBlogSlug } from '../blog-routing';
+import { formatSiteNowDateTimeText } from './datetime-field';
+import { resolveAutoTimeFields } from './content-write-plan';
+import {
+  applyAdminContentOrderChange,
+  readAdminContentOrderState
+} from './content-order-api';
+import { isContentOrderCollection } from '../content-order';
 import { parseBlogDateInput } from '../../utils/date-only';
 import type { AdminContentValidationIssue } from './content-entry-contract';
 import {
@@ -36,6 +43,12 @@ import {
   parseAdminDevlogEditorInput,
   parseAdminProjectsEditorInput
 } from './content-write-plan';
+import {
+  computeDateInsertOrder,
+  serializeContentOrderDoc,
+  type ContentOrderDateUnit,
+  type ContentOrderDoc
+} from '../content-order';
 import { patchMarkdownFrontmatter } from '../frontmatter';
 import { isRecord } from '../is-record';
 
@@ -88,20 +101,57 @@ const normalizeCreateEntryId = (entryId: string): string => {
     ? withoutExtension.slice(0, -'/index'.length)
     : withoutExtension;
   if (!normalized || normalized.startsWith('/') || normalized.includes('//')) {
-    throw new AdminContentEntryResolutionError('invalid-entry-id', `不支持的 content entryId：${entryId}`);
+    throw new AdminContentEntryResolutionError('invalid-entry-id', `源文件路径不合法：${entryId}`);
   }
 
   const segments = normalized.split('/');
   if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
-    throw new AdminContentEntryResolutionError('invalid-entry-id', `不支持的 content entryId：${entryId}`);
+    throw new AdminContentEntryResolutionError('invalid-entry-id', `源文件路径不合法：${entryId}`);
   }
 
   const slugified = segments.map((segment) => slugifyEntryTitle(segment));
   if (slugified.some((segment) => !segment)) {
-    throw new AdminContentEntryResolutionError('invalid-entry-id', `entryId 不能 slug 化为空：${entryId}`);
+    throw new AdminContentEntryResolutionError('invalid-entry-id', `源文件名不能为空（去掉标点后没有可用字符）：${entryId}`);
   }
 
   return slugified.join('/');
+};
+
+/** 新建时从编辑器字段袋搬进 frontmatter 的白名单（空串跳过，避免写空键）。 */
+export const ADMIN_CONTENT_CREATE_FRONTMATTER_FIELDS = [
+  'series',
+  'seriesName',
+  'seriesOrder',
+  'versionGroup',
+  'description',
+  'tags',
+  'badge',
+  'slug',
+  'project',
+  'projectSlug',
+  'subtitle',
+  'type',
+  'icon',
+  'image',
+  'kind'
+] as const;
+
+const readCreateText = (values: object, field: string): string => {
+  const value = (values as Record<string, unknown>)[field];
+  return typeof value === 'string' ? value.trim() : '';
+};
+
+/**
+ * projects / devlog 新建时除标题与日期外的字段：从 parsed values 按白名单组装。
+ * 修 D11（除 title/date 外的字段全丢）与 D13（devlog 不写 project 时条目落在集合根）。
+ */
+export const buildCreateFrontmatterWhitelist = (values: object): Record<string, string> => {
+  const frontmatter: Record<string, string> = {};
+  for (const field of ADMIN_CONTENT_CREATE_FRONTMATTER_FIELDS) {
+    const text = readCreateText(values, field);
+    if (text) frontmatter[field] = text;
+  }
+  return frontmatter;
 };
 
 const buildBlogCreateValues = (values: AdminBlogEditorValues): AdminBlogEditorValues => ({
@@ -202,6 +252,19 @@ const assertUnsupportedCreateCollection = (collection: never): never => {
   throw new AdminContentEntryResolutionError('invalid-entry-id', `当前 collection 暂未实现新增：${String(collection)}`);
 };
 
+/**
+ * 创建时写入 `createdAt` / `updateCount`（ac-17）：磁盘上还没有这个条目，按「创建」处理。
+ * 作者已在提交值里显式写了这两个键时保留作者的值。
+ */
+const withCreatedTimeFields = (
+  frontmatter: Record<string, unknown>
+): Record<string, unknown> =>
+  resolveAutoTimeFields({
+    disk: null,
+    next: { ...frontmatter },
+    now: formatSiteNowDateTimeText()
+  }).next;
+
 const buildBlogContentCreatePlan = async (
   input: AdminBlogContentCreateInput
 ): Promise<AdminContentCreatePlan> => {
@@ -257,7 +320,10 @@ const buildBlogContentCreatePlan = async (
       relativePath,
       sourceText: '',
       editHref: getAdminContentEntryEditHref(collection, entryId),
-      issues: [createIssue('entryId', `源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}`)]
+      issues: [createIssue(
+        'entryId',
+        `这个源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}（换一个标题，或改「源文件名」）`
+      )]
     };
   }
 
@@ -295,7 +361,7 @@ const buildBlogContentCreatePlan = async (
     relativePath,
     sourceText: patchMarkdownFrontmatter(
       EMPTY_MARKDOWN_SOURCE,
-      Object.entries(frontmatter).map(([key, value]) => ({
+      Object.entries(withCreatedTimeFields(frontmatter)).map(([key, value]) => ({
         path: [key],
         value,
         action: 'set' as const
@@ -347,7 +413,10 @@ const buildBitsContentCreatePlan = async (
       relativePath,
       sourceText: '',
       editHref,
-      issues: [createIssue('entryId', `源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}`)]
+      issues: [createIssue(
+        'entryId',
+        `这个源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}（换一个标题，或改「源文件名」）`
+      )]
     };
   }
 
@@ -375,7 +444,7 @@ const buildBitsContentCreatePlan = async (
     relativePath,
     sourceText: patchMarkdownFrontmatter(
       EMPTY_MARKDOWN_SOURCE,
-      Object.entries(next.frontmatter).map(([key, value]) => ({
+      Object.entries(withCreatedTimeFields(next.frontmatter)).map(([key, value]) => ({
         path: [key],
         value,
         action: 'set' as const
@@ -388,7 +457,10 @@ const buildBitsContentCreatePlan = async (
 
 /**
  * projects / devlog 都是列表型集合，创建计划结构一致，共用一份实现。
- * 新字段不在建条目时写入，由编辑页的字段矩阵负责。
+ *
+ * 与 blog 的差别：这两类字段全部是普通文本，没有「按值推导」的规则，因此
+ * 逐键白名单组装（空串跳过）即可；devlog 额外要求「必须选项目」，并把
+ * `entryId` 收敛到 `<projectSlug>/` 目录下（否则条目会落在集合根）。
  */
 const buildTitleListContentCreatePlan = async (
   input: AdminTitleListContentCreateInput
@@ -411,7 +483,65 @@ const buildTitleListContentCreatePlan = async (
     };
   }
 
-  const entryId = normalizeCreateEntryId(input.entryId);
+  const title = parsed.values.title.trim();
+  if (!title) {
+    return {
+      collection,
+      entryId: '',
+      publicEntryId: '',
+      defaultPublicSlug: '',
+      sourcePath: '',
+      relativePath: '',
+      sourceText: '',
+      editHref: '',
+      issues: [createIssue('title', '标题不能为空')]
+    };
+  }
+
+  const dateText = parsed.values.date.trim();
+  const dateResult = parseBlogDateInput(dateText);
+  if (!dateResult) {
+    return {
+      collection,
+      entryId: '',
+      publicEntryId: '',
+      defaultPublicSlug: '',
+      sourcePath: '',
+      relativePath: '',
+      sourceText: '',
+      editHref: '',
+      issues: [createIssue('date', '发布日期格式不对：可写 2026-11-09 或 2026-11-09 14:30')]
+    };
+  }
+
+  const extraFrontmatter = buildCreateFrontmatterWhitelist(parsed.values);
+  const projectSlug = collection === 'devlog'
+    ? slugifyEntryTitle(readCreateText(parsed.values, 'projectSlug'))
+    : '';
+
+  if (collection === 'devlog' && !projectSlug) {
+    // devlog 的目录与归属都由项目决定，没有项目就没有合法落点。
+    return {
+      collection,
+      entryId: '',
+      publicEntryId: '',
+      defaultPublicSlug: '',
+      sourcePath: '',
+      relativePath: '',
+      sourceText: '',
+      editHref: '',
+      issues: [createIssue('projectSlug', '开发日志必须选择所属项目')]
+    };
+  }
+
+  let entryId = normalizeCreateEntryId(input.entryId);
+  if (collection === 'devlog') {
+    const [firstSegment] = entryId.split('/');
+    if (firstSegment !== projectSlug) {
+      entryId = `${projectSlug}/${entryId}`;
+    }
+  }
+
   const sourcePathCandidates = getAdminContentEntrySourcePathCandidates(collection, entryId);
   const [sourcePath] = sourcePathCandidates;
   if (!sourcePath) {
@@ -433,45 +563,18 @@ const buildTitleListContentCreatePlan = async (
       relativePath,
       sourceText: '',
       editHref,
-      issues: [createIssue('entryId', `源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}`)]
-    };
-  }
-
-  const title = parsed.values.title.trim();
-  if (!title) {
-    return {
-      collection,
-      entryId,
-      publicEntryId,
-      defaultPublicSlug,
-      sourcePath,
-      relativePath,
-      sourceText: '',
-      editHref,
-      issues: [createIssue('title', 'frontmatter.title 不能为空')]
-    };
-  }
-
-  const dateText = parsed.values.date.trim();
-  const date = dateText ? new Date(dateText) : new Date();
-  if (Number.isNaN(date.valueOf())) {
-    return {
-      collection,
-      entryId,
-      publicEntryId,
-      defaultPublicSlug,
-      sourcePath,
-      relativePath,
-      sourceText: '',
-      editHref,
-      issues: [createIssue('date', 'frontmatter.date 必须是有效的 YYYY-MM-DD 或 ISO 8601 日期时间')]
+      issues: [createIssue(
+        'entryId',
+        `这个源文件已存在：${toAdminContentRelativeProjectPath(existingSourcePath)}（换一个标题，或改「源文件名」）`
+      )]
     };
   }
 
   const frontmatter: Record<string, unknown> = {
     title,
-    date: date.toISOString(),
-    draft: true
+    date: dateResult.dateText,
+    draft: true,
+    ...extraFrontmatter
   };
 
   return {
@@ -483,7 +586,7 @@ const buildTitleListContentCreatePlan = async (
     relativePath,
     sourceText: patchMarkdownFrontmatter(
       EMPTY_MARKDOWN_SOURCE,
-      Object.entries(frontmatter).map(([key, value]) => ({
+      Object.entries(withCreatedTimeFields(frontmatter)).map(([key, value]) => ({
         path: [key],
         value,
         action: 'set' as const
@@ -524,3 +627,120 @@ export const readAdminContentCreatedEditorPayload = async (
     await loadAdminContentSourceState(plan.collection, plan.entryId)
   )
 });
+
+/**
+ * 新建条目后把新键「按日期算位」写进 `_order.json`（ac-9 的运行时接线）。
+ *
+ * 行为：
+ * - 只在 blog / projects 生效；新条目已经落在现有表里（例如新版本进入已有版本组）时不写；
+ * - 读当前顺序快照 → 找到新条目所在的展示单元键 → 按日期算出落位 → 走 order 端点的同一套校验与单文件事务；
+ * - 顺序写失败**不影响**新建本身（调用方吞掉错误并记日志），下次保存排序时会自愈。
+ */
+export const applyAdminContentCreateOrderPosition = async ({
+  collection,
+  entryId,
+  now
+}: {
+  collection: string;
+  entryId: string;
+  now?: Date;
+}): Promise<{ key: string; index: number } | null> => {
+  if (!isContentOrderCollection(collection)) return null;
+  const state = await readAdminContentOrderState(collection);
+  const unit = state.units.find((item) => item.entryIds.includes(entryId));
+  if (!unit) return null;
+  // 只认磁盘文档里显式写过的键：`state.order` 会把未列条目按日期补进来，
+  // 但新条目本来就还没进表，必须按「文档里有没有这个键」判断，否则永远跳过。
+  const listedKeys = [...(state.doc?.pinned ?? []), ...(state.doc?.order ?? [])];
+  if (listedKeys.includes(unit.key)) return null;
+  const others = state.units
+    .filter((item) => item.key !== unit.key)
+    .map((item) => ({ key: item.key, time: item.date }));
+  const position = computeDateInsertOrder({
+    doc: state.doc,
+    units: others,
+    next: { key: unit.key, time: unit.date },
+    supportsPinned: collection === 'blog'
+  });
+  await applyAdminContentOrderChange({
+    collection,
+    operation: 'apply',
+    revision: state.revision,
+    pinned: position.pinned,
+    pinnedProvided: true,
+    order: position.order
+  }, now ? { now } : {});
+  return { key: unit.key, index: position.index };
+};
+
+export type CreateOrderPositionInput = {
+  collection: 'blog' | 'projects';
+  /** 新条目（或版本组）在 `_order.json` 里的展示单元键（`resolveContentOrderKey` 的结果）。 */
+  entryKey: string;
+  /** 新条目的发布日期（`YYYY-MM-DD`）；只用于「按日期算位」。 */
+  dateText: string;
+  /** 当前 `_order.json`（缺失传 null）。 */
+  doc: ContentOrderDoc | null;
+  /** 现有展示单元（**不含**新条目）。 */
+  units: readonly ContentOrderDateUnit[];
+  /** 写入时间戳；测试可传固定值。 */
+  now?: Date;
+  /** 该集合是否支持 `pinned`；缺省按集合决定（blog true / projects false）。 */
+  supportsPinned?: boolean;
+};
+
+export type CreateOrderPosition = {
+  collection: 'blog' | 'projects';
+  key: string;
+  order: string[];
+  pinned: string[];
+  /** 新键在非置顶次序里的落位（0-based；被置顶时为 -1）。 */
+  index: number;
+  /** 恒为 false：新建只往 `order` 里加一个键，不动其它键。 */
+  othersChanged: false;
+  /** 可直接写盘的 `_order.json` 文本。 */
+  payload: string;
+};
+
+/** 日期文本 → 排序时间戳（UTC 零点；只用于相对比较，不参与展示）。 */
+export const getCreateOrderTimestamp = (dateText: string): number => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(dateText.trim());
+  if (!match) return Number.NaN;
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+};
+
+/**
+ * 新建条目「按日期算位」（ac-9）：
+ * 把新键插到日期倒序该在的位置，只往 `order` 里加一个键，其它键相对次序不变；
+ * 新键恰好被置顶时不动 `order`。返回可直接写盘的文本，调用方只负责一次单文件事务。
+ */
+export const planCreateOrderPosition = ({
+  collection,
+  entryKey,
+  dateText,
+  doc,
+  units,
+  now = new Date(),
+  supportsPinned
+}: CreateOrderPositionInput): CreateOrderPosition => {
+  const result = computeDateInsertOrder({
+    doc,
+    units,
+    next: { key: entryKey, time: getCreateOrderTimestamp(dateText) },
+    supportsPinned: supportsPinned ?? collection === 'blog'
+  });
+
+  return {
+    collection,
+    key: entryKey,
+    order: result.order,
+    pinned: result.pinned,
+    index: result.index,
+    othersChanged: false,
+    payload: serializeContentOrderDoc({
+      pinned: result.pinned,
+      order: result.order,
+      updatedAt: now.toISOString()
+    })
+  };
+};

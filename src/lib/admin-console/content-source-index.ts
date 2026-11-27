@@ -42,6 +42,13 @@ import {
 } from './content-series';
 import { isDateFormProjectSlug } from '../project-routing';
 import { isRecord } from '../is-record';
+import {
+  applyContentOrder,
+  hasContentOrderKeys,
+  resolveContentOrderKey,
+  type ContentOrderAccessor
+} from '../content-order';
+import { readContentOrderDocFile } from '../content-entry-files';
 
 // Admin Content 列表跟随 src/content.config.ts 当前 glob 边界：仅索引 .md。
 const ADMIN_CONTENT_SOURCE_INDEX_EXT_RE = /\.md$/i;
@@ -79,14 +86,21 @@ export type AdminContentSourceIndexItem = {
   project: string | null;
   // projects 的版本分组稳定键：frontmatter.slug（非日期形式）；缺失时回退 publicEntryId。
   projectSlug: string | null;
-  // 版本线元数据：frontmatter.versionGroup 等，仅 blog 从 frontmatter 读取，其余 collection 保持空值。
+  // 版本组元数据：frontmatter.versionGroup 等，仅 blog 从 frontmatter 读取，其余 collection 保持空值。
   versionGroup: string | null;
   versionLabel: string | null;
   versionName: string | null;
   versionOrder: number | null;
   versionGroupSize: number;
   isLatestVersion: boolean;
-  // 内容系列元数据：frontmatter.series / seriesName / seriesOrder，与版本线正交。
+  // 组内升序版本序号（最早 = 1，最新 = versionGroupSize）：行内「第 N/M 版」的唯一来源。
+  // 与 isLatestVersion / versionGroupSize 由同一个 resolve*VersionStates 一起算出。
+  versionIndex: number;
+  // `_order.json` 的展示单元键：blog 为 versionGroup → 稳定 slug，projects 为稳定 slug → entryId。
+  // 其余 collection 为 null；后台排序与公开端因此不会各算一套键。
+  // 可选是为了让手工构造的列表项（测试、旧快照）不必补字段；真实索引一定填。
+  orderKey?: string | null;
+  // 内容系列元数据：frontmatter.series / seriesName / seriesOrder，与版本组正交。
   series: string | null;
   seriesName: string | null;
   seriesOrder: number | null;
@@ -244,6 +258,7 @@ const getBodyDerived = (record: SourceRecord): AdminContentSourceBodyDerived | n
 type AdminContentMetadataFields = Pick<
   AdminContentSourceIndexItem,
   | 'projectSlug'
+  | 'orderKey'
   | 'versionGroup'
   | 'versionLabel'
   | 'versionName'
@@ -256,6 +271,7 @@ type AdminContentMetadataFields = Pick<
 /** 版本组/系列元数据与徽标默认值：只有 blog 会填，其余 collection 保持空值。 */
 const EMPTY_METADATA_FIELDS = {
   projectSlug: null,
+  orderKey: null,
   versionGroup: null,
   versionLabel: null,
   versionName: null,
@@ -266,7 +282,8 @@ const EMPTY_METADATA_FIELDS = {
   seriesIndex: null,
   seriesTotal: null,
   versionGroupSize: 1,
-  isLatestVersion: true
+  isLatestVersion: true,
+  versionIndex: 1
 } satisfies Pick<
   AdminContentSourceIndexItem,
   | keyof AdminContentMetadataFields
@@ -274,6 +291,7 @@ const EMPTY_METADATA_FIELDS = {
   | 'seriesTotal'
   | 'versionGroupSize'
   | 'isLatestVersion'
+  | 'versionIndex'
 >;
 
 const createBaseItem = (
@@ -351,6 +369,10 @@ const createBlogSourceIndexItem: FrontmatterAdapter = (record) => {
     ]),
     sourceError
   }, {
+    orderKey: resolveContentOrderKey({
+      id: record.entryId,
+      data: { versionGroup: versionGroup ?? undefined, slug: explicitSlug || undefined }
+    }, 'blog'),
     versionGroup,
     versionLabel: versionLabel || null,
     versionName: versionName || null,
@@ -494,6 +516,10 @@ const createProjectsSourceIndexItem: FrontmatterAdapter = (record) => {
     sourceError
   }, {
     projectSlug,
+    orderKey: resolveContentOrderKey({
+      id: record.entryId,
+      data: { slug: explicitProjectSlug || undefined }
+    }, 'projects'),
     versionLabel: versionLabel || null,
     versionName: versionName || null,
     versionOrder
@@ -701,6 +727,30 @@ const orderProjectSourceIndexItems = (
 ): AdminContentSourceIndexItem[] =>
   items.slice().sort(compareAdminContentVersions);
 
+const SOURCE_INDEX_ORDER_ACCESSOR: ContentOrderAccessor<AdminContentSourceIndexItem> = {
+  key: (item) => item.orderKey ?? '',
+  time: (item) => item.date?.valueOf() ?? 0
+};
+
+/**
+ * 后台列表顺序跟随 `_order.json`：pinned → order → 未列按日期倒序。
+ * 只对 blog / projects 生效（其余集合没有顺序表）；顺序表缺失或空表时保持原有排序，
+ * 因此「删掉 _order.json」= 回到改动前的样子。
+ */
+const applyManualOrderToSourceIndexItems = async (
+  collection: AdminContentCollectionKey,
+  items: readonly AdminContentSourceIndexItem[]
+): Promise<AdminContentSourceIndexItem[]> => {
+  if (collection !== 'blog' && collection !== 'projects') return items.slice();
+  const { doc } = await readContentOrderDocFile(collection);
+  if (!hasContentOrderKeys(doc)) return items.slice();
+
+  return applyContentOrder(items, doc, {
+    ...SOURCE_INDEX_ORDER_ACCESSOR,
+    supportsPinned: collection === 'blog'
+  }).ordered;
+};
+
 const createSourceIndexItems = (
   collection: AdminContentCollectionKey,
   records: readonly SourceRecord[]
@@ -746,7 +796,7 @@ export const loadAdminContentSourceIndex = async (
   collection: AdminContentCollectionKey
 ): Promise<AdminContentSourceIndexItem[]> => {
   const records = await loadSourceRecords(manifest, collection, false);
-  return createSourceIndexItems(collection, records);
+  return applyManualOrderToSourceIndexItems(collection, createSourceIndexItems(collection, records));
 };
 
 export const loadAdminContentSourceIndexWithBody = async (
@@ -754,7 +804,10 @@ export const loadAdminContentSourceIndexWithBody = async (
   collection: AdminContentCollectionKey
 ): Promise<AdminContentSourceIndexItemWithBody[]> => {
   const records = await loadSourceRecords(manifest, collection, true);
-  const items = createSourceIndexItems(collection, records);
+  const items = await applyManualOrderToSourceIndexItems(
+    collection,
+    createSourceIndexItems(collection, records)
+  );
   const recordByEntryId = new Map(records.map((record) => [record.entryId, record]));
 
   return items.map((item) => {

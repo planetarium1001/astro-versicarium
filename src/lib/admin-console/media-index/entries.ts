@@ -52,7 +52,7 @@ const readEntryMeta = async (
 
   const title = normalizeText(frontmatter.title);
   const slug = normalizeText(frontmatter.slug);
-  // 媒体树按版本线（versionGroup）分组。字段在 frontmatter 里已从 series 改名，
+  // 媒体树按版本组（versionGroup）分组。字段在 frontmatter 里已从 series 改名，
   // 这里不再回退读 series：那会把它和真正的内容系列混成一个概念。
   const rawVersionGroup = normalizeText(frontmatter.versionGroup);
   const hasVersionGroup = rawVersionGroup.length > 0;

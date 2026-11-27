@@ -44,7 +44,7 @@ type BlogSource = {
   filePath: string;
   directory: string;
   title: string;
-  /** 版本线稳定键（frontmatter `versionGroup`）；与内容系列 `series` 无关。 */
+  /** 版本组稳定键（frontmatter `versionGroup`）；与内容系列 `series` 无关。 */
   versionGroup: string | null;
   slug: string | null;
   date: Date;
@@ -93,7 +93,7 @@ export const createAdminBlogVersion = async (
 
   const sources = await loadBlogSources();
   const source = sources.find((candidate) => candidate.entryId === sourceEntryId);
-  if (!source) throw new Error(`找不到博客条目：${sourceEntryId}`);
+  if (!source) throw new Error(`找不到文章条目：${sourceEntryId}`);
 
   const versionGroup = source.versionGroup ?? source.slug ?? source.entryId;
   const versionGroupSources = sources
@@ -124,7 +124,7 @@ export const createAdminBlogVersion = async (
   const sourceText = await readFile(mainPath, 'utf8');
   const nextVersionOrder = maxVersionOrder + 1;
   const nextText = patchMarkdownFrontmatter(sourceText, [
-    // 只写版本线键：内容系列 series/seriesName/seriesOrder 由目录复制原样带过来。
+    // 只写版本组键：内容系列 series/seriesName/seriesOrder 由目录复制原样带过来。
     { path: ['versionGroup'], action: 'set', value: versionGroup },
     { path: ['slug'], action: 'set', value: latest.slug ?? versionGroup },
     { path: ['date'], action: 'set', value: dateText },

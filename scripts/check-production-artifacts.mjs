@@ -255,7 +255,8 @@ const runProductionArtifactCheck = async () => {
   const adminThemeHtml = readText('dist/admin/theme/index.html');
   const adminDataHtml = readText('dist/admin/data/index.html');
   const readonlyAdminHtmlChecks = [
-    ['dist/admin/content/index.html', adminContentHtml, 'Content Console'],
+    // 后台页标题按 20261127-01 的文案统一改为「写作」（旧值 Content Console 已下线）。
+    ['dist/admin/content/index.html', adminContentHtml, '写作'],
     ['dist/admin/resources/index.html', adminImageHtml, '资源管理'],
     ['dist/admin/theme/index.html', adminThemeHtml, 'Theme Console'],
     ['dist/admin/data/index.html', adminDataHtml, 'Data Console']

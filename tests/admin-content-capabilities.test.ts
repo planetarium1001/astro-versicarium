@@ -54,7 +54,7 @@ describe('admin content collection capabilities', () => {
     });
     expect(getAdminContentCollectionCapability('blog').create).toBe(true);
     expect(getAdminContentCollectionCapability('about')).toMatchObject({
-      label: '关于',
+      label: '关于页',
       visible: true,
       entryWritable: true,
       writable: true,

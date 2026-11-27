@@ -17,7 +17,7 @@
   gap: 0;
 }
 
-/* 列表内分区标题：把版本组与单篇文章分开，避免版本行混在普通文章中间。 */
+/* 列表内分区标题：把版本组与独立文章分开，避免版本行混在普通文章中间。 */
 .admin-content-list-subhead {
   display: flex;
   align-items: baseline;
@@ -87,10 +87,11 @@
   min-width: 0;
 }
 
+/* 组头名称：比行标题小一档、重一档，只表达「容器标签」，不再与行标题抢同一层级。 */
 .admin-content-series-head__name {
   color: var(--text);
-  font-size: var(--admin-text-sm);
-  font-weight: 500;
+  font-size: var(--admin-text-xs);
+  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -491,6 +492,8 @@
   color: var(--admin-button-ghost-hover-text);
 }
 
+/* 日期列：只有日期（版本数等聚合信息已移到行内 chip）。字距与大小写保持原样，
+   不再 uppercase —— 否则项目 slug / 版本名会被顶成全大写。 */
 .admin-content-row-meta {
   margin: 0;
   display: inline-flex;
@@ -499,8 +502,8 @@
   min-width: 0;
   color: var(--faint);
   font-size: var(--admin-text-2xs);
-  letter-spacing: var(--admin-tracking-wide);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .admin-content-row-meta span {
@@ -961,44 +964,85 @@
   flex: 0 0 auto;
 }
 
-.admin-content-row-mark {
+/* 行内元信息的唯一基元：一枚 chip = 一段短标签（系列 / 版本 / 展示单元 / 置顶 / 草稿 / 归档）。
+   规格唯一：单一字号 token、单一圆角/边框/内距，字距 0 且不做 text-transform；
+   chip 永远小于行标题 `.admin-content-row-title`（13px / 500 / --text）。 */
+.admin-content-chip {
+  display: inline-flex;
   flex: 0 0 auto;
-  font-size: 11px;
-  line-height: 1.6;
-  white-space: nowrap;
-}
-
-.admin-content-row-mark--draft {
-  color: color-mix(in srgb, var(--accent) 44%, var(--muted) 56%);
-}
-
-.admin-content-row-mark--archive {
-  color: var(--admin-status-info-text);
-}
-
-.admin-content-row-version {
-  flex: 0 0 auto;
-  padding: 0 5px;
+  align-items: center;
+  gap: 3px;
+  min-block-size: 18px;
+  padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 3px;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
+  font-family: var(--admin-font-ui);
+  font-size: var(--admin-text-2xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+  text-decoration: none;
   white-space: nowrap;
 }
 
-.admin-content-row-mark--series {
-  /* 系列徽标只表达「第几篇」，用低对比色与版本胶囊区分，避免读成版本号。 */
+/* 作者样式里的 display 会盖掉 UA 的 [hidden]：置顶 / 草稿 / 归档 chip 靠 hidden 常驻切换。 */
+.admin-content-chip[hidden] {
+  display: none;
+}
+
+.admin-content-chip__num {
+  font-family: var(--admin-font-mono);
+}
+
+/* 系列 chip：低对比、可点击，只表达「系列里第几篇」，不与版本号混淆。 */
+.admin-content-chip--series {
   color: color-mix(in srgb, var(--faint) 62%, var(--muted) 38%);
 }
 
-.admin-content-row-mark--latest {
+.admin-content-chip--series:hover,
+.admin-content-chip--series:focus-visible {
+  border-color: var(--border);
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* 版本 chip：首段（版本号）等宽；「最新 / 历史」只改颜色，不再另起一枚徽标。 */
+.admin-content-chip--version {
+  color: var(--muted);
+}
+
+.admin-content-chip--version-latest {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border) 58%);
   color: var(--accent);
 }
 
-.admin-content-row-mark--history {
+.admin-content-chip--version-history {
   color: var(--faint);
+}
+
+/* 排序模式的展示单元聚合 chip（「2 个版本」/「项目标识：x · 3 个版本」）。 */
+.admin-content-chip--unit {
+  color: var(--muted);
+}
+
+.admin-content-chip--pin {
+  border-color: var(--admin-status-success-border);
+  background: var(--admin-status-success-bg);
+  color: var(--admin-status-success-text);
+}
+
+.admin-content-chip--draft {
+  color: color-mix(in srgb, var(--accent) 44%, var(--muted) 56%);
+}
+
+.admin-content-chip--archive {
+  color: var(--admin-status-info-text);
 }
 
 .admin-content-source-error {
@@ -1091,6 +1135,12 @@
 
 .admin-content-item__more[open] .admin-content-more-panel {
   line-height: normal;
+}
+
+/* base.css 对 `.admin-content-more-panel` 无条件 display:grid，会盖掉 <details> 关闭时的原生隐藏；
+   不补这条，展开任一分组后每行「更多」面板会同时绘出、在右侧堆成竖列遮住计数列。 */
+.admin-content-item__more:not([open]) > .admin-content-more-panel {
+  display: none;
 }
 
 .admin-content-bulk-result-dialog {
@@ -1254,4 +1304,133 @@
 
 .admin-content-action-errors p {
   margin: 0;
+}
+
+/* 手工排序 / 系列视图行：把手 / 位次 / 日期 / 标题，无复选框列与操作列。
+   普通列表的四列栅格（16px 复选框 + meta + 标题 + 操作）在这些模式下让位给把手与位次。 */
+.admin-content-item--order {
+  grid-template-columns: 20px 28px max-content minmax(0, 1fr);
+  gap: 6px 10px;
+}
+
+/* 列表里的「内容系列」成员行：把手 + 位次 + 日期 + 标题 + 行操作（编辑 / 更多）。
+   比 ?series= 系列视图多一列操作，因此单独给栅格，不挤占排序模式的四列。 */
+.admin-content-item--series-list {
+  grid-template-columns: 20px 28px max-content minmax(0, 1fr) var(--admin-content-action-inline-size);
+  gap: 6px 10px;
+}
+
+.admin-content-item--series-list .admin-content-item__title-row {
+  min-width: 0;
+}
+
+.admin-content-item--series-list .admin-content-item__actions {
+  align-self: center;
+}
+
+.admin-content-item--order .admin-content-item__title-row {
+  min-width: 0;
+}
+
+/* 版本组 / 项目不参与手工排序：组头直说排序依据，避免作者找把手。 */
+.admin-content-series-head__order-hint {
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: 0;
+}
+
+/* 系列小节的「未保存」徽标：由客户端切换 hidden，宽度不随出现/消失抖动。 */
+.admin-content-series-head__dirty {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--admin-text-2xs);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.admin-content-series-head__dirty[hidden] {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  /* 窄屏排序行：把手 / 位次 / 日期 同行，标题独占一行；标题不被挤成两字宽。 */
+  .admin-content-item--order {
+    grid-template-columns: 20px 28px minmax(0, 1fr);
+    grid-template-areas:
+      "grip position meta"
+      "title title title";
+  }
+
+  .admin-content-item--order .admin-content-order-grip {
+    grid-area: grip;
+    align-self: center;
+  }
+
+  .admin-content-item--order .admin-content-order-position {
+    grid-area: position;
+    align-self: center;
+  }
+
+  .admin-content-item--order .admin-content-row-meta {
+    grid-area: meta;
+    align-self: center;
+  }
+
+  .admin-content-item--order .admin-content-item__title-row {
+    grid-area: title;
+  }
+
+  /* 窄屏系列成员行：把手 / 位次 / 日期 同行，标题与行操作各占一行。 */
+  .admin-content-item--series-list {
+    grid-template-columns: 20px 28px minmax(0, 1fr);
+    grid-template-areas:
+      "grip position meta"
+      "title title title"
+      "actions actions actions";
+  }
+
+  .admin-content-item--series-list .admin-content-order-grip {
+    grid-area: grip;
+    align-self: center;
+  }
+
+  .admin-content-item--series-list .admin-content-order-position {
+    grid-area: position;
+    align-self: center;
+  }
+
+  .admin-content-item--series-list .admin-content-row-meta {
+    grid-area: meta;
+    align-self: center;
+  }
+
+  .admin-content-item--series-list .admin-content-item__title-row {
+    grid-area: title;
+  }
+
+  .admin-content-item--series-list .admin-content-item__actions {
+    grid-area: actions;
+    justify-content: flex-start;
+  }
+}
+
+/* 窄屏收尾：窄屏标题行必须换行、标题独占一行 —— 这条要排在基础规则之后，
+   否则 `.admin-content-item__title-row { flex-wrap: nowrap }`（同特异度）会覆盖它，
+   390px 下标题又会被一串 chip 压成 2–3 字（实测行内标题宽 7–44px）。 */
+@media (max-width: 560px) {
+  .admin-content-item__title-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .admin-content-item__title-row .admin-content-row-title {
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
 }

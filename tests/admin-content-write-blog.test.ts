@@ -8,6 +8,24 @@ import {
   setupAdminContentWriteFixture
 } from './admin-content-write-fixture';
 
+/** frontmatter 里某个顶层标量的原文；用来断言自动时间字段真的落了盘。 */
+const readFrontmatterScalar = (source: string, key: string): string | undefined =>
+  new RegExp(`^${key}: (.+)$`, 'm').exec(source)?.[1];
+
+/**
+ * ac-17：确有 diff 的保存会把 `updatedAt` 刷成站点时区「此刻」、`updateCount` 旧值 +1。
+ * `window` 是保存前后各采样一次的 `formatSiteNowDateTimeText()`，避免用例恰好跨分钟边界时误报，
+ * 但仍要求落盘文本精确等于站点时区写法（不接受任意字符串）。
+ */
+const expectAutoTimeFieldsRefreshed = (
+  source: string,
+  window: readonly string[],
+  updateCount: number
+): void => {
+  expect(window, 'updatedAt 应刷新为站点时区此刻').toContain(readFrontmatterScalar(source, 'updatedAt'));
+  expect(readFrontmatterScalar(source, 'updateCount'), 'updateCount 应为旧值 +1').toBe(String(updateCount));
+};
+
 describe('admin content blog write contract', () => {
   const getTempRoot = setupAdminContentWriteFixture();
 
@@ -36,7 +54,7 @@ describe('admin content blog write contract', () => {
     const dryRunPayload = JSON.parse(await dryRunResponse.text());
     expect(dryRunPayload.ok).toBe(true);
     expect(dryRunPayload.dryRun).toBe(true);
-    expect(dryRunPayload.result.changedFields).toEqual(['title', 'tags']);
+    expect(dryRunPayload.result.changedFields).toEqual(['title', 'tags', 'updatedAt', 'updateCount']);
 
     const before = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');
 
@@ -101,7 +119,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title', 'date']);
+    expect(payload.result.changedFields).toEqual(['title', 'date', 'updatedAt', 'updateCount']);
 
     const after = await readFile(legacyPath, 'utf8');
     expect(after).toContain('title: Legacy Datetime Updated');
@@ -150,7 +168,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
     const after = await readFile(legacyPath, 'utf8');
     expect(after).toContain('title: Legacy Payload Updated');
@@ -179,7 +197,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
     const after = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');
     expect(after).toContain('title: Date Only Legacy Payload');
@@ -208,7 +226,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['publishedAt']);
+    expect(payload.result.changedFields).toEqual(['publishedAt', 'updatedAt', 'updateCount']);
 
     const after = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');
     expect(after).toContain('date: 2026-03-18');
@@ -237,7 +255,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['publishedAt']);
+    expect(payload.result.changedFields).toEqual(['publishedAt', 'updatedAt', 'updateCount']);
 
     const after = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');
     expect(after).toContain('date: 2026-03-18');
@@ -272,7 +290,7 @@ describe('admin content blog write contract', () => {
       expect(response.status, publishedAt).toBe(200);
       const payload = JSON.parse(await response.text());
       expect(payload.ok, publishedAt).toBe(true);
-      expect(payload.result.changedFields, publishedAt).toEqual(['publishedAt']);
+      expect(payload.result.changedFields, publishedAt).toEqual(['publishedAt', 'updatedAt', 'updateCount']);
     }
   });
 
@@ -346,7 +364,7 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['publishedAt']);
+    expect(payload.result.changedFields).toEqual(['publishedAt', 'updatedAt', 'updateCount']);
 
     const after = await readFile(BlogPath, 'utf8');
     expect(after).toContain('date: 2026-03-18');
@@ -409,9 +427,11 @@ describe('admin content blog write contract', () => {
 
     const after = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');
     expect(after).toContain('updatedAt: 2026-03-20 22:30');
+    // ac-17：作者显式改了 updatedAt 就整块交还作者，不覆盖也不计数（原文件没有 updateCount，仍不该被写入）。
+    expect(after).not.toContain('updateCount:');
   });
 
-  it('keeps the original updatedAt text when the author did not touch the field', async () => {
+  it('refreshes updatedAt to the site-time now when the author did not touch the field', async () => {
     const BlogPath = path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md');
     await writeFile(
       BlogPath,
@@ -430,13 +450,16 @@ describe('admin content blog write contract', () => {
     );
 
     const { readAdminContentEntryEditorPayload } = await import('../src/lib/admin-console/content-shared');
+    const { formatSiteNowDateTimeText } = await import('../src/lib/admin-console/datetime-field');
     const { POST } = await import('../src/pages/api/admin/content/entry');
 
     const current = await readAdminContentEntryEditorPayload('blog', 'demo');
     if (current.collection !== 'blog') throw new Error('Expected blog editor payload');
-    // 未改动时间字段时，前端把原文原样提交回来：写回必须保留原文，不产生无意义 diff。
+    // 未改动时间字段时前端把原文原样提交回来；但这次保存确有 frontmatter diff，
+    // ac-17 要求刷新 updatedAt 为站点时区此刻、updateCount 旧值 +1（旧契约的「保留原文本」已反转）。
     expect(current.values.updatedAt).toBe('2026-03-20T22:30:00+08:00');
 
+    const nowBefore = formatSiteNowDateTimeText();
     const response = await POST({
       request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/entry', {
         collection: 'blog',
@@ -453,14 +476,16 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
+    const nowAfter = formatSiteNowDateTimeText();
     const after = await readFile(BlogPath, 'utf8');
     expect(after).toContain('title: Untouched UpdatedAt');
-    expect(after).toContain('updatedAt: 2026-03-20T22:30:00+08:00');
+    expect(after).not.toContain('updatedAt: 2026-03-20T22:30:00+08:00');
+    expectAutoTimeFieldsRefreshed(after, [nowBefore, nowAfter], 1);
   });
 
-  it('round-trips untouched UTC datetime fields without rewriting them', async () => {
+  it('round-trips untouched UTC publishedAt while refreshing updatedAt', async () => {
     const BlogPath = path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md');
     const source = [
       '---',
@@ -477,6 +502,7 @@ describe('admin content blog write contract', () => {
     await writeFile(BlogPath, source, 'utf8');
 
     const { readAdminContentEntryEditorPayload } = await import('../src/lib/admin-console/content-shared');
+    const { formatSiteNowDateTimeText } = await import('../src/lib/admin-console/datetime-field');
     const { POST } = await import('../src/pages/api/admin/content/entry');
 
     const current = await readAdminContentEntryEditorPayload('blog', 'demo');
@@ -485,6 +511,7 @@ describe('admin content blog write contract', () => {
     expect(current.values.publishedAt).toBe('2026-11-09T03:44:53Z');
     expect(current.values.updatedAt).toBe('2026-11-10T03:44:53Z');
 
+    const nowBefore = formatSiteNowDateTimeText();
     const response = await POST({
       request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/entry', {
         collection: 'blog',
@@ -501,14 +528,17 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
+    const nowAfter = formatSiteNowDateTimeText();
     const after = await readFile(BlogPath, 'utf8');
+    // 作者没碰的 publishedAt 原文照旧；updatedAt 属于自动维护字段，按 ac-17 刷新为站点时区此刻。
     expect(after).toContain('publishedAt: 2026-11-09T03:44:53Z');
-    expect(after).toContain('updatedAt: 2026-11-10T03:44:53Z');
+    expect(after).not.toContain('updatedAt: 2026-11-10T03:44:53Z');
+    expectAutoTimeFieldsRefreshed(after, [nowBefore, nowAfter], 1);
   });
 
-  it('preserves existing updatedAt when older blog payloads omit the field', async () => {
+  it('refreshes updatedAt when older blog payloads omit the field', async () => {
     const BlogPath = path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md');
     await writeFile(
       BlogPath,
@@ -527,9 +557,11 @@ describe('admin content blog write contract', () => {
     );
 
     const { readAdminContentEntryEditorPayload } = await import('../src/lib/admin-console/content-shared');
+    const { formatSiteNowDateTimeText } = await import('../src/lib/admin-console/datetime-field');
     const { POST } = await import('../src/pages/api/admin/content/entry');
 
     const current = await readAdminContentEntryEditorPayload('blog', 'demo');
+    const nowBefore = formatSiteNowDateTimeText();
     const response = await POST({
       request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/entry', {
         collection: 'blog',
@@ -546,11 +578,14 @@ describe('admin content blog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
+    const nowAfter = formatSiteNowDateTimeText();
     const after = await readFile(BlogPath, 'utf8');
     expect(after).toContain('title: UpdatedAt Legacy Payload');
-    expect(after).toContain('updatedAt: 2026-03-20');
+    // payload 省略 updatedAt 时不再是「保留旧文本」：ac-17 刷新为站点时区此刻并计数。
+    expect(after).not.toContain('updatedAt: 2026-03-20');
+    expectAutoTimeFieldsRefreshed(after, [nowBefore, nowAfter], 1);
   });
 
   it('rejects preserved updatedAt earlier than the blog date', async () => {
@@ -848,7 +883,7 @@ describe('admin content blog write contract', () => {
     expect(frontmatterOnlyResponse.status).toBe(200);
     const frontmatterOnlyPayload = JSON.parse(await frontmatterOnlyResponse.text());
     expect(frontmatterOnlyPayload.ok).toBe(true);
-    expect(frontmatterOnlyPayload.result.changedFields).toEqual(['title']);
+    expect(frontmatterOnlyPayload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
 
     const response = await POST({
       request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/entry?dryRun=1', {
@@ -1087,7 +1122,9 @@ describe('admin content blog write contract', () => {
       'versionLabel',
       'series',
       'seriesName',
-      'seriesOrder'
+      'seriesOrder',
+      'updatedAt',
+      'updateCount'
     ]);
 
     const after = await readFile(path.join(getTempRoot(), 'content', 'blog', 'demo', 'index.md'), 'utf8');

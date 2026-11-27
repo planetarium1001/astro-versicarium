@@ -14,6 +14,7 @@ import {
   type AdminContentCreatableCollectionKey
 } from '../../../../lib/admin-console/content-collections';
 import {
+  applyAdminContentCreateOrderPosition,
   buildAdminContentCreatePlan,
   ensureAdminContentCreateParentDirectory,
   readAdminContentCreatedEditorPayload
@@ -226,13 +227,25 @@ export const POST: APIRoute = async ({ request, url }) => {
       });
       const created = await readAdminContentCreatedEditorPayload(plan);
 
+      // ac-9：新建条目按日期算位写 `_order.json`；顺序写失败不影响新建本身（下次保存排序自愈）。
+      let orderPosition: { key: string; index: number } | null = null;
+      try {
+        orderPosition = await applyAdminContentCreateOrderPosition({
+          collection,
+          entryId: plan.entryId
+        });
+      } catch (orderError) {
+        console.warn('[astro-whono] Failed to place new admin content entry in _order.json:', orderError);
+      }
+
       return new Response(
         JSON.stringify(
           {
             ok: true,
             result: {
               ...result,
-              written: true
+              written: true,
+              ...(orderPosition ? { orderPosition } : {})
             },
             payload: created.payload,
             editHref: created.editHref

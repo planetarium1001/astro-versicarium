@@ -1,0 +1,396 @@
+/* 手工排序 / 系列视图 / 置顶开关的样式。
+   只消费既有 admin token；吸底条层级用局部兜底变量，避免为一行 z-index 去改 shell.css。
+
+   拖拽体感（ac-28 / ac-29）由四层组成：
+   1. `html[data-admin-order-armed]`：按下的**同一帧**就禁选，不等 6px 阈值；
+   2. 被拖行 `[data-admin-order-dragging]` = 占位槽：保留块级高度、虚线圈出落点，不再画邻行插入线；
+   3. `body` 上的 `.admin-content-drag-ghost`：跟手浮层（fixed + translate3d，JS 写入位移）；
+   4. `[data-admin-order-syncing]`：服务端回写重排期间关掉行过渡（保存后不抖）。 */
+
+.admin-content-order-list {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 0;
+  /* 可排序列表整块禁选：拖动时不会出现半截高亮；排序模式下也不需要复制行文本。 */
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* 系列成员列表（缩进 / 竖线等布局在 console.css，这里只加禁选与纵向滚动语义）。 */
+.admin-content-series-versions {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* 排序把手：桌面 20×28 格子，命中区用 ::before 撑到 24×24；触摸/笔 44px。 */
+.admin-content-order-grip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 28px;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  border-radius: 4px;
+}
+
+.admin-content-order-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  margin: auto;
+}
+
+.admin-content-order-grip:hover {
+  color: var(--text);
+}
+
+.admin-content-order-grip:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+.admin-content-order-grip:active,
+.admin-content-order-grip[data-admin-order-armed="true"],
+.admin-content-order-grip[data-admin-order-lifted="true"] {
+  cursor: grabbing;
+}
+
+.admin-content-order-grip[data-admin-order-handle-disabled] {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.admin-content-order-grip[data-admin-order-lifted="true"] {
+  color: var(--text);
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .admin-content-order-grip {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .admin-content-order-grip__icon {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+}
+
+.admin-content-order-position {
+  color: var(--faint);
+  font-family: var(--admin-font-mono);
+  font-size: var(--admin-text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* armed：按下的同一帧就禁选并给「已抓住」手势。
+   html 级规则保证鼠标划过其它行也不会开始选文本（选区一旦产生，后面的
+   user-select:none 不会撤销它——这正是旧实现误选中半屏文本的原因）。 */
+html[data-admin-order-armed="true"],
+html[data-admin-order-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 占位（被拖行）：保留块级高度 + 虚线圈出落点 + 无背景。
+   用 outline（不占布局）而不是 border，避免拖动中途行高变化导致跳格。 */
+.admin-content-item--order[data-admin-order-dragging="true"],
+.admin-content-item--series-list[data-admin-order-dragging="true"] {
+  opacity: 0.32;
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--admin-border-strong);
+  outline-offset: -1px;
+  border-radius: 6px;
+}
+
+/* 拖动期间行操作与行内链接一律不可点：松手前的误点不该跳走页面。 */
+html[data-admin-order-dragging="true"] .admin-content-item__actions,
+html[data-admin-order-dragging="true"] .admin-content-item__actions *,
+html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
+  pointer-events: none;
+}
+
+/* 跟手浮层：布局位置与尺寸由 JS 取源行 rect，位移由 translate3d 写。
+   z-index 100：高于吸底条（60）、低于下拉菜单/日期面板（80/82）。 */
+.admin-content-drag-ghost {
+  position: fixed;
+  z-index: 100;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  list-style: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--admin-surface);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--text) 18%, transparent);
+  will-change: transform;
+}
+
+.admin-content-drag-ghost > * {
+  block-size: 100%;
+  margin: 0;
+}
+
+.admin-content-drag-ghost .admin-content-item__actions {
+  visibility: hidden;
+}
+
+/* 服务端回写 / 撤销重排期间：关掉行的过渡，避免「保存成功后整列滑一下」。 */
+[data-admin-order-syncing="true"] .admin-row,
+[data-admin-order-syncing="true"] .admin-row * {
+  transition: none !important;
+}
+
+/* 忙态：整块不可拖动，光标给出提示（旧实现只写 data-admin-order-busy 属性、零视觉）。 */
+[data-admin-order-busy="true"] .admin-content-order-grip {
+  cursor: progress;
+}
+
+/* 键盘拾起：行也给出与占位同形的反馈（旧实现只有把手有圈，行没动静）。 */
+.admin-content-item--order[data-admin-order-lifted="true"],
+.admin-content-item--series-list[data-admin-order-lifted="true"] {
+  outline: 1px dashed var(--admin-focus-border);
+  outline-offset: -1px;
+  background: var(--admin-surface-soft);
+  border-radius: 6px;
+}
+
+/* 系列小节的显式保存控件（每个系列一块，紧跟成员 <ol>）。 */
+.admin-content-series-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px var(--admin-row-table-padding-inline);
+  border-block-start: 1px dashed var(--admin-border-strong);
+}
+
+.admin-content-series-actions__count {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--admin-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content-series-actions__status {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-2xs);
+  line-height: 1.5;
+}
+
+.admin-content-series-actions__status[data-state="error"] {
+  color: var(--admin-status-danger-text);
+}
+
+.admin-content-series-actions__status[data-state="success"] {
+  color: var(--admin-status-success-text);
+}
+
+.admin-content-series-actions .admin-btn {
+  margin-inline-start: auto;
+  min-height: 26px;
+  padding-inline: 8px;
+  border-radius: 4px;
+  font-size: var(--admin-text-xs);
+  line-height: 1.15;
+}
+
+.admin-content-series-actions .admin-btn + .admin-btn {
+  margin-inline-start: 0;
+}
+
+.admin-content-series-actions__status[hidden] {
+  display: none;
+}
+
+/* 组头脏徽标：`[hidden]` 由客户端切换（该组有未保存次序时显示）。 */
+.admin-content-series-head__dirty,
+[data-admin-order-dirty] {
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--admin-status-danger-accent) 40%, var(--border) 60%);
+  border-radius: 4px;
+  background: var(--admin-status-danger-bg);
+  color: var(--admin-status-danger-text);
+  font-size: var(--admin-text-2xs);
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* 行内“旧类型前缀 / 旧徽标”的三个 class（.admin-content-order-row-prefix /
+   .admin-content-order-row-meta / .admin-content-row-mark--pin）已随 chip 重构删除：
+   行内只允许一枚 `.admin-content-chip`，样式在 console.css。 */
+
+/* 排序模式横幅：一行说明 + 退出链接，替换筛选工具栏。 */
+.admin-content-order-mode,
+.admin-content-series-view {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.admin-content-order-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px var(--admin-row-table-padding-inline);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 6px;
+  background: var(--admin-surface-soft);
+}
+
+.admin-content-order-banner__text {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-xs);
+  line-height: 1.6;
+}
+
+.admin-content-order-banner__text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 吸底条：固定在视口底部，排序模式给列表留 84px 防遮挡。 */
+.admin-content-console--manual-order {
+  padding-block-end: 84px;
+}
+
+.admin-content-order-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--admin-z-order-bar, 60);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--admin-border-strong);
+  background: var(--admin-surface);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.admin-content-order-bar__count {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--admin-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content-order-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.admin-content-order-bar__status {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-2xs);
+  line-height: 1.5;
+}
+
+.admin-content-order-bar__status[data-state="error"] {
+  color: var(--admin-status-danger-text);
+}
+
+.admin-content-order-bar__status[data-state="success"] {
+  color: var(--admin-status-success-text);
+}
+
+@media (max-width: 560px) {
+  .admin-content-order-bar {
+    gap: 4px 8px;
+    padding-inline: 12px;
+  }
+
+  .admin-content-order-bar__actions {
+    margin-inline-start: 0;
+    flex: 1 1 100%;
+  }
+
+  .admin-content-series-actions .admin-btn {
+    margin-inline-start: 0;
+  }
+}
+
+/* 行内置顶开关：图标按钮，`aria-pressed` 表达状态；触摸命中区 44px。 */
+.admin-content-pin-toggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.admin-content-pin-toggle:hover {
+  color: var(--text);
+  background: var(--admin-surface-muted);
+}
+
+.admin-content-pin-toggle:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+}
+
+.admin-content-pin-toggle[aria-pressed="true"] {
+  color: var(--admin-status-success-text);
+}
+
+.admin-content-pin-toggle__icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+@media (pointer: coarse) {
+  .admin-content-pin-toggle {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+}
+
+/* 减弱动效：JS 侧已把 FLIP / ghost 收拢的时长归零，这里补掉装饰性阴影。
+   行为（ghost 跟手、行排序、落点占位）完全不变，只是没有过渡。 */
+@media (prefers-reduced-motion: reduce) {
+  .admin-content-drag-ghost {
+    box-shadow: none;
+  }
+
+  .admin-content-order-list,
+  .admin-content-series-versions {
+    scroll-behavior: auto;
+  }
+}

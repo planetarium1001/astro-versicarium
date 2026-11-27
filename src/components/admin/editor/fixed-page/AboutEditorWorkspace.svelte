@@ -126,7 +126,6 @@ const dirty = $derived(bodyDirty);
 const canWriteContent = $derived(!busy && dirty);
 const bodyLineCount = $derived(body.length === 0 ? 1 : body.split(/\r\n|\r|\n/).length);
 const bodyCharCount = $derived(getEditorBodyCharCount(body));
-const visibleWriteResult = $derived(!dirty ? writeResult : null);
 const markdownOutlineItems = $derived(
   shell.outlineVisible && shell.outlineActiveTab === 'headings'
     ? extractMarkdownOutline(body)
@@ -459,7 +458,6 @@ $effect(() => {
     {issues}
     {previewError}
     {previewWarnings}
-    writeResult={visibleWriteResult}
     {syncScrollEnabled}
     {scrollSyncToggleLabel}
     {scrollSyncControlDisabled}
@@ -498,8 +496,6 @@ $effect(() => {
   />
 
   <EditorFooterActions
-    {statusText}
-    {statusState}
     {busy}
     {dirty}
     {canWriteContent}

@@ -87,6 +87,19 @@ export const getEntryIdSlug = (entry: Pick<BlogRoutingEntry, 'id'>): string =>
 export const getEntryDatedPath = (entry: Pick<BlogRoutingEntry, 'id'>): string =>
   `/blog/${getEntryIdSlug(entry)}/`;
 
+/** 稳定 slug 的最小形状：`frontmatter.slug` 与 `entry.id` 就够了。 */
+export type BlogStableSlugEntry = {
+  id: string;
+  data: { slug?: string | undefined };
+};
+
+/**
+ * 条目的稳定公开 slug：`frontmatter.slug` 优先，缺省回退 `entry.id` 压平。
+ * 与 `/blog/<slug>/` 的稳定地址同源；`_order.json` 的键也用它，避免两套 slug 算法。
+ */
+export const getBlogStableSlug = (entry: BlogStableSlugEntry): string =>
+  entry.data.slug?.trim() || getEntryIdSlug(entry);
+
 export const getStablePath = (slug: string): string => `/blog/${slug}/`;
 
 export const getVersionGroupKey = (entry: Pick<BlogRoutingEntry, 'id' | 'data'>): string => {

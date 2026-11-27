@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'svelte';
 import type EditorTopControls from './EditorTopControls.svelte';
+import type { WritePanelProps } from './EditorActionMenu.svelte';
 import type { MarkdownCommandDispatcher } from '../markdown/editor-markdown-command-dispatcher';
 import type { StatusState } from './editor-shell-helpers';
 import type { createEditorShellController } from './editor-shell-controller.svelte';
@@ -47,7 +48,15 @@ type EditorTopControlsSharedKeys =
   | 'canWriteContent'
   | 'dirty'
   | 'returnHref'
-  | 'exportHref';
+  | 'exportHref'
+  | 'publishEnabled'
+  | 'publishState'
+  | 'conflict'
+  | 'publicHref'
+  | 'writePanel'
+  | 'onPublish'
+  | 'onUnpublish'
+  | 'onResolveConflict';
 
 export type EditorTopControlsSharedProps = Pick<
   ComponentProps<typeof EditorTopControls>,
@@ -64,6 +73,14 @@ type EditorTopControlsSharedInput = {
   dirty: boolean;
   returnHref: string;
   exportHref: string;
+  publishEnabled?: boolean | undefined;
+  publishState?: 'draft' | 'published' | undefined;
+  conflict?: boolean | undefined;
+  publicHref?: string | undefined;
+  writePanel?: WritePanelProps | undefined;
+  onPublish?: (() => void | Promise<void>) | undefined;
+  onUnpublish?: ((event: MouseEvent) => void | Promise<void>) | undefined;
+  onResolveConflict?: (() => void) | undefined;
 };
 
 // 面板 id 与按钮文案随工作区不同，留在各工作区覆盖。
@@ -76,7 +93,15 @@ export const buildEditorTopControlsProps = ({
   canWriteContent,
   dirty,
   returnHref,
-  exportHref
+  exportHref,
+  publishEnabled = false,
+  publishState = 'published',
+  conflict = false,
+  publicHref = '',
+  writePanel = undefined,
+  onPublish = undefined,
+  onUnpublish = undefined,
+  onResolveConflict = undefined
 }: EditorTopControlsSharedInput): EditorTopControlsSharedProps => ({
   outlineOpen: shell.outlineOpen,
   outlineVisible: shell.outlineVisible,
@@ -118,5 +143,13 @@ export const buildEditorTopControlsProps = ({
   canWriteContent,
   dirty,
   returnHref,
-  exportHref
+  exportHref,
+  publishEnabled,
+  publishState,
+  conflict,
+  publicHref,
+  writePanel,
+  onPublish,
+  onUnpublish,
+  onResolveConflict
 });

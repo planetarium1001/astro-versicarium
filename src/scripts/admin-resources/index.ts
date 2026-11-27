@@ -7,6 +7,7 @@ import {
   type MediaFileIcon
 } from '../../lib/admin-console/media-file-visual';
 import { lockScrollFor, unlockScrollFor } from '../modal-scroll-lock';
+import { ADMIN_CONTENT_COLLECTION_COPY } from '../../lib/admin-console/content-copy';
 import { isRecord } from '../../lib/is-record';
 
 type ResourceKind = 'image' | 'file';
@@ -111,11 +112,11 @@ const SHARED_ENTRY_ID = '_shared';
 const SHARED_LABEL = '共享资源';
 
 const COLLECTION_LABELS: Record<string, string> = {
-  blog: '博客',
-  projects: '项目',
-  bits: '动态',
-  devlog: '更新',
-  about: '关于'
+  blog: ADMIN_CONTENT_COLLECTION_COPY.blog.label,
+  projects: ADMIN_CONTENT_COLLECTION_COPY.projects.label,
+  bits: ADMIN_CONTENT_COLLECTION_COPY.bits.label,
+  devlog: ADMIN_CONTENT_COLLECTION_COPY.devlog.label,
+  about: ADMIN_CONTENT_COLLECTION_COPY.about.label
 };
 
 const getPayload = (value: unknown): Record<string, unknown> | null =>

@@ -40,7 +40,7 @@ export type AdminBlogFrontmatter = {
   tags: string[];
   draft: boolean;
   slug?: string;
-  /** 版本线稳定键：同一内容的多个版本共用，语义与内容系列 `series` 无关。 */
+  /** 版本组稳定键：同一内容的多个版本共用，语义与内容系列 `series` 无关。 */
   versionGroup?: string;
   versionLabel?: string;
   versionName?: string;
@@ -308,6 +308,17 @@ export const buildBlogFrontmatterFromValues = (
   const versionOrder = parseOptionalOrderField('versionOrder', values.versionOrder, issues);
   const seriesOrder = parseOptionalOrderField('seriesOrder', values.seriesOrder, issues);
 
+  // versionGroup / series 是公开地址与筛选键的来源，规则必须与 content.config.ts 的 slug 规则一致；
+  // 只在后台提前报一条字段级错误，避免写完盘后构建期才失败。
+  const versionGroup = values.versionGroup.trim();
+  if (versionGroup && !BLOG_PUBLIC_SLUG_RE.test(versionGroup)) {
+    issues.push(createIssue('versionGroup', 'versionGroup 必须是小写 kebab-case（允许 CJK）'));
+  }
+  const series = values.series.trim();
+  if (series && !BLOG_PUBLIC_SLUG_RE.test(series)) {
+    issues.push(createIssue('series', 'series 必须是小写 kebab-case（允许 CJK）'));
+  }
+
   if (!dateResult || issues.length > 0) {
     return { issues };
   }
@@ -345,12 +356,12 @@ export const buildBlogFrontmatterFromValues = (
       draft: values.draft === true,
 
       ...(slug ? { slug } : {}),
-      ...(values.versionGroup.trim() ? { versionGroup: values.versionGroup.trim() } : {}),
+      ...(versionGroup ? { versionGroup } : {}),
       ...(values.versionLabel.trim() ? { versionLabel: values.versionLabel.trim() } : {}),
       ...(values.versionName.trim() ? { versionName: values.versionName.trim() } : {}),
       ...(values.versionSummary.trim() ? { versionSummary: values.versionSummary.trim() } : {}),
       ...(versionOrder !== undefined ? { versionOrder } : {}),
-      ...(values.series.trim() ? { series: values.series.trim() } : {}),
+      ...(series ? { series } : {}),
       ...(values.seriesName.trim() ? { seriesName: values.seriesName.trim() } : {}),
       ...(seriesOrder !== undefined ? { seriesOrder } : {}),
       ...(values.ogImage.trim() ? { ogImage: values.ogImage.trim() } : {}),

@@ -105,7 +105,7 @@ describe('admin media api', () => {
     expect(payload.result.items.some((item: { path: string }) => item.path.includes('2026-02-01'))).toBe(false);
 
     const collectionNode = payload.result.tree[0];
-    expect(collectionNode).toEqual(expect.objectContaining({ kind: 'collection', collection: 'blog', label: '博客' }));
+    expect(collectionNode).toEqual(expect.objectContaining({ kind: 'collection', collection: 'blog', label: '文章' }));
     const versionGroupNode = collectionNode.children.find(
       (node: { versionGroup: string }) => node.versionGroup === 'alpha'
     );
@@ -118,7 +118,7 @@ describe('admin media api', () => {
 
     expect(payload.result.breadcrumb.map((crumb: { label: string }) => crumb.label)).toEqual([
       '全部媒体',
-      '博客',
+      '文章',
       'alpha',
       'v1'
     ]);
@@ -151,7 +151,7 @@ describe('admin media api', () => {
     )).toBe(true);
     expect(legacy.result.breadcrumb.map((crumb: { label: string }) => crumb.label)).toEqual([
       '全部媒体',
-      '博客',
+      '文章',
       'alpha'
     ]);
 
@@ -203,7 +203,7 @@ describe('admin media api', () => {
     const breadcrumbPayload = JSON.parse(await breadcrumbResponse.text());
     expect(breadcrumbPayload.result.breadcrumb.map((crumb: { label: string }) => crumb.label)).toEqual([
       '全部媒体',
-      '博客',
+      '文章',
       '普通条目'
     ]);
   });
@@ -284,11 +284,11 @@ describe('admin media api', () => {
       (item: { entryId: string }) => item.entryId === '_shared'
     )).toBe(true);
     expect(sharedPayload.result.breadcrumb.map((crumb: { label: string }) => crumb.label))
-      .toEqual(['全部媒体', '博客', '共享资源']);
+      .toEqual(['全部媒体', '文章', '共享资源']);
 
     const directoryPayload = await list('collection=blog&entry=_shared&dir=icons&limit=50');
     expect(directoryPayload.result.breadcrumb.map((crumb: { label: string }) => crumb.label))
-      .toEqual(['全部媒体', '博客', '共享资源', 'icons']);
+      .toEqual(['全部媒体', '文章', '共享资源', 'icons']);
 
     expect(payload.result.options.versions).toEqual(expect.arrayContaining([
       expect.objectContaining({ value: '_shared', label: '共享资源' })

@@ -117,7 +117,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   const errors: string[] = [];
 
   if (!isAdminContentImageUploadCollectionKey(collection)) {
-    errors.push('当前仅支持博客 / 项目 / 更新正文图片或动态配图上传');
+    errors.push('当前只支持文章 / 项目 / 开发日志的正文图片与动态配图上传');
   }
   if (!entryId) {
     errors.push('上传请求缺少 entryId');
