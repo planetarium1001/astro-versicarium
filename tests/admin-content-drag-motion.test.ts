@@ -227,9 +227,13 @@ describe('admin content drag motion: 纯函数（ac-28 / ac-29）', () => {
     expect(source).toContain('prefers-reduced-motion');
     expect(source).toContain('translate3d');
     expect(source).toContain('data-admin-drag-ghost');
-    // 浮层挂到 body；占位沿用 data-admin-order-dragging。
+    // 浮层挂在**后台容器内部**（不是 body）：字体/字号/自定义属性要跟列表同一套；
+    // 占位沿用 data-admin-order-dragging。
     expect(source).toContain('doc.createElement(\'div\')');
-    expect(source).toContain('body.appendChild(wrapper)');
+    expect(source).toContain('host.appendChild(wrapper)');
+    expect(source).not.toContain('body.appendChild(wrapper)');
+    // 浮层行有自己的一套列宽（位次与动作列已移除，沿用列表 5 列会让日期与标题重叠）。
+    expect(css).toContain('.admin-content-drag-ghost .admin-content-item');
     // 旧实现的邻行插入线必须彻底消失（占位本身即落点）。
     expect(source).not.toContain('data-admin-order-over');
     expect(css).not.toContain('data-admin-order-over');
@@ -327,7 +331,8 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
     expect(ghosts).toHaveLength(1);
     const ghost = ghosts[0]!;
     expect(ghost.getAttribute('aria-hidden')).toBe('true');
-    expect(ghost.parentElement).toBe(document.body);
+    // 挂在后台容器内，才继承后台的字体与自定义属性。
+    expect(ghost.parentElement?.hasAttribute('data-admin-content-root')).toBe(true);
     expect(ghost.classList.contains('admin-content-drag-ghost')).toBe(true);
     // 尺寸取被拖行的 rect（top 40 / height 40）。
     expect(ghost.style.position).toBe('fixed');

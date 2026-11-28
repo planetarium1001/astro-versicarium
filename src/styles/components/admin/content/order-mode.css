@@ -148,6 +148,28 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   margin: 0;
 }
 
+/* 浮层行的列宽只服务「把手 + 日期 + 标题 + 胶囊」——
+   它不再是列表里的 5 列（位次与动作列已被移除），沿用列表模板会让日期和标题挤进同一格而重叠。 */
+.admin-content-drag-ghost .admin-content-item {
+  grid-template-columns: 20px max-content minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 0;
+  background: transparent;
+}
+
+/* 浮层里的日期列与标题都按列表同一套 token 呈现，避免看起来像另一个组件。 */
+.admin-content-drag-ghost .admin-content-row-meta {
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: var(--admin-tracking-wide);
+}
+
+.admin-content-drag-ghost .admin-content-row-title {
+  font-size: var(--admin-text-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
 .admin-content-drag-ghost .admin-content-item__actions {
   visibility: hidden;
 }

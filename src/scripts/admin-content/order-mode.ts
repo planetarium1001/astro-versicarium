@@ -1343,8 +1343,11 @@ export const initAdminContentOrderMode = (
   const ghostOf = (): HTMLElement | null => doc.querySelector<HTMLElement>(SELECTORS.ghost);
 
   const createGhost = (drag: PointerDragState): HTMLElement | null => {
-    const body = doc.body;
-    if (!body) return null;
+    // 浮层必须挂在**后台容器内部**（不是 body）：后台壳层负责字体、字号、颜色与自定义属性，
+    // 挂到 body 下会继承前台站点字体，浮层里的行看起来就和列表里不一样。
+    // `position: fixed` 让定位仍相对视口，滚动不影响；容器没有 transform，不会改变包含块。
+    const host = root ?? doc.body;
+    if (!host) return null;
     const rect = drag.item.getBoundingClientRect();
     drag.startRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
     const wrapper = doc.createElement('div');
@@ -1359,7 +1362,7 @@ export const initAdminContentOrderMode = (
     const clone = drag.item.cloneNode(true) as HTMLElement;
     sanitizeGhostClone(clone);
     wrapper.appendChild(clone);
-    body.appendChild(wrapper);
+    host.appendChild(wrapper);
     return wrapper;
   };
 
