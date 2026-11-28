@@ -34,7 +34,34 @@ export type AdminContentVersionGroupListEntry = AdminContentVersionGroupLike & {
   versionName?: string | null;
   isLatestVersion?: boolean;
   versionGroupSize?: number;
+  /**
+   * 组头折叠摘要用：发布日期展示文案与草稿态。
+   * 由源索引直接提供（`dateLabel` / `isDraft`）；缺省视为「无日期 / 非草稿」，
+   * 所以手工构造的测试夹具不必为了类型通过而补字段。
+   */
+  dateLabel?: string | null;
+  isDraft?: boolean;
 };
+
+/**
+ * 组头折叠摘要的原始字段（组里最新版那一份）。
+ *
+ * 只描述「最新那条能告诉作者什么」：版本号 / 日期 / 草稿态。
+ * 文案拼装在 `content-copy`（唯一允许放中文的地方），本类型只承载数据。
+ */
+export type AdminContentGroupDigest = {
+  versionLabel: string | null;
+  dateLabel: string | null;
+  isDraft: boolean;
+};
+
+const createAdminContentGroupDigest = (
+  latest: Pick<AdminContentVersionGroupListEntry, 'versionLabel' | 'dateLabel' | 'isDraft'>
+): AdminContentGroupDigest => ({
+  versionLabel: latest.versionLabel?.trim() || null,
+  dateLabel: latest.dateLabel?.trim() || null,
+  isDraft: Boolean(latest.isDraft)
+});
 
 /** 真系列徽标的输入：与版本组字段正交，单独声明避免两套语义挤在一个类型里。 */
 export type AdminContentSeriesBadgeSource = AdminContentVersionGroupLike & {
@@ -91,6 +118,8 @@ export type AdminContentListVersionGroup<T extends AdminContentVersionGroupListE
   /** 去掉尾部版本名后的组标题；组头只用它，不再直接展示最新版标题。 */
   displayTitle: string;
   versionCount: number;
+  /** 折叠摘要：最新版的版本号 / 日期 / 草稿态（折叠态不再「信息黑洞」）。 */
+  digest: AdminContentGroupDigest;
   items: T[];
 };
 
@@ -127,6 +156,8 @@ export type AdminContentListProjectGroup<T extends AdminContentProjectListEntry>
   /** 去掉尾部版本名后的项目名，与版本组头取值规则一致。 */
   displayTitle: string;
   versionCount: number;
+  /** 折叠摘要：与版本组同构（项目组同样是「同一内容的不同版本」这种分区语义）。 */
+  digest: AdminContentGroupDigest;
   items: T[];
 };
 
@@ -331,6 +362,13 @@ export type AdminContentSeriesGroup<T extends AdminContentSeriesGroupSource> = {
   members: T[];
   /** 拖拽 / 渲染用的成员行：`key` 是展示单元键，`entryId` 是 `seriesOrder` 的落点。 */
   rows: AdminContentSeriesGroupRow<T>[];
+  /**
+   * 索引带元信息：系列在列表里不再是折叠容器，而是**一行索引带**，
+   * 所以「最新日期 / 草稿数」必须在分组时一次算好，模板不再二次推断。
+   */
+  latestDate: Date | null;
+  latestDateLabel: string | null;
+  draftCount: number;
 };
 
 /** 系列 slug 的空值口径：缺省、空白、纯空白一律视为「不在任何系列」。 */
@@ -414,6 +452,15 @@ export const buildAdminContentSeriesGroups = <T extends AdminContentSeriesGroupS
       position: index + 1
     }));
 
+    // 索引带的「最新日期」：成员（版本组取代表条目）里发布日期最大的那一条。
+    const latestRepresentative = rows.reduce<AdminContentSeriesGroupRow<T> | null>((latest, row) => {
+      const rowTime = row.item.date?.valueOf();
+      if (rowTime === undefined) return latest;
+      if (!latest) return row;
+      const latestTime = latest.item.date?.valueOf();
+      return latestTime === undefined || rowTime > latestTime ? row : latest;
+    }, null);
+
     groups.push({
       slug,
       // 系列显示名与公开端同一条规则：第一个非空 seriesName，缺省回退 slug。
@@ -422,7 +469,10 @@ export const buildAdminContentSeriesGroups = <T extends AdminContentSeriesGroupS
         .find((name) => name.length > 0) ?? slug,
       total: rows.length,
       members: rows.map((row) => row.item),
-      rows
+      rows,
+      latestDate: latestRepresentative?.item.date ?? null,
+      latestDateLabel: latestRepresentative?.item.dateLabel?.trim() || null,
+      draftCount: rows.filter((row) => Boolean(row.item.isDraft)).length
     });
   }
 
@@ -502,6 +552,7 @@ export const buildAdminContentListProjectGroups = <T extends AdminContentProject
         ...members.map((member) => member.versionGroupSize ?? members.length),
         members.length
       ),
+      digest: createAdminContentGroupDigest(latest),
       items: members
     });
   }
@@ -568,6 +619,7 @@ export const buildAdminContentListVersionGroups = <T extends AdminContentVersion
         ...members.map((member) => member.versionGroupSize ?? members.length),
         members.length
       ),
+      digest: createAdminContentGroupDigest(latest),
       items: members
     });
   }

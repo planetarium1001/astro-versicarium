@@ -4,7 +4,10 @@ import type {
   AdminDevlogEditorValues,
   AdminProjectsEditorValues
 } from '../../../../lib/admin-console/content-editor-payload';
-import { ADMIN_CONTENT_COLLECTION_COPY } from '../../../../lib/admin-console/content-copy';
+import {
+  ADMIN_CONTENT_COLLECTION_COPY,
+  ADMIN_CONTENT_CREATE_ORDER_COPY
+} from '../../../../lib/admin-console/content-copy';
 import type {
   AdminContentSeriesOption,
   AdminProjectOption
@@ -67,6 +70,12 @@ let titleInputEl = $state<HTMLInputElement | null>(null);
 let title = $state('');
 let date = $state(getTodayDateText());
 let seriesPatch = $state({ series: '', seriesName: '', seriesOrder: '' });
+/**
+ * 顺序落位失败的可见提示（ac-4）：条目已经建好，但 `_order.json` 的位次没写进去。
+ * 出现时必须先让作者看见再进编辑页，否则「新条目排在末尾」没有任何解释。
+ */
+let orderWarning = $state('');
+let pendingEditHref = $state('');
 let projectSlug = $state('');
 let projectTitle = $state('');
 let entryIdEdited = $state(false);
@@ -151,13 +160,24 @@ const resetForm = () => {
   entryIdInput = '';
   issues = [];
   errors = [];
+  orderWarning = '';
+  pendingEditHref = '';
   busy = false;
 };
 
 const closeDialog = () => {
   if (busy) return;
+  orderWarning = '';
+  pendingEditHref = '';
   onClose();
   dialogFocus.restoreFocus();
+};
+
+/** 顺序落位失败后作者确认：这时才重置表单并进编辑页（提示不静默消失）。 */
+const confirmCreatedAfterWarning = () => {
+  const href = pendingEditHref;
+  resetForm();
+  if (href) onCreated(href);
 };
 
 const handleProjectChange = (next: string) => {
@@ -249,6 +269,13 @@ const submit = async () => {
     }
 
     const href = outcome.editHref;
+    const warning = outcome.result?.orderWarning ?? '';
+    if (warning) {
+      // 条目已创建成功，只是顺序位次没写进 `_order.json`：先让作者看见，再决定进编辑页。
+      orderWarning = warning;
+      pendingEditHref = href;
+      return;
+    }
     resetForm();
     onCreated(href);
   } catch {
@@ -479,9 +506,24 @@ $effect(() => {
             </ul>
           </div>
         {/if}
-        <p class="admin-frontmatter-group__hint">
-          新建条目一律先是草稿；创建后进入编辑页继续写正文，写完在编辑页点「发布」。
-        </p>
+        {#if orderWarning}
+          <div class="admin-modal__feedback" data-create-order-warning>
+            <p class="admin-dialog-feedback__alert" role="status">
+              {ADMIN_CONTENT_CREATE_ORDER_COPY.warningTitle}
+            </p>
+            <p>{orderWarning}</p>
+            <button
+              class="admin-btn admin-btn--secondary admin-btn--compact"
+              type="button"
+              data-create-order-warning-confirm
+              onclick={confirmCreatedAfterWarning}
+            >{ADMIN_CONTENT_CREATE_ORDER_COPY.warningConfirm}</button>
+          </div>
+        {:else}
+          <p class="admin-frontmatter-group__hint">
+            新建条目一律先是草稿；创建后进入编辑页继续写正文，写完在编辑页点「发布」。
+          </p>
+        {/if}
       </div>
 
       <footer class="admin-modal__actions admin-create-entry-dialog__actions">

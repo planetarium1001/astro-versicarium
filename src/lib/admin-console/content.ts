@@ -43,7 +43,18 @@ import {
 import { readAdminContentOrderState } from './content-order-api';
 
 export type AdminContentDraftFilter = 'all' | 'draft' | 'published';
-export type AdminContentSortKey = 'recent' | 'title';
+/**
+ * 列表排序三态（ac-3 的契约）。
+ *
+ * - `manual`（默认）：消费源索引已经算好的 `pinned → order → date`，**不再二次重排**。
+ *   这是「置顶 / 手工次序」在普通列表生效的唯一路径。
+ * - `recent`：按发布日期新→旧，只在 URL 显式 `?sort=recent` 时成立。
+ * - `title`：按标题。
+ *
+ * 「默认」与「显式选发布日期」必须是两个不同的值：修复前默认值就是 `recent`、URL 又从不携带
+ * `sort=recent`，于是把默认分支改成「不重排」会让排序控件永久变哑且没有测试会红。
+ */
+export type AdminContentSortKey = 'manual' | 'recent' | 'title';
 type AdminContentConsoleMode = 'overview' | 'search' | 'collection' | 'entry';
 
 /**
@@ -154,9 +165,13 @@ export type {
 } from './content-routes';
 
 export const ADMIN_CONTENT_SORT_OPTIONS = [
+  { value: 'manual', label: '默认顺序' },
   { value: 'recent', label: '发布日期（新→旧）' },
   { value: 'title', label: '标题（A-Z）' }
 ] as const satisfies readonly { value: AdminContentSortKey; label: string }[];
+
+/** 默认排序态：三处「默认值」必须同源，避免又出现「默认 = 某个显式值」。 */
+export const ADMIN_CONTENT_DEFAULT_SORT: AdminContentSortKey = 'manual';
 
 /** 排序模式的 URL 参数值：`?order=manual`；`order` 只认这一个值。 */
 export const ADMIN_CONTENT_ORDER_MODE_VALUE = 'manual' as const;
@@ -318,7 +333,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: ADMIN_CONTENT_DEFAULT_SORT,
       entryId: '',
       page: 1,
       series: '',
@@ -335,7 +350,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: ADMIN_CONTENT_DEFAULT_SORT,
       entryId,
       page: 1,
       series: '',
@@ -353,7 +368,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: ADMIN_CONTENT_DEFAULT_SORT,
       entryId: '',
       page: 1,
       series: '',
@@ -371,7 +386,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: ADMIN_CONTENT_DEFAULT_SORT,
       entryId: '',
       page: 1,
       series,
@@ -387,7 +402,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: ADMIN_CONTENT_DEFAULT_SORT,
       entryId: '',
       page: 1,
       series: '',
@@ -406,7 +421,7 @@ export const getAdminContentFilterState = (searchParams: URLSearchParams): Admin
     draft: isAdminContentDraftFilter(draftValue) ? draftValue : 'all',
     tag: normalizeAdminContentTagFilter(searchParams.get('tag')),
     year,
-    sort: isAdminContentSortKey(sortValue) ? sortValue : 'recent',
+    sort: isAdminContentSortKey(sortValue) ? sortValue : ADMIN_CONTENT_DEFAULT_SORT,
     entryId: '',
     page,
     series: '',
@@ -444,7 +459,11 @@ export const filterAdminContentItems = (
     });
   }
 
-  return orderAdminContentItemsByRecent(filteredItems);
+  // recent 只在 URL 显式 `?sort=recent` 时成立。
+  // manual（默认）直接交出源索引顺序：`content-source-index` 已按 `_order.json` 的
+  // pinned → order → date 排好，这里再按日期排一次就等于把置顶 / 手工序整段丢弃（ac-2 的缺陷）。
+  if (filterState.sort === 'recent') return orderAdminContentItemsByRecent(filteredItems);
+  return filteredItems;
 };
 
 export const getAdminContentFilterHref = (
@@ -465,7 +484,9 @@ export const getAdminContentFilterHref = (
     params.set('collection', nextCollection);
     if (nextCapability.articleFilters) {
       if (nextDraft !== 'all') params.set('draft', nextDraft);
-      if (nextSort !== 'recent') params.set('sort', nextSort);
+      // 无条件写 sort：三态（manual / recent / title）在 URL 里一一对应，
+      // 「选回默认」才有链接可点；只在非默认时写会让「默认」与「显式选默认」不可区分。
+      params.set('sort', nextSort);
       if (nextYear !== null && nextYear !== '') params.set('year', String(nextYear));
     }
   }
@@ -665,7 +686,7 @@ export const getAdminContentConsolePageData = async (
       || filterState.draft !== 'all'
       || filterState.tag.length > 0
       || filterState.year !== null
-      || filterState.sort !== 'recent'
+      || filterState.sort !== ADMIN_CONTENT_DEFAULT_SORT
       || filterState.entryId.length > 0
       || (filterState.series ?? '').length > 0
       || Boolean(filterState.isManualOrder)

@@ -23,6 +23,13 @@ export type AdminContentWriteResult = {
   written: boolean;
   changedFields: string[];
   relativePath: string;
+  /**
+   * 新建条目顺序落位失败时的**可见**提示（ac-4）。
+   *
+   * `_order.json` 被物化成全量后，不在表里的新条目会落到 unlisted（= 列表末尾）；
+   * 只写服务端日志等于静默坏，所以这条文案必须回到界面上让作者看到。
+   */
+  orderWarning: string;
 };
 
 export type AdminContentDeleteResult = {
@@ -91,7 +98,8 @@ export const getPayloadResult = (value: unknown): AdminContentWriteResult | null
     changed: value.result.changed === true,
     written: value.result.written === true,
     changedFields: getStringArray(value.result.changedFields),
-    relativePath: typeof value.result.relativePath === 'string' ? value.result.relativePath.trim() : ''
+    relativePath: typeof value.result.relativePath === 'string' ? value.result.relativePath.trim() : '',
+    orderWarning: typeof value.result.orderWarning === 'string' ? value.result.orderWarning.trim() : ''
   };
 };
 

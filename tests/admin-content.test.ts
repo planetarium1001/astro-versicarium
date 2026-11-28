@@ -637,7 +637,13 @@ describe('admin-console/content', () => {
       isLatestVersion: versionOrder === 2,
       date: new Date(`2026-05-0${versionOrder}T00:00:00.000Z`)
     }));
-    setSourceItems({ blog: [...standalone, ...seriesA, ...seriesB], bits: [], about: [] });
+    // 源索引的生产契约是「已排好」（date 倒序 → versionOrder 倒序）；mock 必须按契约交付，
+    // 否则断言到的是 mock 的声明顺序，而不是列表顺序的权威来源（manual 模式下不再二次重排）。
+    setSourceItems({
+      blog: [...standalone, ...seriesA.slice().reverse(), ...seriesB.slice().reverse()],
+      bits: [],
+      about: []
+    });
     setSourceCounts({ blog: 14, bits: 0, about: 0 });
 
     const pageData = await getAdminContentConsolePageData(new URLSearchParams());
@@ -951,7 +957,7 @@ describe('admin-console/content', () => {
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: 'manual',
       page: 1
     });
     expect(pageData.pagination).toBeNull();
@@ -1177,5 +1183,146 @@ describe('admin-console/content 内容系列层（seriesGroups）', () => {
     expect(pageData.seriesGroups).toHaveLength(1);
     expect(pageData.seriesGroups[0]!.rows.map((row) => row.item.id))
       .toEqual(['old-demo-1', 'old-demo-2', 'old-demo-3']);
+  });
+});
+
+/**
+ * ac-2 / ac-3 / ac-5：列表顺序的权威来源。
+ *
+ * 背景（缺陷）：`content.ts` 的 `filterAdminContentItems` 在默认分支无条件按日期重排，
+ * 把 `content-source-index` 已经算好的 `pinned → order → date` 整段丢弃；而 `sort` 的默认值
+ * 恰好也是 `'recent'`、URL 又从不携带 `sort=recent`，导致「默认」与「显式选发布日期」不可区分。
+ * 契约：`sort` 三态 `manual`（默认，消费源索引顺序）/ `recent`（URL 显式）/ `title`。
+ */
+describe('admin-console/content: 列表顺序权威（ac-2 / ac-3 / ac-5）', () => {
+  /** 三个条目：日期序与「置顶序」刻意相反，任何一次静默重排都会被抓到。 */
+  const createOrderFixture = () => [
+    createItem({
+      id: 'pinned-oldest',
+      publicEntryId: 'pinned-oldest',
+      title: 'Pinned Oldest',
+      orderKey: 'slug:pinned-oldest',
+      date: new Date('2026-01-01T00:00:00.000Z'),
+      dateLabel: '2026-01-01'
+    }),
+    createItem({
+      id: 'middle',
+      publicEntryId: 'middle',
+      title: 'Middle Entry',
+      orderKey: 'slug:middle',
+      date: new Date('2026-02-01T00:00:00.000Z'),
+      dateLabel: '2026-02-01'
+    }),
+    createItem({
+      id: 'newest',
+      publicEntryId: 'newest',
+      title: 'Newest Entry',
+      orderKey: 'slug:newest',
+      date: new Date('2026-03-01T00:00:00.000Z'),
+      dateLabel: '2026-03-01'
+    })
+  ];
+
+  const baseFilterState = (overrides: Record<string, unknown> = {}) => ({
+    collection: 'blog' as const,
+    query: '',
+    queryTokens: [] as string[],
+    draft: 'all' as const,
+    tag: '',
+    year: null as number | null,
+    entryId: '',
+    page: 1,
+    ...overrides
+  });
+
+  it('sort 三态从 URL 归一：缺省 = manual，显式值原样保留，非法值回落 manual', () => {
+    const stateOf = (params: [string, string][]) =>
+      getAdminContentFilterState(new URLSearchParams([['collection', 'blog'], ...params]));
+
+    // 修复前这里恒为 'recent'，「默认」与「显式选发布日期」不可区分。
+    expect(stateOf([]).sort).toBe('manual');
+    expect(stateOf([['sort', 'recent']]).sort).toBe('recent');
+    expect(stateOf([['sort', 'title']]).sort).toBe('title');
+    expect(stateOf([['sort', 'manual']]).sort).toBe('manual');
+    expect(stateOf([['sort', 'bogus']]).sort).toBe('manual');
+  });
+
+  it('manual：消费源索引顺序，不按日期重排（置顶 / 手工序不再被丢弃）', () => {
+    const items = createOrderFixture();
+
+    const filtered = filterAdminContentItems(
+      items,
+      baseFilterState({ sort: 'manual' }) as unknown as Parameters<typeof filterAdminContentItems>[1]
+    );
+
+    expect(filtered.map((item) => item.id)).toEqual(['pinned-oldest', 'middle', 'newest']);
+  });
+
+  it('recent：显式选择才按发布日期新→旧重排（排序控件不再是哑的）', () => {
+    const items = createOrderFixture();
+
+    const filtered = filterAdminContentItems(
+      items,
+      baseFilterState({ sort: 'recent' }) as unknown as Parameters<typeof filterAdminContentItems>[1]
+    );
+
+    expect(filtered.map((item) => item.id)).toEqual(['newest', 'middle', 'pinned-oldest']);
+  });
+
+  it('普通列表 SSR 顺序消费 `_order.json`：默认 URL 首行 = 置顶条目，?sort=recent 首行 = 最新日期', async () => {
+    setSourceItems({ blog: createOrderFixture() });
+    setSourceCounts({ blog: 3 });
+
+    const defaultPage = await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog']])
+    );
+    expect(defaultPage.filterState.sort).toBe('manual');
+    expect(defaultPage.sections[0]?.items.map((item) => item.id))
+      .toEqual(['pinned-oldest', 'middle', 'newest']);
+
+    const recentPage = await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog'], ['sort', 'recent']])
+    );
+    expect(recentPage.filterState.sort).toBe('recent');
+    expect(recentPage.sections[0]?.items.map((item) => item.id))
+      .toEqual(['newest', 'middle', 'pinned-oldest']);
+  });
+
+  it('总览不把默认排序当「有筛选」，且 ?series= 之外的总览 URL 不吃 sort 参数', async () => {
+    setSourceItems({ blog: createOrderFixture(), projects: [], bits: [], devlog: [], about: [] });
+    setSourceCounts({ blog: 3, projects: 0, bits: 0, devlog: 0, about: 0 });
+
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+    expect(overview.mode).toBe('overview');
+    expect(overview.filterState.sort).toBe('manual');
+    expect(overview.hasActiveFilters).toBe(false);
+
+    // 具体集合视图恒开筛选面板（与排序无关），这里只锁「默认排序不等于用户改了筛选」这条语义。
+    const scoped = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    expect(scoped.filterState.sort).toBe('manual');
+    expect(scoped.hasActiveFilters).toBe(true);
+    expect((await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog'], ['sort', 'recent']])
+    )).filterState.sort).toBe('recent');
+  });
+
+  it('href 无条件写 sort（含 manual），三态可表达也可选回', () => {
+    const manualState = getAdminContentFilterState(new URLSearchParams([['collection', 'blog']]));
+    const recentState = getAdminContentFilterState(new URLSearchParams([
+      ['collection', 'blog'],
+      ['sort', 'recent']
+    ]));
+
+    // 默认态也要把 sort=manual 写进 URL：URL 与状态一一对应，才谈得上「选回默认」。
+    expect(getAdminContentFilterHref(manualState)).toBe('/admin/content/?collection=blog&sort=manual');
+    expect(getAdminContentFilterHref(recentState, { sort: 'manual' }))
+      .toBe('/admin/content/?collection=blog&sort=manual');
+    expect(getAdminContentFilterHref(manualState, { sort: 'recent' }))
+      .toBe('/admin/content/?collection=blog&sort=recent');
+    expect(getAdminContentFilterHref(manualState, { sort: 'title' }))
+      .toBe('/admin/content/?collection=blog&sort=title');
+    // 非文章集合（about）没有排序控件，绝不写 sort。
+    expect(getAdminContentFilterHref(manualState, { collection: 'about' }))
+      .toBe('/admin/content/?collection=about');
   });
 });

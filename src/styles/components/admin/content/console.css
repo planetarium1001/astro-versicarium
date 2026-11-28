@@ -21,7 +21,7 @@
 .admin-content-list-subhead {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   padding: 16px var(--admin-row-table-padding-inline) 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
@@ -36,9 +36,20 @@
 }
 
 .admin-content-list-subhead__count {
+  /* 计数列固定贴右端：说明条在它之前，所有段控一列。 */
+  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+/* 段级排序依据（ac-15）：从「每组重复一次」上提为「每段一次」。 */
+.admin-content-list-subhead__hint {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-2xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 /* 版本组分组：details + summary 原生折叠，标题行保持无底色，仅用 chevron 提示可展开。 */
@@ -116,6 +127,19 @@
   white-space: nowrap;
 }
 
+/* 折叠摘要（ac-13）：折叠态也要能读出
+   「最新到哪 / 是不是草稿」；字号与计数同族，
+   不得继承组头的 16px（会把组头顶到 49px）。 */
+.admin-content-series-head__digest {
+  max-inline-size: 30ch;
+  overflow: hidden;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .admin-content-series-head__chevron {
   display: inline-flex;
   align-items: center;
@@ -145,6 +169,58 @@
   border-left: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
   list-style: none;
   gap: 0;
+}
+
+/* 内容系列索引绑带（ac-7 / ac-16）：
+   系列是「投影」，不是分区：一行引绑带替代折叠容器，
+   成员行只在「独立文章 / 版本组」两段渲染一次。 */
+.admin-content-series-index {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 8px var(--admin-row-table-padding-inline);
+  border-bottom: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  list-style: none;
+}
+
+.admin-content-series-index__name {
+  flex: 0 0 auto;
+  max-inline-size: 20ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+}
+
+.admin-content-series-index__slug,
+.admin-content-series-index__meta {
+  min-width: 0;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: var(--admin-tracking-wide);
+  white-space: nowrap;
+}
+
+.admin-content-series-index__slug {
+  max-inline-size: 24ch;
+  overflow: hidden;
+  font-family: var(--admin-font-mono);
+  text-overflow: ellipsis;
+}
+
+.admin-content-series-index__meta {
+  margin-inline-start: 2px;
+}
+
+.admin-content-series-index__link {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .admin-content-home-toolbar {
@@ -1335,30 +1411,6 @@
   min-width: 0;
 }
 
-/* 版本组 / 项目不参与手工排序：组头直说排序依据，避免作者找把手。 */
-.admin-content-series-head__order-hint {
-  color: var(--faint);
-  font-size: var(--admin-text-2xs);
-  letter-spacing: 0;
-}
-
-/* 系列小节的「未保存」徽标：由客户端切换 hidden，宽度不随出现/消失抖动。 */
-.admin-content-series-head__dirty {
-  flex: 0 0 auto;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  font-size: var(--admin-text-2xs);
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.admin-content-series-head__dirty[hidden] {
-  display: none;
-}
-
 @media (max-width: 560px) {
   /* 窄屏排序行：把手 / 位次 / 日期 同行，标题独占一行；标题不被挤成两字宽。 */
   .admin-content-item--order {
@@ -1435,5 +1487,16 @@
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
+  }
+}
+
+/* 内容系列索引绑带窄屏：只留「名称 · 篇数/日期 · 链接」，标识是低频信息。 */
+@media (max-width: 560px) {
+  .admin-content-series-index__slug {
+    display: none;
+  }
+
+  .admin-content-series-index__meta {
+    margin-inline-start: 0;
   }
 }

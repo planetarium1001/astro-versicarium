@@ -488,3 +488,116 @@ describe('ac-9 新建后按日期算位写 _order.json（运行时接线）', ()
     expect(order?.order[0]).toBe('slug:with-created-time');
   });
 });
+
+/**
+ * ac-4 的可见性那一半：顺序落位失败时，作者必须**看得见**（改前只有服务端 `console.warn`）。
+ *
+ * `_order.json` 一旦被物化成全量，不在表里的新条目会落到 unlisted（= 列表末尾）；
+ * 若失败只写日志，作者看到的是「我刚建的文章排在最后」且没有任何解释。
+ */
+describe('ac-4 新建条目顺序落位失败的可见提示', () => {
+  const getTempRoot = setupAdminContentWriteFixture();
+
+  const blogFrontmatter = (overrides: Record<string, unknown> = {}) => ({
+    title: '落位失败演示',
+    description: '',
+    date: '2026-11-27',
+    publishedAt: '',
+    updatedAt: '',
+    tagsText: '',
+    draft: true,
+    slug: '',
+    versionGroup: '',
+    versionLabel: '',
+    versionName: '',
+    versionSummary: '',
+    versionOrder: '',
+    series: '',
+    seriesName: '',
+    seriesOrder: '',
+    ogImage: '',
+    ogImageAlt: '',
+    badge: '',
+    cover: '',
+    ...overrides
+  });
+
+  const postCreate = async (body: Record<string, unknown>): Promise<Record<string, any>> => {
+    const { POST } = await import('../src/pages/api/admin/content/create');
+    const response = await POST({
+      request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/create', body),
+      url: new URL('http://127.0.0.1:4321/api/admin/content/create')
+    } as never);
+    expect(response.status).toBe(200);
+    return JSON.parse(await response.text());
+  };
+
+  it('新建成功但顺序写盘失败：响应带 orderWarning，且条目标记为已写入', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    // 让 `_order.json` 变成一个目录：读被当作缺失，写必然失败（EISDIR）。
+    await mkdir(path.join(getTempRoot(), 'content', 'blog', '_order.json'), { recursive: true });
+
+    const payload = await postCreate({
+      collection: 'blog',
+      entryId: 'order-write-fails',
+      frontmatter: blogFrontmatter()
+    });
+
+    // 新建本身不受影响。
+    expect(payload.ok).toBe(true);
+    expect(payload.result.written).toBe(true);
+    expect(payload.result.orderPosition).toBeUndefined();
+    // 失败必须变成可见文案，而不是只留在服务端日志里。
+    expect(typeof payload.result.orderWarning).toBe('string');
+    expect(payload.result.orderWarning).toContain('_order.json');
+    expect(payload.result.orderWarning).toContain('列表末尾');
+
+    const source = await readFile(
+      path.join(getTempRoot(), 'content', 'blog', 'order-write-fails', 'index.md'),
+      'utf8'
+    );
+    expect(source).toContain('title: 落位失败演示');
+  });
+
+  it('顺序写盘成功时不出现 orderWarning（提示只在真失败时）', async () => {
+    const payload = await postCreate({
+      collection: 'blog',
+      entryId: 'order-write-ok',
+      frontmatter: blogFrontmatter({ title: '落位正常' })
+    });
+
+    expect(payload.result.orderPosition).toBeDefined();
+    expect(payload.result.orderWarning).toBeUndefined();
+  });
+});
+
+describe('ac-4 可见提示的 DOM 契约', () => {
+  it('新建弹窗渲染可见提示块，且提示出现时不自动跳转（留给作者确认）', async () => {
+    const source = await readFile(
+      path.resolve('src/components/admin/editor/frontmatter/AdminCreateEntryDialog.svelte'),
+      'utf8'
+    );
+
+    expect(source).toContain('data-create-order-warning');
+    expect(source).toContain('data-create-order-warning-confirm');
+    expect(source).toContain('ADMIN_CONTENT_CREATE_ORDER_COPY.warningTitle');
+    expect(source).toContain('ADMIN_CONTENT_CREATE_ORDER_COPY.warningConfirm');
+    expect(source).toContain('outcome.result?.orderWarning');
+
+    // 提示存在时先 return：既不 resetForm（提示不能随表单一起消失），也不 onCreated（不静默跳走）。
+    const branchStart = source.indexOf('if (warning) {');
+    expect(branchStart).toBeGreaterThan(-1);
+    const branchEnd = source.indexOf('resetForm();', branchStart);
+    const warningBranch = source.slice(branchStart, branchEnd);
+    expect(warningBranch).toContain('orderWarning = warning;');
+    expect(warningBranch).toContain('return;');
+    expect(warningBranch).not.toContain('onCreated');
+  });
+
+  it('提示文案单一来源在 content-copy，且写明「排在列表末尾」这个后果', async () => {
+    const { ADMIN_CONTENT_CREATE_ORDER_COPY } = await import('../src/lib/admin-console/content-copy');
+    expect(ADMIN_CONTENT_CREATE_ORDER_COPY.warning('EISDIR').includes('_order.json')).toBe(true);
+    expect(ADMIN_CONTENT_CREATE_ORDER_COPY.warning('EISDIR').includes('列表末尾')).toBe(true);
+    expect(ADMIN_CONTENT_CREATE_ORDER_COPY.warning('')).not.toContain('（）');
+  });
+});

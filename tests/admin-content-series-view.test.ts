@@ -7,7 +7,11 @@ import {
   getAdminContentSeriesViewHref
 } from '../src/lib/admin-console/content';
 import { buildBlogSeriesIndexFromGroups, type BlogSeriesEntry } from '../src/lib/blog-series';
-import { getAdminContentSeriesBadgeTitle } from '../src/lib/admin-console/content-copy';
+import {
+  ADMIN_CONTENT_SECTION_HINT_COPY,
+  getAdminContentSeriesBadgeTitle,
+  getAdminContentSeriesIndexMetaLabel
+} from '../src/lib/admin-console/content-copy';
 import {
   buildAdminContentSeriesOrderFrontmatter,
   computeAdminContentSeriesOrderAssignments
@@ -227,23 +231,39 @@ describe('admin content series view: 视图与组件契约（ac-12 / ac-16）', 
     expect(source).toContain('data-admin-order-unit="blog"');
   });
 
-  it('版本组不出现把手：组内行按普通列表渲染，组头明示按版本顺序（ac-16）', async () => {
+  it('版本组不出现把手：组内行按普通列表渲染，排序依据在段头说明一次（ac-15 / ac-16）', async () => {
     const source = await readFile(INDEX_PAGE_PATH, 'utf8');
-    // 版本组组头直言排序依据，作者不会去找把手。
-    expect(source).toContain('按版本顺序（date → versionOrder）');
+
+    // 段级一次：版本组段头给出「按版本顺序」，字段名与比较方向只放在 title。
+    expect(source).toContain('data-admin-content-subhead="version-group"');
+    expect(source).toContain('ADMIN_CONTENT_SECTION_HINT_COPY.versionGroup');
+    expect(source).toContain('ADMIN_CONTENT_SECTION_HINT_COPY.versionGroupTitle');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.versionGroup).toBe('按版本顺序');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.versionGroupTitle).toContain('versionOrder');
+
+    // 组头不再逐组重复排序依据。
+    const versionGroupBlockStart = source.indexOf('data-admin-content-version-group={group.versionGroup}');
+    expect(versionGroupBlockStart).toBeGreaterThan(-1);
+    const versionGroupBlock = source.slice(
+      versionGroupBlockStart,
+      source.indexOf('</details>', versionGroupBlockStart)
+    );
+    expect(versionGroupBlock).not.toContain('versionOrder');
+    expect(versionGroupBlock).not.toContain('admin-content-series-head__order-hint');
+
     // 组内版本行是普通 ContentRow（没有 mode="order" / mode="series"）。
     expect(source).not.toContain('<ContentRow item={item} mode="order" position={row.position} pinned={getRowPinned(item)}');
-    expect(source).toContain('<ContentRow item={item} pinned={getRowPinned(item)} />');
+    expect(versionGroupBlock).toContain('<ContentRow item={item} pinned={getRowPinned(item)} />');
   });
 });
 
 describe('admin content series layer in list（列表里的「内容系列」小节）', () => {
   const readIndexSource = (): Promise<string> => readFile(INDEX_PAGE_PATH, 'utf8');
 
-  it('blog 段渲染「内容系列」小节：每系列一个 <details>，成员 <ol> 带系列容器标记与 aria-label', async () => {
+  it('blog 段渲染「内容系列」索引带：一行一个系列，含名称 / 标识 / 元信息 / 进入视图的链接（ac-6 / ac-7）', async () => {
     const source = await readIndexSource();
 
-    // 小节头：内容系列 + N 个系列。
+    // 小节头：内容系列 + N 个系列 + 段级排序依据。
     expect(source).toContain('data-admin-content-subhead="series"');
     expect(source).toContain('{ADMIN_CONTENT_FIELD_COPY.series}');
     expect(source).toContain('· {sectionSeriesGroups.length} 个系列');
@@ -254,23 +274,34 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(versionGroupSubheadIndex).toBeGreaterThan(seriesSubheadIndex);
     const seriesBlock = source.slice(seriesSubheadIndex, versionGroupSubheadIndex);
 
-    // 每个系列一个原生 <details> + <summary> 组头：系列名 + slug + 「N 篇」+ 阅读次序提示。
-    expect(seriesBlock).toContain('data-admin-content-series-group={group.slug}');
-    expect(seriesBlock).toContain('<details class="admin-content-series-details">');
-    expect(seriesBlock).toContain('<summary class="admin-content-series-head">');
-    expect(seriesBlock).toContain('{group.name}');
-    expect(seriesBlock).toContain('{group.slug}');
-    expect(seriesBlock).toContain('{group.total} 篇');
-    expect(seriesBlock).toContain('按阅读次序（seriesOrder）');
+    // 索引带：名称为可见文本，标识走 code，元信息由 content-copy 拼装。
+    expect(seriesBlock).toContain('class="admin-content-series-index"');
+    expect(seriesBlock).toContain('data-admin-content-series-index={group.slug}');
+    expect(seriesBlock).toContain('class="admin-content-series-index__name">{group.name}<');
+    expect(seriesBlock).toContain('class="admin-content-series-index__slug"');
+    expect(seriesBlock).toContain('getAdminContentSeriesIndexMetaLabel(');
+    expect(seriesBlock).toContain('class="admin-content-series-index__link"');
 
-    // 成员行：成员 <ol> 有 aria-label，且每个容器带 slug（客户端据此一个系列一个 drag session）。
-    expect(seriesBlock).toContain('aria-label={`${group.name}系列成员`}');
-    expect(seriesBlock).toContain('data-admin-order-series-list={group.slug}');
-    expect(seriesBlock).toContain('mode="series-list"');
-    expect(seriesBlock).toContain('position={row.position}');
-    expect(seriesBlock).toContain('orderKey={row.key}');
-    expect(seriesBlock).toContain('orderEntryId={row.entryId}');
-    expect(seriesBlock).toContain('seriesOrder={row.seriesOrder}');
+    // 不再是容器：没有 <details>/<summary>，也没有成员行（成员已在独立文章 / 版本组段渲染过）。
+    expect(seriesBlock).not.toContain('<details');
+    expect(seriesBlock).not.toContain('<summary');
+    expect(seriesBlock).not.toContain('mode="series-list"');
+    expect(seriesBlock).not.toContain('data-admin-order-series-list');
+
+    // ac-7：链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
+    expect(seriesBlock).toContain('getAdminContentSeriesViewHref(group.slug)');
+    expect(getAdminContentSeriesViewHref('admin-ux-demo'))
+      .toBe('/admin/content/?collection=blog&series=admin-ux-demo');
+  });
+
+  it('索引带元信息文案：几篇 · 最新日期 · 几篇草稿（ac-13 / ac-16）', () => {
+    expect(getAdminContentSeriesIndexMetaLabel({ total: 4, latestDateLabel: '2026-11-23', draftCount: 0 }))
+      .toBe('4 篇 · 最新 2026-11-23');
+    expect(getAdminContentSeriesIndexMetaLabel({ total: 4, latestDateLabel: '2026-11-23', draftCount: 2 }))
+      .toBe('4 篇 · 最新 2026-11-23 · 2 篇草稿');
+    // 全员无日期时不留悬空的「最新」。
+    expect(getAdminContentSeriesIndexMetaLabel({ total: 3, latestDateLabel: null, draftCount: 0 }))
+      .toBe('3 篇');
   });
 
   it('系列小节放在「独立文章」之后、「版本组」之前，且只在 blog 段渲染（两段计数口径不变）', async () => {

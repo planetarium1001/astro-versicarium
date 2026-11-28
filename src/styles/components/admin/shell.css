@@ -114,6 +114,7 @@
   --admin-text-xs: 0.75rem;
   --admin-text-sm: 0.8125rem;
   --admin-text-base: 0.875rem;
+  --admin-text-muted: var(--muted);
   --admin-tracking-tight: 0.04em;
   --admin-tracking-wide: 0.06em;
   --admin-tracking-xwide: 0.08em;

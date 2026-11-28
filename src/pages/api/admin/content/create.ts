@@ -19,6 +19,7 @@ import {
   ensureAdminContentCreateParentDirectory,
   readAdminContentCreatedEditorPayload
 } from '../../../../lib/admin-console/content-create';
+import { ADMIN_CONTENT_CREATE_ORDER_COPY } from '../../../../lib/admin-console/content-copy';
 import type { AdminContentValidationIssue } from '../../../../lib/admin-console/content-entry-contract';
 import {
   AdminContentEntryResolutionError
@@ -227,8 +228,12 @@ export const POST: APIRoute = async ({ request, url }) => {
       });
       const created = await readAdminContentCreatedEditorPayload(plan);
 
-      // ac-9：新建条目按日期算位写 `_order.json`；顺序写失败不影响新建本身（下次保存排序自愈）。
+      // ac-9 / ac-4：新建条目按日期算位写 `_order.json`；顺序写失败不影响新建本身（下次保存排序自愈）。
+      //
+      // 失败时**必须**回传可见提示：`_order.json` 一旦被物化成全量，不在表里的新条目会落到
+      // unlisted（= 列表末尾），而作者在界面上看不到任何原因。只 `console.warn` 等于静默坏。
       let orderPosition: { key: string; index: number } | null = null;
+      let orderWarning: string | null = null;
       try {
         orderPosition = await applyAdminContentCreateOrderPosition({
           collection,
@@ -236,6 +241,9 @@ export const POST: APIRoute = async ({ request, url }) => {
         });
       } catch (orderError) {
         console.warn('[astro-whono] Failed to place new admin content entry in _order.json:', orderError);
+        orderWarning = ADMIN_CONTENT_CREATE_ORDER_COPY.warning(
+          orderError instanceof Error ? orderError.message : String(orderError)
+        );
       }
 
       return new Response(
@@ -245,7 +253,8 @@ export const POST: APIRoute = async ({ request, url }) => {
             result: {
               ...result,
               written: true,
-              ...(orderPosition ? { orderPosition } : {})
+              ...(orderPosition ? { orderPosition } : {}),
+              ...(orderWarning ? { orderWarning } : {})
             },
             payload: created.payload,
             editHref: created.editHref

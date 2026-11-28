@@ -7,6 +7,7 @@ import {
   resolveAdminContentVersionGroupStates
 } from '../src/lib/admin-console/content-series';
 import {
+  ADMIN_CONTENT_SECTION_HINT_COPY,
   ADMIN_CONTENT_SERIES_ORDER_COPY,
   getAdminContentOrderUnitChipLabel,
   getAdminContentOrderUnitChipTitle,
@@ -344,14 +345,14 @@ describe('admin content chip: ContentRow 源码契约（ac-25 / ac-26 / ac-27 / 
   });
 });
 
-describe('admin content chip: 三个组头同构（ac-25 / ac-27）', () => {
+describe('admin content chip: 组头同构（ac-25 / ac-27 / ac-13 / ac-15）', () => {
+  // 内容系列段已改成「一行索引带」，列表里只剩两类真容器组头（版本组 / 项目组）。
   const GROUP_SPECS = [
-    { kind: '内容系列', marker: 'data-admin-content-series-group={group.slug}' },
     { kind: '版本组', marker: 'data-admin-content-version-group={group.versionGroup}' },
     { kind: '项目', marker: 'data-admin-content-project-group={group.projectSlug}' }
   ] as const;
 
-  it('三处组头共用同一套 DOM：sr-only 类型词 + 名称 + slug + 计数 + 排序依据 + chevron', async () => {
+  it('两处组头共用同一套 DOM：sr-only 类型词 + 名称 + slug + 计数 + 折叠摘要 + chevron', async () => {
     const source = await readFile(INDEX_PAGE_PATH, 'utf8');
 
     for (const spec of GROUP_SPECS) {
@@ -362,8 +363,11 @@ describe('admin content chip: 三个组头同构（ac-25 / ac-27）', () => {
       expect(summary, spec.kind).toContain('class="admin-content-series-head__name"');
       expect(summary, spec.kind).toContain('<code class="admin-content-series-head__series">');
       expect(summary, spec.kind).toContain('class="admin-content-series-head__count"');
-      expect(summary, spec.kind).toContain('class="admin-content-series-head__order-hint"');
+      expect(summary, spec.kind).toContain('class="admin-content-series-head__digest"');
       expect(summary, spec.kind).toContain('class="admin-content-series-head__chevron"');
+      // ac-15：排序依据已上提到段头，组头不再逐组重复（连字段名都不出现）。
+      expect(summary, spec.kind).not.toContain('admin-content-series-head__order-hint');
+      expect(summary, spec.kind).not.toContain('versionOrder');
       // 三段都没有可见前缀元素（旧的 `__label` 与把前缀塞进 slug 的写法都删除）。
       expect(summary, spec.kind).not.toContain('admin-content-series-head__label');
       expect(summary, spec.kind).not.toContain('>版本组：<');
@@ -371,45 +375,60 @@ describe('admin content chip: 三个组头同构（ac-25 / ac-27）', () => {
     }
   });
 
-  it('sr-only 类型词按组类型给出，名称与 slug 是裸值', async () => {
+  it('sr-only 类型词按组类型给出，名称与 slug 是裸值，折叠摘要取 content-copy（ac-13）', async () => {
     const source = await readFile(INDEX_PAGE_PATH, 'utf8');
 
-    const seriesSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[0].marker));
-    expect(seriesSummary).toContain('<span class="admin-sr-only">{ADMIN_CONTENT_FIELD_COPY.series}：</span>');
-    expect(seriesSummary).toContain('<strong class="admin-content-series-head__name">{group.name}</strong>');
-    expect(seriesSummary).toContain('<code class="admin-content-series-head__series">{group.slug}</code>');
-    expect(seriesSummary).toContain('{group.total} 篇');
-    expect(seriesSummary).toContain('按阅读次序（seriesOrder）');
-
-    const versionSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[1].marker));
+    const versionSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[0].marker));
     expect(versionSummary).toContain('<span class="admin-sr-only">{ADMIN_CONTENT_FIELD_COPY.versionGroup}：</span>');
     expect(versionSummary).toContain('<strong class="admin-content-series-head__name">{group.displayTitle}</strong>');
     expect(versionSummary).toContain('<code class="admin-content-series-head__series">{group.versionGroup}</code>');
     expect(versionSummary).toContain('{group.versionCount} 个版本');
-    expect(versionSummary).toContain('按版本顺序（date → versionOrder）');
+    expect(versionSummary).toContain('{getAdminContentGroupDigestLabel(group.digest)}');
+    expect(versionSummary).toContain('{getAdminContentGroupDigestTitle(group.digest)}');
 
-    const projectSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[2].marker));
+    const projectSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[1].marker));
     expect(projectSummary).toContain('<span class="admin-sr-only">项目：</span>');
     expect(projectSummary).toContain('<code class="admin-content-series-head__series">{group.projectSlug}</code>');
     expect(projectSummary).not.toContain('{ADMIN_CONTENT_FIELD_COPY.projectSlug}：');
+    expect(projectSummary).toContain('{getAdminContentGroupDigestLabel(group.digest)}');
   });
 
-  it('「未保存」徽标在内容系列组头的 __meta 里，文案取 ADMIN_CONTENT_SERIES_ORDER_COPY', async () => {
+  it('段级排序依据每段一次、组头零次（ac-15）', async () => {
     const source = await readFile(INDEX_PAGE_PATH, 'utf8');
-    const seriesSummary = sliceSummary(sliceGroupBlock(source, GROUP_SPECS[0].marker));
 
-    const metaStart = seriesSummary.indexOf('class="admin-content-series-head__meta"');
-    const metaEnd = seriesSummary.indexOf('</span>', seriesSummary.indexOf('__chevron'));
-    expect(metaStart).toBeGreaterThan(-1);
-    const dirtyIndex = seriesSummary.indexOf('data-admin-order-dirty');
-    expect(dirtyIndex).toBeGreaterThan(metaStart);
-    expect(dirtyIndex).toBeLessThan(metaEnd);
-    expect(seriesSummary).toContain('{ADMIN_CONTENT_SERIES_ORDER_COPY.unsavedBadge}</span>');
-    expect(seriesSummary).toContain('hidden');
-    expect(ADMIN_CONTENT_SERIES_ORDER_COPY.unsavedBadge).toBe('未保存');
-    // 徽标只在可保存系列次序的内容系列组头出现，版本组 / 项目组不带它。
-    expect(sliceSummary(sliceGroupBlock(source, GROUP_SPECS[1].marker))).not.toContain('data-admin-order-dirty');
-    expect(sliceSummary(sliceGroupBlock(source, GROUP_SPECS[2].marker))).not.toContain('data-admin-order-dirty');
+    expect(source).toContain('ADMIN_CONTENT_SECTION_HINT_COPY.series');
+    expect(source).toContain('ADMIN_CONTENT_SECTION_HINT_COPY.versionGroup');
+    expect(source).toContain('ADMIN_CONTENT_SECTION_HINT_COPY.project');
+    for (const spec of GROUP_SPECS) {
+      expect(sliceGroupBlock(source, spec.marker), spec.kind).not.toContain('ADMIN_CONTENT_SECTION_HINT_COPY');
+    }
+
+    // 可见文案里不出现字段名；字段名与比较方向只在 title。
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.series).toBe('按阅读次序');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.versionGroup).toBe('按版本顺序');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.project).toBe('按版本顺序');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.versionGroupTitle).toContain('versionOrder');
+    expect(ADMIN_CONTENT_SECTION_HINT_COPY.seriesTitle).toContain('seriesOrder');
+  });
+
+  it('系列段不再是折叠容器：索引带结构 + 列表内零保存条（ac-7 / ac-17）', async () => {
+    const source = await readFile(INDEX_PAGE_PATH, 'utf8');
+    const seriesStart = source.indexOf('data-admin-content-subhead="series"');
+    const versionGroupStart = source.indexOf('data-admin-content-subhead="version-group"');
+    expect(seriesStart).toBeGreaterThan(-1);
+    expect(versionGroupStart).toBeGreaterThan(seriesStart);
+    const seriesBlock = source.slice(seriesStart, versionGroupStart);
+
+    expect(seriesBlock).toContain('class="admin-content-series-index"');
+    expect(seriesBlock).toContain('data-admin-content-series-index={group.slug}');
+    expect(seriesBlock).not.toContain('<details');
+    expect(seriesBlock).not.toContain('data-admin-content-series-group');
+    // 未保存徽标 + 保存条一起离开了折叠容器：折叠态不可能再出现「有徽标但保存不可达」。
+    expect(seriesBlock).not.toContain('data-admin-order-dirty');
+    expect(seriesBlock).not.toContain('data-admin-order-actions');
+    expect(source).not.toContain('data-admin-order-dirty');
+    // 进入系列视图的入口仍在（两参数由 getAdminContentSeriesViewHref 保证）。
+    expect(seriesBlock).toContain('getAdminContentSeriesViewHref(group.slug)');
   });
 });
 
@@ -428,18 +447,27 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(versionGroupBlock).not.toContain('mode="series-list"');
   });
 
-  it('内容系列成员行可拖，并保留「编辑 / 更多」行操作', async () => {
+  it('系列成员行的把手只在 ?series= 视图：列表里不再重复渲染成员（ac-6 / ac-32）', async () => {
     const [indexSource, contentRowSource] = await Promise.all([
       readFile(INDEX_PAGE_PATH, 'utf8'),
       readFile(CONTENT_ROW_PATH, 'utf8')
     ]);
-    const seriesBlock = sliceGroupBlock(indexSource, 'data-admin-content-series-group={group.slug}');
+    const seriesBlock = indexSource.slice(
+      indexSource.indexOf('data-admin-content-subhead="series"'),
+      indexSource.indexOf('data-admin-content-subhead="version-group"')
+    );
 
-    expect(seriesBlock).toContain('mode="series-list"');
-    expect(seriesBlock).toContain('position={row.position}');
-    expect(seriesBlock).toContain('orderEntryId={row.entryId}');
+    // 列表里没有系列成员行：这是「21 行 → 14 行」的结构前提。
+    expect(seriesBlock).not.toContain('mode="series-list"');
+    expect(seriesBlock).not.toContain('data-admin-order-unit');
 
-    // series-list 同时渲染把手与行操作：把手由 showsOrderControls 把关，行操作由 showsRowActions 把关。
+    // 系列视图仍是一屏完整成员 + 常驻把手（唯一的系列排序入口）。
+    expect(indexSource).toContain('mode="series"');
+    expect(indexSource).toContain('position={row.position}');
+    expect(indexSource).toContain('orderEntryId={row.entryId}');
+    expect(indexSource).toContain('seriesOrder={row.seriesOrder}');
+
+    // 把手与行操作由同一个组件按模式把关。
     expect(contentRowSource).toContain('const showsOrderControls = !isListMode');
     expect(contentRowSource).toContain('const showsRowActions = isListMode || isSeriesListMode');
     expect(contentRowSource).toContain('<AdminContentOrderGrip label={gripLabel} disabled={gripDisabled} />');
@@ -458,13 +486,13 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(css.slice(ruleStart, ruleEnd)).toContain('display: none;');
   });
 
-  it('系列小节渲染显式保存控件：紧跟成员 <ol>，四件套齐全且文案取 ADMIN_CONTENT_SERIES_ORDER_COPY', async () => {
+  it('系列次序的显式保存控件只剩 ?series= 视图一套：在成员 <ol> 之后且不在 <details> 内（ac-17）', async () => {
     const source = await readFile(INDEX_PAGE_PATH, 'utf8');
 
-    // 列表里的内容系列 + ?series= 独立视图各一套。
-    expect((source.match(/data-admin-order-actions="series"/g) ?? [])).toHaveLength(2);
-    expect(source).toContain('data-admin-order-actions-scope={group.slug}');
-    expect(source).toContain('data-admin-order-actions-scope={pageData.filterState.series ?? \'\'}');
+    // 列表里的系列折叠容器已删除 → 全页只剩系列视图这一套保存控件。
+    expect((source.match(/data-admin-order-actions="series"/g) ?? [])).toHaveLength(1);
+    expect(source).not.toContain('data-admin-order-actions-scope={group.slug}');
+    expect(source).toContain("data-admin-order-actions-scope={pageData.filterState.series ?? ''}");
     expect(source).toContain('data-admin-order-status');
     expect(source).toContain('data-admin-order-count');
     expect(source).toContain('data-admin-order-undo');
@@ -474,12 +502,11 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(ADMIN_CONTENT_SERIES_ORDER_COPY.undo).toBe('撤销');
     expect(ADMIN_CONTENT_SERIES_ORDER_COPY.save).toBe('保存次序');
 
-    // 控件块在成员 <ol> 之后，且仍在同一个 <details> 容器内（客户端按 unit 容器 scope 解析）。
-    const seriesBlock = sliceGroupBlock(source, 'data-admin-content-series-group={group.slug}');
-    const listIndex = seriesBlock.indexOf('data-admin-order-series-list={group.slug}');
-    const actionsIndex = seriesBlock.indexOf('data-admin-order-actions="series"');
+    // 控件块在成员 <ol> 之后，且不在 <details> 里 → 折叠态也不会掉到 0×0。
+    const listIndex = source.indexOf("data-admin-order-series-list={pageData.filterState.series ?? ''}");
+    const actionsIndex = source.indexOf('data-admin-order-actions="series"');
     expect(listIndex).toBeGreaterThan(-1);
     expect(actionsIndex).toBeGreaterThan(listIndex);
-    expect(seriesBlock.lastIndexOf('</details>')).toBeGreaterThan(actionsIndex);
+    expect(source.slice(listIndex, actionsIndex)).not.toContain('<details');
   });
 });

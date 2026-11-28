@@ -140,7 +140,8 @@ describe('admin content manual order: URL 归约（ac-13）', () => {
     expect(state.draft).toBe('all');
     expect(state.tag).toBe('');
     expect(state.year).toBeNull();
-    expect(state.sort).toBe('recent');
+    // 排序模式里列表顺序由 `_order.json` 决定，sort 落在「默认（manual）」而不是某个显式排序值。
+    expect(state.sort).toBe('manual');
     expect(state.series).toBe('');
     expect(state.page).toBe(1);
 
@@ -292,7 +293,10 @@ describe('admin content manual order: 页面数据（ac-13 / ac-16）', () => {
       versionGroupBlockStart,
       versionGroupBlockEnd + '</details>'.length
     );
-    expect(versionGroupBlock).toContain('按版本顺序（date → versionOrder）');
+    // ac-15：排序依据上提到段头一次，组头不再逐组重复（字段名只在 content-copy 的 title 里）。
+    expect(versionGroupBlock).not.toContain('versionOrder');
+    expect(versionGroupBlock).not.toContain('admin-content-series-head__order-hint');
+    expect(versionGroupBlock).toContain('class="admin-content-series-head__digest"');
     expect(versionGroupBlock).toContain('<ContentRow item={item} pinned={getRowPinned(item)} />');
     expect(versionGroupBlock).not.toContain('mode="order"');
     expect(versionGroupBlock).not.toContain('mode="series"');

@@ -16,6 +16,7 @@ import {
   getAdminContentEntryListHref,
   getAdminContentCollectionCapability,
   getAdminContentOrderModeHref,
+  getAdminContentSeriesViewHref,
   isAdminContentManualOrderCollection,
   loadAdminContentOrderSession
 } from '../../../lib/admin-console/content';
@@ -40,10 +41,15 @@ import {
   ADMIN_CONTENT_COLLECTION_COPY,
   ADMIN_CONTENT_ORDER_COPY,
   ADMIN_CONTENT_FIELD_COPY,
+  ADMIN_CONTENT_SECTION_HINT_COPY,
+  ADMIN_CONTENT_SERIES_INDEX_COPY,
   ADMIN_CONTENT_SERIES_ORDER_COPY,
   getAdminContentCountLabel,
   getAdminContentCountTitle,
-  getAdminContentEmptyMessage
+  getAdminContentEmptyMessage,
+  getAdminContentGroupDigestLabel,
+  getAdminContentGroupDigestTitle,
+  getAdminContentSeriesIndexMetaLabel
 } from '../../../lib/admin-console/content-copy';
 import {
   ADMIN_CONTENT_CREATE_API_PATH,
@@ -185,7 +191,8 @@ const getContentPaginationHref = (page: number): string => {
   if (filterState.query) params.set('q', filterState.query);
   if (filterState.draft !== 'all') params.set('draft', filterState.draft);
   if (filterState.tag) params.set('tag', filterState.tag);
-  if (filterState.sort !== 'recent') params.set('sort', filterState.sort);
+  // 三态排序：分页链接必须原样带走当前 sort（含默认 manual），否则翻页会静默换排序。
+  params.set('sort', filterState.sort);
   if (filterState.year !== null) params.set('year', String(filterState.year));
   if (page > 1) params.set('page', String(page));
 
@@ -222,13 +229,19 @@ const shouldEnableScopedFilterMenus = Boolean(
   && pageData.collection !== 'all'
   && getAdminContentCollectionCapability(pageData.collection).articleFilters
 );
+// 排序控件只存在于文章类集合（articleFilters）；非文章集合绝不把 sort 带进 URL。
+const carriesSortParam = Boolean(
+  pageData
+  && pageData.collection !== 'all'
+  && getAdminContentCollectionCapability(pageData.collection).articleFilters
+);
 const hiddenFilterInputs = pageData && pageData.collection !== 'all'
   ? [
       { name: 'collection', value: pageData.collection },
       ...(pageData.filterState.draft !== 'all'
         ? [{ name: 'draft', value: pageData.filterState.draft }]
         : []),
-      ...(pageData.filterState.sort !== 'recent'
+      ...(carriesSortParam
         ? [{ name: 'sort', value: pageData.filterState.sort }]
         : []),
       ...(pageData.filterState.year !== null
@@ -684,6 +697,17 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                   </div>
                 </form>
 
+                {/*
+                  拖拽把手的操作说明：`AdminContentOrderGrip` 会无条件写
+                  aria-describedby="admin-order-instructions"，所以只要页面上可能有把手，
+                  就必须恰好提供一份。列表页今天没有把手（系列段已改索引带），这里无条件渲染一份，
+                  是为了让「索引带 / 置顶区以后引入把手」不会变成静默悬空引用（每页仍只有一份：
+                  排序模式在 AdminContentOrderBar、系列视图在 banner 内，三者互斥）。
+                */}
+                <p id="admin-order-instructions" class="admin-sr-only">
+                  按空格拾起条目，用上下方向键移动，Home 与 End 到首尾，再按空格放下，Esc 取消。
+                </p>
+
                 <div class="admin-content-modules">
                   {
                     pageData.sections.map((section) => {
@@ -784,12 +808,6 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                           {
                             section.items.length > 0 ? (
                               <>
-                                {/* 内容系列行与 ?series= 系列视图共用同一份操作说明（把手 aria-describedby 指向它）。 */}
-                                {sectionSeriesGroups.length > 0 ? (
-                                  <p id="admin-order-instructions" class="admin-sr-only">
-                                    按空格拾起条目，用上下方向键移动，Home 与 End 到首尾，再按空格放下，Esc 取消。
-                                  </p>
-                                ) : null}
                                 <ol class="admin-content-list" aria-label={`${section.collectionLabel}内容条目`}>
                                   {
                                     isProjectSection ? (
@@ -797,6 +815,10 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                         <>
                                           <li class="admin-content-list-subhead" data-admin-content-subhead="project">
                                             <span class="admin-content-list-subhead__label">项目</span>
+                                            <span
+                                              class="admin-content-list-subhead__hint"
+                                              title={ADMIN_CONTENT_SECTION_HINT_COPY.projectTitle}
+                                            >{ADMIN_CONTENT_SECTION_HINT_COPY.project}</span>
                                             <span class="admin-content-list-subhead__count">· {projectGroups.length} 个项目</span>
                                           </li>
                                           {projectGroups.map((group) => (
@@ -813,7 +835,10 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                                   </span>
                                                   <span class="admin-content-series-head__meta">
                                                     <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
-                                                    <span class="admin-content-series-head__order-hint">按版本顺序（date → versionOrder）</span>
+                                                    <span
+                                                      class="admin-content-series-head__digest"
+                                                      title={getAdminContentGroupDigestTitle(group.digest)}
+                                                    >{getAdminContentGroupDigestLabel(group.digest)}</span>
                                                     <span class="admin-content-series-head__chevron" aria-hidden="true">
                                                       <AdminIcon name="chevron-down" size={14} />
                                                     </span>
@@ -846,83 +871,42 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                         ) : null}
 
                                         {/*
-                                          内容系列（口径 B 新增的额外一层）：放在「独立文章」之后、「版本组」之前。
-                                          位置理由：版本组段是「同一篇文章的不同版本」，系列段是「并列文章的阅读次序」，
-                                          把系列紧跟在独立文章之后，读者先看到文章集合，再看它的跨文章结构，最后才看版本折叠。
-                                          成员行保留 list 的行操作（编辑 / 更多），并带常驻把手（series-list 模式）。
+                                          内容系列 = **投影**，不是分区（A3）。
+
+                                          成员已经在「独立文章 / 版本组」两段渲染过一次；这里若再给成员行，
+                                          同一篇文章就会在列表里出现两次（改前实测 21 行 / 只有 14 篇）。
+                                          所以系列在列表里只保留一行**索引带**：名称 + 标识 + 篇数/最新日期/草稿数
+                                          + 进入系列视图的入口。阅读次序（seriesOrder）的调整与显式保存控件
+                                          都在 `?collection=blog&series=<slug>` 视图里，因此列表里不再有
+                                          「折叠容器内挂着未保存徽标、保存入口不可达」这个缺陷（ac-17）。
                                         */}
                                         {sectionSeriesGroups.length > 0 ? (
                                           <>
                                             <li class="admin-content-list-subhead" data-admin-content-subhead="series">
                                               <span class="admin-content-list-subhead__label">{ADMIN_CONTENT_FIELD_COPY.series}</span>
+                                              <span
+                                                class="admin-content-list-subhead__hint"
+                                                title={ADMIN_CONTENT_SECTION_HINT_COPY.seriesTitle}
+                                              >{ADMIN_CONTENT_SECTION_HINT_COPY.series}</span>
                                               <span class="admin-content-list-subhead__count">· {sectionSeriesGroups.length} 个系列</span>
                                             </li>
                                             {sectionSeriesGroups.map((group) => (
-                                              <li class="admin-content-series" data-admin-content-series-group={group.slug}>
-                                                <details class="admin-content-series-details">
-                                                  <summary class="admin-content-series-head">
-                                                    <span class="admin-content-series-head__title">
-                                                      <span class="admin-sr-only">{ADMIN_CONTENT_FIELD_COPY.series}：</span>
-                                                      <strong class="admin-content-series-head__name">{group.name}</strong>
-                                                      <code class="admin-content-series-head__series">{group.slug}</code>
-                                                    </span>
-                                                    <span class="admin-content-series-head__meta">
-                                                      <span class="admin-content-series-head__count">{group.total} 篇</span>
-                                                      <span class="admin-content-series-head__order-hint">按阅读次序（seriesOrder）</span>
-                                                      <span
-                                                        class="admin-content-series-head__dirty"
-                                                        data-admin-order-dirty
-                                                        hidden
-                                                      >{ADMIN_CONTENT_SERIES_ORDER_COPY.unsavedBadge}</span>
-                                                      <span class="admin-content-series-head__chevron" aria-hidden="true">
-                                                        <AdminIcon name="chevron-down" size={14} />
-                                                      </span>
-                                                    </span>
-                                                  </summary>
-                                                  <ol
-                                                    class="admin-content-series-versions"
-                                                    data-admin-order-unit="blog"
-                                                    data-admin-order-series-list={group.slug}
-                                                    aria-label={`${group.name}系列成员`}
-                                                  >
-                                                    {group.rows.map((row) => (
-                                                      <ContentRow
-                                                        item={row.item}
-                                                        mode="series-list"
-                                                        position={row.position}
-                                                        positionTotal={group.rows.length}
-                                                        orderKey={row.key}
-                                                        orderEntryId={row.entryId}
-                                                        seriesOrder={row.seriesOrder}
-                                                      />
-                                                    ))}
-                                                  </ol>
-                                                  <div
-                                                    class="admin-content-series-actions"
-                                                    data-admin-order-actions="series"
-                                                    data-admin-order-actions-scope={group.slug}
-                                                  >
-                                                    <p
-                                                      class="admin-content-series-actions__status"
-                                                      data-admin-order-status
-                                                      data-state="idle"
-                                                      hidden
-                                                    ></p>
-                                                    <span class="admin-content-series-actions__count" data-admin-order-count></span>
-                                                    <button
-                                                      type="button"
-                                                      class="admin-btn admin-btn--ghost admin-btn--compact"
-                                                      data-admin-order-undo
-                                                      disabled
-                                                    >{ADMIN_CONTENT_SERIES_ORDER_COPY.undo}</button>
-                                                    <button
-                                                      type="button"
-                                                      class="admin-btn admin-btn--secondary admin-btn--compact"
-                                                      data-admin-order-save
-                                                      disabled
-                                                    >{ADMIN_CONTENT_SERIES_ORDER_COPY.save}</button>
-                                                  </div>
-                                                </details>
+                                              <li class="admin-content-series-index" data-admin-content-series-index={group.slug}>
+                                                <strong class="admin-content-series-index__name">{group.name}</strong>
+                                                <code
+                                                  class="admin-content-series-index__slug"
+                                                  title={ADMIN_CONTENT_SERIES_INDEX_COPY.slugTitle(group.slug)}
+                                                >{group.slug}</code>
+                                                <span class="admin-content-series-index__meta">{getAdminContentSeriesIndexMetaLabel({
+                                                  total: group.total,
+                                                  latestDateLabel: group.latestDateLabel,
+                                                  draftCount: group.draftCount
+                                                })}</span>
+                                                <a
+                                                  class="admin-content-series-index__link"
+                                                  href={withBase(getAdminContentSeriesViewHref(group.slug))}
+                                                  title={ADMIN_CONTENT_SERIES_INDEX_COPY.linkTitle(group.name)}
+                                                >{ADMIN_CONTENT_SERIES_INDEX_COPY.link}</a>
                                               </li>
                                             ))}
                                           </>
@@ -933,6 +917,10 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                           <>
                                             <li class="admin-content-list-subhead" data-admin-content-subhead="version-group">
                                               <span class="admin-content-list-subhead__label">{versionGroupSection.label}</span>
+                                              <span
+                                                class="admin-content-list-subhead__hint"
+                                                title={ADMIN_CONTENT_SECTION_HINT_COPY.versionGroupTitle}
+                                              >{ADMIN_CONTENT_SECTION_HINT_COPY.versionGroup}</span>
                                               <span class="admin-content-list-subhead__count">· {versionGroupSection.count} 个版本组</span>
                                             </li>
                                             {versionGroupSection.groups.map((group) => (
@@ -949,7 +937,10 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                                     </span>
                                                     <span class="admin-content-series-head__meta">
                                                       <span class="admin-content-series-head__count">{group.versionCount} 个版本</span>
-                                                      <span class="admin-content-series-head__order-hint">按版本顺序（date → versionOrder）</span>
+                                                      <span
+                                                      class="admin-content-series-head__digest"
+                                                      title={getAdminContentGroupDigestTitle(group.digest)}
+                                                    >{getAdminContentGroupDigestLabel(group.digest)}</span>
                                                       <span class="admin-content-series-head__chevron" aria-hidden="true">
                                                         <AdminIcon name="chevron-down" size={14} />
                                                       </span>

@@ -313,3 +313,93 @@ export const getAdminContentOrderUnitChipTitle = (input: {
 
 /** `12 条目`：集合标题上的计数，不带口径说明（口径放 title）。 */
 export const getAdminContentCountLabel = (count: number): string => `${count} 条目`;
+
+/**
+ * 段级排序依据（ac-15）：同一句说明从「每组头重复一次」上提为「每段一次」。
+ *
+ * 可见文案里**不出现字段名**（`seriesOrder` / `versionOrder` 作者看不懂），
+ * 字段名与比较方向放进 `title`，给需要精确口径的人。
+ */
+export const ADMIN_CONTENT_SECTION_HINT_COPY = {
+  series: '按阅读次序',
+  versionGroup: '按版本顺序',
+  project: '按版本顺序',
+  seriesTitle: '内容系列按 frontmatter seriesOrder 升序；未设置的排在最后',
+  versionGroupTitle: '版本组内按 date 倒序 → versionOrder 倒序排列',
+  projectTitle: '项目版本按 date 倒序 → versionOrder 倒序排列'
+} as const;
+
+/**
+ * 组头折叠摘要（ac-13）：`最新 v2.0 · 2026-11-25 · 草稿`。
+ *
+ * 折叠态必须能读出「这一组最新到哪、是不是草稿」，否则折叠就是信息黑洞。
+ * 版本号缺失时用日期承接「最新」，日期也缺失时给出显式兜底而不是留空。
+ */
+export const getAdminContentGroupDigestLabel = (digest: {
+  versionLabel?: string | null;
+  dateLabel?: string | null;
+  isDraft?: boolean;
+}): string => {
+  const versionLabel = digest.versionLabel?.trim() ?? '';
+  const dateLabel = digest.dateLabel?.trim() ?? '';
+  const parts: string[] = [];
+
+  if (versionLabel) parts.push(`最新 ${versionLabel}`);
+  if (dateLabel) parts.push(versionLabel ? dateLabel : `最新 ${dateLabel}`);
+  if (digest.isDraft) parts.push('草稿');
+  if (parts.length === 0) parts.push('无日期');
+
+  return parts.join(' · ');
+};
+
+/** 组头摘要的完整可访问名：`最新版本 v2.0，发布日期 2026-11-25，草稿未发布`。 */
+export const getAdminContentGroupDigestTitle = (digest: {
+  versionLabel?: string | null;
+  dateLabel?: string | null;
+  isDraft?: boolean;
+}): string => {
+  const versionLabel = digest.versionLabel?.trim() ?? '';
+  const dateLabel = digest.dateLabel?.trim() ?? '';
+  return [
+    versionLabel ? `最新版本 ${versionLabel}` : '最新版本',
+    dateLabel ? `发布日期 ${dateLabel}` : '发布日期未知',
+    digest.isDraft ? '草稿未发布' : '已发布'
+  ].join('，');
+};
+
+/**
+ * 内容系列索引带（ac-7 / ac-16）：系列在列表里是**一行索引带**，不再是折叠容器。
+ * 元信息一次说清「几篇、最新到哪、其中几篇草稿」，成员行的阅读次序在系列视图里调。
+ */
+export const getAdminContentSeriesIndexMetaLabel = (input: {
+  total: number;
+  latestDateLabel?: string | null;
+  draftCount?: number;
+}): string => {
+  const parts: string[] = [`${input.total} 篇`];
+  const latestDateLabel = input.latestDateLabel?.trim() ?? '';
+  if (latestDateLabel) parts.push(`最新 ${latestDateLabel}`);
+  if ((input.draftCount ?? 0) > 0) parts.push(`${input.draftCount} 篇草稿`);
+  return parts.join(' · ');
+};
+
+export const ADMIN_CONTENT_SERIES_INDEX_COPY = {
+  link: '调整阅读次序',
+  linkTitle: (name: string) => `进入「${name}」系列视图调整阅读次序`,
+  slugTitle: (slug: string) => `内容系列标识 ${slug}`
+} as const;
+
+/**
+ * 新建条目落位失败的可见提示（ac-4）。
+ *
+ * 改前这里只有服务端 `console.warn`：`_order.json` 一旦被物化成全量，
+ * 新建条目不在表里就会落到 unlisted（=列表末尾），而作者在界面上看不到任何原因。
+ */
+export const ADMIN_CONTENT_CREATE_ORDER_COPY = {
+  warning: (detail: string) =>
+    `条目已创建，但没能写进 _order.json 的顺序位次${detail ? `（${detail}）` : ''}；`
+    + '它会先排在列表末尾，请进「调整顺序」确认位置后再保存一次。',
+  warningTitle: '新建条目顺序落位失败',
+  /** 提示出现后由作者确认再进编辑页：不静默跳转，也不丢提示。 */
+  warningConfirm: '知道了，打开编辑页'
+} as const;
