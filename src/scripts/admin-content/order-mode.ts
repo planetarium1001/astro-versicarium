@@ -1322,6 +1322,15 @@ export const initAdminContentOrderMode = (
     for (const element of Array.from(clone.querySelectorAll(SELECTORS.handle))) {
       element.removeAttribute('data-admin-order-handle');
     }
+    // 浮层只保留「把手 + 日期 + 标题 + 胶囊」：行操作（编辑 / 更多）在浮层里既点不到，
+    // 又会在右缘带出一列文字与隐藏面板，读起来像“菜单散落在页面上”。
+    for (const element of Array.from(clone.querySelectorAll('.admin-content-item__actions'))) {
+      element.remove();
+    }
+    // 位次号在拖动中会持续变化（列表实时重排），浮层保留旧值会与落点号自相矛盾。
+    for (const element of Array.from(clone.querySelectorAll(SELECTORS.position))) {
+      element.remove();
+    }
     for (const element of Array.from(
       clone.querySelectorAll('[data-admin-content-pin], [data-admin-content-membership-trigger], [data-admin-content-bulk-entry]')
     )) {
@@ -1557,14 +1566,6 @@ export const initAdminContentOrderMode = (
     const unit = grip.closest(SELECTORS.unit);
     if (!(item instanceof HTMLElement) || !(unit instanceof HTMLElement)) return;
 
-    // 指针捕获失败不能挡住拖拽：某些环境（旧 WebView、指针已失效、元素刚被替换）
-    // 会抛 NotFoundError，照旧用 root 上的 pointermove 继续即可。
-    try {
-      grip.setPointerCapture?.(event.pointerId);
-    } catch {
-      /* 捕获失败仍可在 root 上收到 pointermove */
-    }
-
     // 按下即禁选：不等 6px 阈值——阈值之前那段位移已经会选中文本（D1）。
     event.preventDefault();
     try {
@@ -1622,24 +1623,6 @@ export const initAdminContentOrderMode = (
   const onPointerCancel = (event: PointerEvent): void => {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
     endPointerDrag('cancel');
-  };
-
-  /**
-   * 捕获丢失：**不能当作取消**。
-   *
-   * 重排用 `unit.insertBefore(...)` 移动被拖行（连同捕获元素把手）时，浏览器会按
-   * 「捕获元素离开文档 → 立即释放」把 pointer capture 收走；旧实现如果把
-   * `lostpointercapture` 当取消，第一次重排就会把拖拽打回去（表现为「拖不动」）。
-   * 指针还按着就重新捕获；已经抬起（pointerup 之后）时 session 早已清空，直接返回。
-   */
-  const onLostPointerCapture = (event: PointerEvent): void => {
-    const drag = pointerState;
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    try {
-      drag.grip.setPointerCapture?.(event.pointerId);
-    } catch {
-      // 指针已经抬起 / 设备不再存在：交给 window 级 pointerup 兜底结束 session。
-    }
   };
 
   /** 指针 session 存在时禁止原生拖拽（行内有链接，否则会拖出一张 ghost image）。 */
@@ -2253,12 +2236,12 @@ export const initAdminContentOrderMode = (
     cancel: guardPointer(onPointerCancel) as EventListener
   };
   root.addEventListener('pointerdown', pointerHandlers.down);
-  root.addEventListener('pointermove', pointerHandlers.move);
   root.addEventListener('pointerup', pointerHandlers.up);
   root.addEventListener('pointercancel', pointerHandlers.cancel);
-  root.addEventListener('lostpointercapture', onLostPointerCapture as EventListener);
   root.addEventListener('dragstart', onDragStart as EventListener);
   root.addEventListener('click', onClick as EventListener);
+  // 指针移动挂 window：不依赖 pointer capture 也能持续收到，且能把 preventDefault 生效。
+  win?.addEventListener('pointermove', pointerHandlers.move, { passive: false });
   win?.addEventListener('pointerup', pointerHandlers.up);
   win?.addEventListener('pointercancel', pointerHandlers.cancel);
   exitLinks.forEach((link) => link.addEventListener('click', onExitClick as EventListener));
@@ -2287,12 +2270,11 @@ export const initAdminContentOrderMode = (
     restoredStatusTimers.length = 0;
     root.removeEventListener('keydown', onKeyDown as EventListener);
     root.removeEventListener('pointerdown', pointerHandlers.down);
-    root.removeEventListener('pointermove', pointerHandlers.move);
     root.removeEventListener('pointerup', pointerHandlers.up);
     root.removeEventListener('pointercancel', pointerHandlers.cancel);
-    root.removeEventListener('lostpointercapture', onLostPointerCapture as EventListener);
     root.removeEventListener('dragstart', onDragStart as EventListener);
     root.removeEventListener('click', onClick as EventListener);
+    win?.removeEventListener('pointermove', pointerHandlers.move);
     win?.removeEventListener('pointerup', pointerHandlers.up);
     win?.removeEventListener('pointercancel', pointerHandlers.cancel);
     exitLinks.forEach((link) => link.removeEventListener('click', onExitClick as EventListener));

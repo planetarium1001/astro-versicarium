@@ -1316,7 +1316,10 @@
 /* 列表里的「内容系列」成员行：把手 + 位次 + 日期 + 标题 + 行操作（编辑 / 更多）。
    比 ?series= 系列视图多一列操作，因此单独给栅格，不挤占排序模式的四列。 */
 .admin-content-item--series-list {
-  grid-template-columns: 20px 28px max-content minmax(0, 1fr) var(--admin-content-action-inline-size);
+  /* 兜底 86px：拖拽浮层里的克隆行挂在 <body> 下，拿不到 .admin-content-module 上的
+     这个自定义属性；缺兜底会让整条栅格声明失效、克隆行塌成单列（浮层看起来是空色块）。 */
+  grid-template-columns: 20px 28px max-content minmax(0, 1fr)
+    var(--admin-content-action-inline-size, 86px);
   gap: 6px 10px;
 }
 

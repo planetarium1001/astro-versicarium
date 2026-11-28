@@ -415,3 +415,27 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
     expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
   });
 });
+
+describe('拖拽的跨浏览器安全性（Safari / WebKit 回归）', () => {
+  const loadSource = async (): Promise<string> => readFile(
+    path.join(process.cwd(), 'src', 'scripts', 'admin-content', 'order-mode.ts'),
+    'utf8'
+  );
+
+  it('不使用 pointer capture：capture 与 DOM 重排叠加会让 WebKit 渲染进程崩溃', async () => {
+    // 实测记录（2026-11-28，Playwright WebKit 27.2）：pointerdown 里 setPointerCapture +
+    // pointermove 里 insertBefore 重排 + lostpointercapture 回调里再捕获 → WebKit 直接 PAGE CRASH
+    // （Safari 表现为「重复出现问题 / 重新载入网页」）。改为 window 级 pointermove 后消失。
+    const source = await loadSource();
+    expect(source).not.toContain('setPointerCapture');
+    expect(source).not.toContain('lostpointercapture');
+  });
+
+  it('指针移动挂在 window 上，且以 passive:false 注册（要能 preventDefault）', async () => {
+    const source = await loadSource();
+    expect(source).toContain("win?.addEventListener('pointermove', pointerHandlers.move, { passive: false });");
+    const teardownStart = source.indexOf('  return () => {');
+    const teardown = source.slice(teardownStart);
+    expect(teardown).toContain("removeEventListener('pointermove', pointerHandlers.move)");
+  });
+});

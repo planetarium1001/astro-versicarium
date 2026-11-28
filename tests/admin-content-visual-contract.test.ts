@@ -284,3 +284,13 @@ describe('admin content visual contract: 560px 断点的行布局（ac-34）', (
     expect(css).toContain('flex-wrap: wrap');
   });
 });
+
+describe('拖拽浮层克隆行的栅格兜底（空色块回归）', () => {
+  it('系列成员行的 grid-template-columns 给 --admin-content-action-inline-size 兜底值', async () => {
+    // 浮层克隆行挂在 <body> 下，拿不到 .admin-content-module 上的自定义属性；
+    // 没有兜底时整条栅格声明失效 → 克隆行塌成单列 → 被 42px 高 + overflow:hidden 裁掉，
+    // 表现就是「浮起来的是一个纯色框，里面没有文字」。
+    const consoleCss = await readFile(CONSOLE_CSS_PATH, 'utf8');
+    expect(consoleCss).toContain('var(--admin-content-action-inline-size, 86px)');
+  });
+});
