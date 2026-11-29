@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN_CONTENT_SERIES_ORDER_COPY } from '../src/lib/admin-console/content-copy';
 import {
@@ -8,6 +10,8 @@ import {
   initAdminContentOrderMode,
   resolveAdminContentOrderActionsScope
 } from '../src/scripts/admin-content/order-mode';
+
+const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
 
 /**
  * ac-30 / ac-31：内容系列的次序改**显式保存**。
@@ -544,3 +548,81 @@ describe('admin content series save: beforeunload 在普通列表也拦（ac-30�
 /** 排序模式夹具里取把手（与上面系列夹具区分开）。 */
 const getGripAt = (_: number, index: number): HTMLElement =>
   document.querySelectorAll('[data-admin-order-handle]')[index] as HTMLElement;
+
+/* ---- ac-13 / ac-14：多组同时脏的离开拦截 + 「系列保存永不碰 _order.json」的静态契约 ---- */
+describe('admin content series save: 多组同时脏与写盘边界（ac-13 / ac-14）', () => {
+  let teardown: (() => void) | null = null;
+
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const SERIES_C: Group = { slug: 'series-c', name: '系列丙', rows: rowsOf('c', 2) };
+
+  it('三组同时脏：保存任一组后仍拦离开（脏态按 unit 分别统计，不因一次保存全清）', async () => {
+    const recorder = createSaveRecorder();
+    buildListFixture([SERIES_A, SERIES_B, SERIES_C]);
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: recorder.fetchMock as unknown as typeof fetch
+    });
+
+    moveRow('series-a', 0, 'End');
+    moveRow('series-b', 0, 'End');
+    moveRow('series-c', 0, 'End');
+
+    const allDirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(allDirty);
+    expect(allDirty.defaultPrevented).toBe(true);
+
+    getSaveButton('series-a').click();
+    await vi.waitFor(() => expect(getCountText('series-a')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.clean));
+    expect(getCountText('series-b')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.dirty(2));
+    expect(getCountText('series-c')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.dirty(2));
+
+    // A 保存完、B / C 仍脏 → 仍然拦。
+    const stillDirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(stillDirty);
+    expect(stillDirty.defaultPrevented).toBe(true);
+
+    getUndoButton('series-b').click();
+    getUndoButton('series-c').click();
+    const cleanAgain = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanAgain);
+    expect(cleanAgain.defaultPrevented).toBe(false);
+  });
+
+  it('源码契约：saveSeriesOrder 只用 entry 端点写 frontmatter，绝不引用 _order.json 的顺序端点 / 快照', async () => {
+    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const start = source.indexOf('const saveSeriesOrder = async');
+    const end = source.indexOf('/* ---- 点击委派与按钮 ---- */', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const body = source.slice(start, end);
+
+    // 读 revision + 写 frontmatter 都走 entry 端点（每成员 GET + POST）。
+    expect(body).toContain('entryEndpoint');
+    expect(body).toContain("collection: 'blog'");
+    expect(body).toContain('buildAdminContentSeriesOrderFrontmatter(payload.values, change.seriesOrder)');
+    // `_order.json` 的顺序端点与快照一律不出现 → 系列保存前后 `_order.json` 字节不变（ac-14）。
+    expect(body).not.toContain('orderEndpoint');
+    expect(body).not.toContain('ORDER_STATE_ATTR');
+    expect(body).not.toContain('data-admin-order-state');
+    expect(body).not.toContain('/api/admin/content/order/');
+  });
+
+  it('源码契约：保存成功回写行内 seriesOrder 并只重置本组基线（刷新后 SSR 读同一份 frontmatter）', async () => {
+    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const start = source.indexOf('const saveSeriesOrder = async');
+    const end = source.indexOf('/* ---- 点击委派与按钮 ---- */', start);
+    const body = source.slice(start, end);
+
+    expect(body).toContain("item.setAttribute('data-order-series-order', String(assigned.seriesOrder));");
+    expect(body).toContain('captureBaseline([unit]);');
+    // 失败整组回到保存前快照（不是页面基线），重试幂等。
+    expect(body).toContain('applyOrder(unit, snapshot)');
+  });
+});

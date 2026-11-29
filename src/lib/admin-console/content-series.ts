@@ -409,17 +409,78 @@ export const compareAdminContentSeriesMembers = (
   return left.id.localeCompare(right.id, 'en');
 };
 
+export type AdminContentSeriesOrderApplyIssues = {
+  /** 次序里引用了当前不存在的系列（已忽略，不产出组）。 */
+  unknownSlugs: string[];
+  /** 当前存在但次序未列出的系列（已按入参分组次序稳定追加末尾）。 */
+  appendedSlugs: string[];
+};
+
+export type AdminContentSeriesOrderApplyResult<T extends AdminContentSeriesGroupSource> = {
+  groups: AdminContentSeriesGroup<T>[];
+  issues: AdminContentSeriesOrderApplyIssues;
+};
+
+/**
+ * 把「系列之间」的次序（`_series-order.json` 的 `series`）应用到已分组的系列上。
+ *
+ * - `order` 缺省（`undefined` / `null`）= 不重排：行为与没有这套功能时完全一致；
+ * - 次序未列出的现存系列：保持入参分组次序稳定追加到末尾（新系列自愈，不写盘）；
+ * - 次序里的失效 slug：忽略并进 `issues.unknownSlugs`（文件里的脏数据不让列表消失）；
+ * - 纯函数：不改入参、不改组内次序，只重排「组与组之间」。
+ */
+export const applySeriesOrderToGroups = <T extends AdminContentSeriesGroupSource>(
+  groups: readonly AdminContentSeriesGroup<T>[],
+  order?: readonly string[] | null
+): AdminContentSeriesOrderApplyResult<T> => {
+  if (order === undefined || order === null) {
+    return { groups: groups.slice(), issues: { unknownSlugs: [], appendedSlugs: [] } };
+  }
+
+  const groupBySlug = new Map(groups.map((group) => [group.slug, group] as const));
+  const used = new Set<string>();
+  const ordered: AdminContentSeriesGroup<T>[] = [];
+  const unknownSlugs: string[] = [];
+
+  for (const value of order) {
+    const slug = normalizeSeriesSlug(value);
+    if (!slug || used.has(slug)) continue;
+    const group = groupBySlug.get(slug);
+    if (!group) {
+      unknownSlugs.push(slug);
+      continue;
+    }
+    used.add(slug);
+    ordered.push(group);
+  }
+
+  const appendedSlugs: string[] = [];
+  for (const group of groups) {
+    if (used.has(group.slug)) continue;
+    appendedSlugs.push(group.slug);
+    ordered.push(group);
+  }
+
+  return {
+    groups: ordered,
+    issues: { unknownSlugs: Array.from(new Set(unknownSlugs)), appendedSlugs }
+  };
+};
+
 /**
  * 内容系列分组：每个非空 `series` 一个组，组内按阅读次序排成员。
  *
  * - 同一版本组的多个版本是同一篇文章：收敛成一行（代表条目取最新版），
  *   与列表折叠 / 排序模式的口径一致，避免系列里出现同一篇文章的两个位置；
  * - `members` 是代表条目，`rows` 带展示单元键与 `seriesOrder` 落点，两者一一对应；
- * - 组顺序取该系列在入参列表里首次出现的位置；没有 `series` 的条目不产出空组；
+ * - 组顺序默认取该系列在入参列表里首次出现的位置；传入 `order`（`_series-order.json` 的
+ *   `series`）时按它重排，未列出的系列稳定追加末尾（即「系列之间」的手工次序）；
+ * - 没有 `series` 的条目不产出空组；
  * - 纯函数：不改入参，也不读文件（调用方负责只传 blog 条目）。
  */
 export const buildAdminContentSeriesGroups = <T extends AdminContentSeriesGroupSource>(
-  items: readonly T[]
+  items: readonly T[],
+  order?: readonly string[] | null
 ): AdminContentSeriesGroup<T>[] => {
   const itemsBySlug = new Map<string, T[]>();
 
@@ -485,7 +546,9 @@ export const buildAdminContentSeriesGroups = <T extends AdminContentSeriesGroupS
     });
   }
 
-  return groups;
+  // 不传 order 时返回原始分组序（= 今天的「成员首次出现序」）；传了才按手工次序重排，
+  // 未列出的系列稳定追加末尾（新系列自愈）。
+  return applySeriesOrderToGroups(groups, order).groups;
 };
 
 /**

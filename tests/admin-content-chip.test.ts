@@ -28,6 +28,7 @@ import {
 
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
 const INDEX_PAGE_PATH = path.resolve('src/pages/admin/content/index.astro');
+const SERIES_BAND_PATH = path.resolve('src/components/admin/content/AdminSeriesBand.astro');
 const CONSOLE_CSS_PATH = path.resolve('src/styles/components/admin/content/console.css');
 
 type VersionFixture = {
@@ -346,7 +347,8 @@ describe('admin content chip: ContentRow 源码契约（ac-25 / ac-26 / ac-27 / 
 });
 
 describe('admin content chip: 组头同构（ac-25 / ac-27 / ac-13 / ac-15）', () => {
-  // 内容系列段已改成「一行索引带」，列表里只剩两类真容器组头（版本组 / 项目组）。
+  // index.astro 里只剩两类组头（版本组 / 项目组）；内容系列段改为 AdminSeriesBand 组件，
+  // 它的组头同构契约在下面的「系列段是可展开的折叠带」用例里单独覆盖。
   const GROUP_SPECS = [
     { kind: '版本组', marker: 'data-admin-content-version-group={group.versionGroup}' },
     { kind: '项目', marker: 'data-admin-content-project-group={group.projectSlug}' }
@@ -411,24 +413,43 @@ describe('admin content chip: 组头同构（ac-25 / ac-27 / ac-13 / ac-15）', 
     expect(ADMIN_CONTENT_SECTION_HINT_COPY.seriesTitle).toContain('seriesOrder');
   });
 
-  it('系列段不再是折叠容器：索引带结构 + 列表内零保存条（ac-7 / ac-17）', async () => {
-    const source = await readFile(INDEX_PAGE_PATH, 'utf8');
+  it('系列段是可展开的折叠带：索引带退场，组头 / 成员行 / 每组保存条由 AdminSeriesBand 产出（ac-6 / ac-7 / ac-17）', async () => {
+    const [source, bandSource] = await Promise.all([
+      readFile(INDEX_PAGE_PATH, 'utf8'),
+      readFile(SERIES_BAND_PATH, 'utf8')
+    ]);
     const seriesStart = source.indexOf('data-admin-content-subhead="series"');
     const versionGroupStart = source.indexOf('data-admin-content-subhead="version-group"');
     expect(seriesStart).toBeGreaterThan(-1);
     expect(versionGroupStart).toBeGreaterThan(seriesStart);
     const seriesBlock = source.slice(seriesStart, versionGroupStart);
 
-    expect(seriesBlock).toContain('class="admin-content-series-index"');
-    expect(seriesBlock).toContain('data-admin-content-series-index={group.slug}');
+    // 页面只留段头：折叠容器的全部结构（组头 / 成员行 / 保存条）都由组件产出；
+    // 页面里再内联一份就会出现两处成员行、两套保存控件。
+    expect(seriesBlock).toContain('· {sectionSeriesGroups.length} 个系列');
     expect(seriesBlock).not.toContain('<details');
-    expect(seriesBlock).not.toContain('data-admin-content-series-group');
-    // 未保存徽标 + 保存条一起离开了折叠容器：折叠态不可能再出现「有徽标但保存不可达」。
-    expect(seriesBlock).not.toContain('data-admin-order-dirty');
+    expect(seriesBlock).not.toContain('<summary');
+    expect(seriesBlock).not.toContain('data-admin-order-series-list');
     expect(seriesBlock).not.toContain('data-admin-order-actions');
+    expect(seriesBlock).not.toContain('mode="series-list"');
+
+    // 组件：一个系列一个折叠带，组头是原生 <summary>，默认折叠（不写 open）。
+    expect(bandSource).toContain('data-admin-content-series-group={group.slug}');
+    expect(bandSource).toContain('<details class="admin-content-series-details">');
+    expect(bandSource).not.toMatch(/<details[^>]*\sopen[\s>]/u);
+    expect(bandSource).toContain('<summary');
+    expect(bandSource).toContain('admin-content-series-head admin-content-series-head--band');
+
+    // 未保存徽标 + 保存条跟着折叠容器回到列表：徽标在本组组头里，保存条在本组 <details> 内。
+    const bandMarkup = stripComments(bandSource);
+    expect((bandMarkup.match(/data-admin-order-dirty/g) ?? [])).toHaveLength(1);
+    expect((bandMarkup.match(/data-admin-order-actions="series"/g) ?? [])).toHaveLength(1);
+    expect(bandSource).toContain('data-admin-order-actions-scope={group.slug}');
+    // 页面级不出现徽标：徽标只在每个系列的组头里各一枚（无系列时整页 0 枚）。
     expect(source).not.toContain('data-admin-order-dirty');
+
     // 进入系列视图的入口仍在（两参数由 getAdminContentSeriesViewHref 保证）。
-    expect(seriesBlock).toContain('getAdminContentSeriesViewHref(group.slug)');
+    expect(bandSource).toContain('getAdminContentSeriesViewHref(group.slug)');
   });
 });
 
@@ -447,21 +468,33 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(versionGroupBlock).not.toContain('mode="series-list"');
   });
 
-  it('系列成员行的把手只在 ?series= 视图：列表里不再重复渲染成员（ac-6 / ac-32）', async () => {
-    const [indexSource, contentRowSource] = await Promise.all([
+  it('系列成员行改用 ContentRow mode="series-list"：把手 + 位次 + 行操作，展开行没有批量复选框（ac-6 / ac-7 / ac-32）', async () => {
+    const [indexSource, contentRowSource, bandSource] = await Promise.all([
       readFile(INDEX_PAGE_PATH, 'utf8'),
-      readFile(CONTENT_ROW_PATH, 'utf8')
+      readFile(CONTENT_ROW_PATH, 'utf8'),
+      readFile(SERIES_BAND_PATH, 'utf8')
     ]);
     const seriesBlock = indexSource.slice(
       indexSource.indexOf('data-admin-content-subhead="series"'),
       indexSource.indexOf('data-admin-content-subhead="version-group"')
     );
 
-    // 列表里没有系列成员行：这是「21 行 → 14 行」的结构前提。
+    // 列表里没有内联的系列成员行：成员行只在组件的展开区渲染一次。
     expect(seriesBlock).not.toContain('mode="series-list"');
     expect(seriesBlock).not.toContain('data-admin-order-unit');
 
-    // 系列视图仍是一屏完整成员 + 常驻把手（唯一的系列排序入口）。
+    // 组件：group.rows 一行一个展示单元，位次 / order 键 / seriesOrder 落点全部由数据层给出。
+    expect(bandSource).toContain('group.rows.map(');
+    expect(bandSource).toContain('mode="series-list"');
+    expect(bandSource).toContain('position={row.position}');
+    expect(bandSource).toContain('positionTotal={group.total}');
+    expect(bandSource).toContain('orderKey={row.key}');
+    expect(bandSource).toContain('orderEntryId={row.entryId}');
+    expect(bandSource).toContain('seriesOrder={row.seriesOrder}');
+    // 展开行不渲染复选框：批量选择永远只覆盖顶层那一份，同一篇不会被勾两次。
+    expect(bandSource).not.toContain('data-admin-content-bulk-entry');
+
+    // 系列视图仍是一屏完整成员 + 常驻把手。
     expect(indexSource).toContain('mode="series"');
     expect(indexSource).toContain('position={row.position}');
     expect(indexSource).toContain('orderEntryId={row.entryId}');
@@ -486,10 +519,13 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(css.slice(ruleStart, ruleEnd)).toContain('display: none;');
   });
 
-  it('系列次序的显式保存控件只剩 ?series= 视图一套：在成员 <ol> 之后且不在 <details> 内（ac-17）', async () => {
-    const source = await readFile(INDEX_PAGE_PATH, 'utf8');
+  it('系列次序的显式保存控件：系列视图一套 + 每个系列带一套（按 unit scope 隔离，ac-13 / ac-17）', async () => {
+    const [source, bandSource] = await Promise.all([
+      readFile(INDEX_PAGE_PATH, 'utf8'),
+      readFile(SERIES_BAND_PATH, 'utf8')
+    ]);
 
-    // 列表里的系列折叠容器已删除 → 全页只剩系列视图这一套保存控件。
+    // 页面级只剩系列视图这一套：列表里每系列一套由组件产出，不再写进 index.astro。
     expect((source.match(/data-admin-order-actions="series"/g) ?? [])).toHaveLength(1);
     expect(source).not.toContain('data-admin-order-actions-scope={group.slug}');
     expect(source).toContain("data-admin-order-actions-scope={pageData.filterState.series ?? ''}");
@@ -502,7 +538,22 @@ describe('admin content chip: 拖拽与「更多」面板（ac-32）', () => {
     expect(ADMIN_CONTENT_SERIES_ORDER_COPY.undo).toBe('撤销');
     expect(ADMIN_CONTENT_SERIES_ORDER_COPY.save).toBe('保存次序');
 
-    // 控件块在成员 <ol> 之后，且不在 <details> 里 → 折叠态也不会掉到 0×0。
+    // 组件：每个系列带恰好一套，scope = 本系列 slug（多组并存时按 scope 解析，不串味）。
+    const bandMarkup = stripComments(bandSource);
+    expect((bandMarkup.match(/data-admin-order-actions="series"/g) ?? [])).toHaveLength(1);
+    expect(bandSource).toContain('data-admin-order-actions-scope={group.slug}');
+    expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_ORDER_COPY.undo}');
+    expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_ORDER_COPY.save}');
+    const bandListIndex = bandSource.indexOf('data-admin-order-series-list={group.slug}');
+    const bandActionsIndex = bandSource.indexOf('data-admin-order-actions="series"');
+    expect(bandListIndex).toBeGreaterThan(-1);
+    expect(bandActionsIndex).toBeGreaterThan(bandListIndex);
+    // 保存条在成员 <ol> 之后、<details> 之外：折叠态也能看到并点到（脏了才显示），
+    // unit 的祖先只装得下本组（belongsToUnit ≤ 1）。
+    expect(bandSource.indexOf('</details>')).toBeLessThan(bandActionsIndex);
+    expect((bandMarkup.match(/data-admin-order-unit=/g) ?? [])).toHaveLength(1);
+
+    // 系列视图：控件块在成员 <ol> 之后，且不在 <details> 里 → 折叠态也不会掉到 0×0。
     const listIndex = source.indexOf("data-admin-order-series-list={pageData.filterState.series ?? ''}");
     const actionsIndex = source.indexOf('data-admin-order-actions="series"');
     expect(listIndex).toBeGreaterThan(-1);

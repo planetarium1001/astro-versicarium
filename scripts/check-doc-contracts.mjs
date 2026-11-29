@@ -28,7 +28,7 @@ const CONTRACTS = [
   {
     file: 'docs/admin.md',
     question: '分组用两套语法：分区 vs 投影',
-    needles: ['分区', '投影', '索引带', '调整阅读次序']
+    needles: ['分区', '投影', '可展开', '调整系列顺序']
   },
   {
     file: 'docs/admin.md',
@@ -58,7 +58,7 @@ const CONTRACTS = [
   {
     file: 'CHANGELOG.md',
     question: '未发布变更记录了本批四条主线索',
-    needles: ['[Unreleased]', '置顶在列表里是假生效', '两套语法', '信息弹窗', '`--admin-text-muted`']
+    needles: ['[Unreleased]', '三套语法', '_series-order.json', '调整系列顺序', '信息弹窗']
   }
 ];
 

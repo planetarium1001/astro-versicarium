@@ -767,3 +767,220 @@ describe('admin content pin: 图标同步与命中区（ac-28 / ac-29）', () =>
     expect(source).toContain('data-order-key={item.orderKey ?? undefined}');
   });
 });
+
+/**
+ * ac-10 的硬回归：列表里出现「内容系列」折叠带（每个系列一个 order unit）后，
+ * 置顶区 / 全部取消置顶 / 行级置顶标记必须照旧工作。
+ *
+ * 改前 `isListPinMode = !isManualMode && !isSeriesMode` 而 `isSeriesMode` 判「页面上有没有系列 unit」，
+ * 于是列表一旦渲染系列带，整套置顶在实测里静默归零（`[data-admin-pinned-section]` 1→0、
+ * `[data-admin-unpin-all]` 1→0、`[data-admin-content-pinned]` 3→0）。
+ */
+describe('admin content pin: 列表里的系列折叠带不关闭置顶区（ac-10 回归）', () => {
+  type SeriesBandRow = { key: string; entryId: string; title: string; seriesOrder: number };
+  type SeriesBand = { slug: string; name: string; rows: SeriesBandRow[] };
+
+  const SERIES_BANDS: SeriesBand[] = [
+    {
+      slug: 'admin-ux-demo',
+      name: '后台体验演示',
+      rows: [
+        { key: 'slug:2026-11-22-admin-ux-demo-3', entryId: '2026-11-22-admin-ux-demo-3', title: '加入与移出系列', seriesOrder: 10 },
+        { key: 'slug:2026-11-21-admin-ux-demo-2', entryId: '2026-11-21-admin-ux-demo-2', title: '系列视图里的拖拽与顺序', seriesOrder: 20 }
+      ]
+    },
+    {
+      slug: 'theme-build-notes',
+      name: '主题搭建手记',
+      rows: [
+        { key: 'slug:2026-10-24-theme-build-notes-structure', entryId: '2026-10-24-theme-build-notes-structure', title: '先把目录定下来', seriesOrder: 10 }
+      ]
+    }
+  ];
+
+  const PINNED_KEY = 'slug:c';
+
+  const listPinState = {
+    revision: 'rev-list-series-1',
+    pinned: [PINNED_KEY],
+    order: ['slug:a', 'slug:b', 'versionGroup:g1'],
+    dates: { 'slug:a': 300, 'slug:b': 200, 'slug:c': 100, 'versionGroup:g1': 250 }
+  };
+
+  const pinButton = (key: string, title: string): string => `
+    <button type="button" class="admin-content-pin-toggle" data-admin-content-pin
+      data-order-key="${key}" data-order-title="${title}" data-pinned="false" aria-pressed="false"
+      aria-label="置顶 ${title}">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h1v1H0z" fill="none" stroke="currentColor" /></svg>
+      <span class="admin-sr-only">置顶</span>
+    </button>`;
+
+  const listRow = (key: string, title: string): string => `
+    <li class="admin-content-item" data-admin-content-item>
+      <p class="admin-content-row-meta">2026-11-23</p>
+      <div class="admin-content-item__title-row">
+        <span class="admin-content-row-title" data-admin-content-row-title>${title}</span>
+        <span class="admin-content-chip admin-content-chip--pin" data-admin-content-row-pin
+          data-order-key="${key}" hidden>置顶</span>
+        ${pinButton(key, title)}
+      </div>
+    </li>`;
+
+  /** 与 AdminSeriesBand.astro 同构的系列带：<li data-admin-content-series-group> > details > summary + 成员 ol + 每组保存条。 */
+  const seriesBandMarkup = (band: SeriesBand): string => `
+    <li class="admin-content-series admin-content-series--band" data-admin-content-series-group="${band.slug}">
+      <details class="admin-content-series-details">
+        <summary class="admin-content-series-head admin-content-series-head--band">
+          <span class="admin-content-series-head__title">
+            <span class="admin-content-series-band__kind">内容系列</span>
+            <strong class="admin-content-series-head__name">${band.name}</strong>
+            <code class="admin-content-series-band__slug">${band.slug}</code>
+          </span>
+          <span class="admin-content-series-band__meta">
+            <span class="admin-content-series-band__count">${band.rows.length} 篇</span>
+            <span class="admin-content-series-head__dirty" data-admin-order-dirty hidden>未保存</span>
+            <a class="admin-content-series-band__link" href="/admin/content/?collection=blog&amp;series=${band.slug}">调整阅读次序</a>
+            <span class="admin-content-series-head__chevron" aria-hidden="true"></span>
+          </span>
+        </summary>
+        <ol class="admin-content-series-versions admin-content-order-list"
+          data-admin-order-unit="series:${band.slug}"
+          data-admin-order-series-list="${band.slug}">
+          ${band.rows.map((row, index) => `
+            <li class="admin-content-item admin-content-item--series-list" data-admin-content-item
+              data-admin-order-item data-order-id="${row.key}" data-order-entry-id="${row.entryId}"
+              data-order-series-order="${row.seriesOrder}" data-order-title="${row.title}">
+              <span class="admin-content-order-grip" role="button" tabindex="0" data-admin-order-handle
+                aria-label="拾起 ${row.title}"></span>
+              <span class="admin-content-order-position" data-admin-order-position aria-hidden="true">${index + 1}</span>
+              <p class="admin-content-row-meta"><span data-admin-content-row-date>2026-11-2${index}</span></p>
+              <div class="admin-content-item__title-row">
+                <span class="admin-content-row-title" data-admin-content-row-title>${row.title}</span>
+              </div>
+              <div class="admin-content-item__actions"><a class="admin-btn" href="/admin/content/edit/">编辑</a></div>
+            </li>`).join('')}
+        </ol>
+        <div class="admin-content-series-actions" data-admin-order-actions="series"
+          data-admin-order-actions-scope="${band.slug}">
+          <p class="admin-content-series-actions__status" data-admin-order-status data-state="idle" hidden></p>
+          <span class="admin-content-series-actions__count" data-admin-order-count></span>
+          <button type="button" class="admin-btn" data-admin-order-undo disabled>撤销</button>
+          <button type="button" class="admin-btn" data-admin-order-save disabled>保存次序</button>
+        </div>
+      </details>
+    </li>`;
+
+  /**
+   * 普通列表的缩略版：独立文章 3 行 + 2 个系列折叠带 + 1 个版本组。
+   * `inlineSeriesAttr` 控制是否挂 `data-admin-content-inline-series`（04 在列表模板上挂载）。
+   */
+  const buildSeriesListFixture = (
+    options: { inlineSeriesAttr?: boolean; seriesViewSlug?: string | null } = {}
+  ): void => {
+    const inlineSeriesAttr = options.inlineSeriesAttr === true;
+    const seriesViewSlug = options.seriesViewSlug ?? null;
+    document.body.innerHTML = `
+      <section id="root" data-admin-content-root
+        data-admin-content-collection="blog"
+        data-admin-order-collection="blog"
+        data-admin-order-endpoint="/api/admin/content/order/"
+        data-admin-entry-endpoint="/api/admin/content/entry/"
+        data-admin-order-state='${JSON.stringify(listPinState)}'
+        ${inlineSeriesAttr ? 'data-admin-content-inline-series="true"' : ''}
+        ${seriesViewSlug ? `data-admin-order-series="${seriesViewSlug}"` : ''}>
+        <p role="status" aria-live="polite" aria-atomic="true" data-admin-order-announcer></p>
+        <ol class="admin-content-list">
+          <li class="admin-content-list-subhead" data-admin-content-subhead="standalone">
+            <span class="admin-content-list-subhead__label">独立文章</span>
+            <span class="admin-content-list-subhead__count">· 3 篇</span>
+          </li>
+          ${listRow('slug:a', 'Alpha')}
+          ${listRow('slug:b', 'Bravo')}
+          ${listRow(PINNED_KEY, 'Charlie')}
+          <li class="admin-content-list-subhead" data-admin-content-subhead="series">
+            <span class="admin-content-list-subhead__label">内容系列</span>
+            <span class="admin-content-list-subhead__count">· ${SERIES_BANDS.length} 个系列</span>
+          </li>
+          ${SERIES_BANDS.map(seriesBandMarkup).join('')}
+          <li class="admin-content-list-subhead" data-admin-content-subhead="version-group">
+            <span class="admin-content-list-subhead__label">版本组</span>
+            <span class="admin-content-list-subhead__count">· 1 个版本组</span>
+          </li>
+          <li class="admin-content-series" data-admin-content-version-group="g1">
+            <details class="admin-content-series-details">
+              <summary class="admin-content-series-head">
+                <strong class="admin-content-series-head__name">演示修订</strong>
+              </summary>
+              <ol class="admin-content-series-versions">
+                ${listRow('versionGroup:g1', '演示修订 v2')}
+              </ol>
+            </details>
+          </li>
+        </ol>
+      </section>`;
+  };
+
+  const pinnedSection = (): HTMLElement | null =>
+    document.querySelector('[data-admin-pinned-section]');
+  const init = (): (() => void) => initAdminContentOrderMode({
+    root: document,
+    fetchImpl: vi.fn() as unknown as typeof fetch
+  });
+
+  it('列表渲染 2 个系列折叠带 + 内联根标记时，置顶区 / 全部取消置顶 / 行级标记照旧（ac-10）', () => {
+    buildSeriesListFixture({ inlineSeriesAttr: true });
+    init();
+
+    const section = pinnedSection();
+    expect(section).not.toBeNull();
+    expect(document.querySelectorAll('[data-admin-unpin-all]')).toHaveLength(1);
+    // 置顶单元被搬到置顶区之下，仍是同一行实例。
+    const firstUnit = section!.nextElementSibling as HTMLElement;
+    expect(firstUnit.querySelector(`[data-order-key="${PINNED_KEY}"]`)).not.toBeNull();
+    expect(firstUnit.getAttribute('data-admin-content-pinned')).toBe('true');
+    // 源分区计数跟着减一。
+    const standaloneHead = document.querySelector('[data-admin-content-subhead="standalone"]') as HTMLElement;
+    expect(standaloneHead.querySelector('.admin-content-list-subhead__count')?.textContent).toBe('· 2 篇');
+    // 列表里两个系列带仍在原位（置顶只搬「展示单元」，不搬系列带，也不复制成员行）。
+    const bands = Array.from(document.querySelectorAll('[data-admin-content-series-group]'));
+    expect(bands).toHaveLength(SERIES_BANDS.length);
+    for (const band of bands) {
+      expect(band.parentElement?.classList.contains('admin-content-list')).toBe(true);
+    }
+    // 系列成员行不参与置顶（父级不是 ol.admin-content-list），不会被误标记。
+    for (const row of Array.from(document.querySelectorAll('[data-admin-order-series-list] > li'))) {
+      expect(row.hasAttribute('data-admin-content-pinned')).toBe(false);
+    }
+  });
+
+  it('即使模板漏挂内联根标记，列表也不会因为系列 unit 关掉置顶（判据回到「是否单系列视图」）', () => {
+    buildSeriesListFixture({ inlineSeriesAttr: false });
+    init();
+
+    expect(pinnedSection()).not.toBeNull();
+    expect(document.querySelectorAll('[data-admin-unpin-all]')).toHaveLength(1);
+    expect(document.querySelector(`[data-order-key="${PINNED_KEY}"]`)?.closest('li')
+      ?.getAttribute('data-admin-content-pinned')).toBe('true');
+  });
+
+  it('单系列视图（root 上有 data-admin-order-series）仍不进置顶模式：没有置顶区 / 去掉全部置顶', () => {
+    buildSeriesListFixture({ seriesViewSlug: 'admin-ux-demo' });
+    init();
+
+    expect(pinnedSection()).toBeNull();
+    expect(document.querySelectorAll('[data-admin-unpin-all]')).toHaveLength(0);
+  });
+
+  it('源码契约：isListPinMode 的判据是「是否单系列视图」，不是「页面上有没有系列 unit」', async () => {
+    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+
+    // 列表模板挂的根标记 + 单系列视图判据。
+    expect(source).toContain("const ORDER_INLINE_SERIES_ATTR = 'data-admin-content-inline-series'");
+    expect(source).toContain('const isInlineSeriesList = root.hasAttribute(ORDER_INLINE_SERIES_ATTR)');
+    expect(source).toContain('const isSeriesViewMode = !isManualMode && !isInlineSeriesList && Boolean(rootSeriesSlug)');
+    expect(source).toContain('const isSeriesMode = isSeriesViewMode && seriesUnits().length > 0');
+    expect(source).toContain('const isListPinMode = !isManualMode && !isSeriesMode');
+    // `_order.json` 的保存只属于排序模式：列表页现在也有系列 unit，守卫必须显式写 isManualMode。
+    expect(source).toContain('if (busy || !isManualMode) return;');
+  });
+});

@@ -1106,3 +1106,137 @@ describe('admin content order mode: 置顶与拖拽基线的隔离（ac-31 回�
     expect(teardownSource).toContain("removeEventListener('visibilitychange', onDragContextLost)");
   });
 });
+
+/* ---- ac-12 / ac-13：三个系列折叠带同时脏 → 每组各自的保存 / 撤销互不影响 ---- */
+describe('admin content order mode: 3 个系列带逐个保存 / 撤销（ac-12 / ac-13）', () => {
+  let teardown: (() => void) | null = null;
+
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const SERIES_SET: SeriesDragContainer[] = [
+    {
+      slug: 'series-a',
+      rows: [
+        { key: 'slug:a-one', entryId: 'a-one', seriesOrder: 10, title: 'A One' },
+        { key: 'slug:a-two', entryId: 'a-two', seriesOrder: 20, title: 'A Two' },
+        { key: 'slug:a-three', entryId: 'a-three', seriesOrder: 30, title: 'A Three' }
+      ]
+    },
+    {
+      slug: 'series-b',
+      rows: [
+        { key: 'slug:b-one', entryId: 'b-one', seriesOrder: 10, title: 'B One' },
+        { key: 'slug:b-two', entryId: 'b-two', seriesOrder: 20, title: 'B Two' }
+      ]
+    },
+    {
+      slug: 'series-c',
+      rows: [
+        { key: 'slug:c-one', entryId: 'c-one', seriesOrder: 10, title: 'C One' },
+        { key: 'slug:c-two', entryId: 'c-two', seriesOrder: 20, title: 'C Two' }
+      ]
+    }
+  ];
+
+  const moveDown = (slug: string): void => {
+    const grip = getSeriesGrip(slug, 0);
+    pressKey(grip, ' ');
+    pressKey(grip, 'ArrowDown');
+    pressKey(grip, ' ');
+  };
+
+  it('三组同时变脏：逐个保存只 PATCH 本组成员，其它组仍是「待保存」且次序不变', async () => {
+    const recorder = createSeriesSaveRecorder();
+    buildSeriesContainersFixture(SERIES_SET);
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: recorder.fetchMock as unknown as typeof fetch
+    });
+
+    for (const container of SERIES_SET) moveDown(container.slug);
+    for (const container of SERIES_SET) {
+      expect(getSeriesCountText(container.slug)).toBe('待保存 2 行');
+      expect(getSeriesSaveButton(container.slug).disabled).toBe(false);
+      expect(getSeriesUndoButton(container.slug).disabled).toBe(false);
+      expect(getSeriesDirtyBadge(container.slug).hidden).toBe(false);
+    }
+    // 放下只改 DOM：三组共 0 个请求。
+    expect(recorder.fetchMock).not.toHaveBeenCalled();
+
+    getSeriesSaveButton('series-a').click();
+    await vi.waitFor(() => expect(recorder.patches).toHaveLength(2));
+    // 只写 A 组的两个成员，位次按 ×10 重编号。
+    expect(recorder.patches.map((patch) => patch.entryId).sort()).toEqual(['a-one', 'a-two']);
+    expect(recorder.patches.map((patch) => patch.seriesOrder).sort((left, right) => left - right)).toEqual([10, 20]);
+    expect(getSeriesCountText('series-a')).toBe('次序未改动');
+    expect(getSeriesSaveButton('series-a').disabled).toBe(true);
+    // 其它两组仍是待保存，次序也没被 A 的保存覆盖。
+    expect(getSeriesCountText('series-b')).toBe('待保存 2 行');
+    expect(getSeriesCountText('series-c')).toBe('待保存 2 行');
+    expect(getSeriesEntryIds('series-b')).toEqual(['b-two', 'b-one']);
+    expect(getSeriesEntryIds('series-c')).toEqual(['c-two', 'c-one']);
+
+    getSeriesSaveButton('series-b').click();
+    await vi.waitFor(() => expect(recorder.patches).toHaveLength(4));
+    expect(recorder.patches.slice(2).map((patch) => patch.entryId).sort()).toEqual(['b-one', 'b-two']);
+    expect(getSeriesCountText('series-b')).toBe('次序未改动');
+    expect(getSeriesCountText('series-c')).toBe('待保存 2 行');
+
+    // 撤销 C 只回自己：零请求、A/B 已保存的状态不受影响。
+    getSeriesUndoButton('series-c').click();
+    expect(getSeriesEntryIds('series-c')).toEqual(['c-one', 'c-two']);
+    expect(getSeriesCountText('series-c')).toBe('次序未改动');
+    expect(getSeriesCountText('series-a')).toBe('次序未改动');
+    expect(getSeriesCountText('series-b')).toBe('次序未改动');
+    expect(recorder.patches).toHaveLength(4);
+  });
+});
+
+/**
+ * 组件 ↔ 引擎的锚点契约：`AdminSeriesBand.astro` 产出的 DOM 必须正好是
+ * `order-mode.ts` 读取的那几个属性名。改名（任一方向）都会让「展开区能拖但保存不可达」静默回归，
+ * 所以这里逐字对齐常量定义。
+ */
+describe('admin content order mode: 折叠带 DOM 与引擎锚点逐字对齐（ac-12 / ac-13）', () => {
+  const BAND_SOURCE = readFileSync(
+    path.resolve('src/components/admin/content/AdminSeriesBand.astro'),
+    'utf8'
+  );
+  const ORDER_SOURCE = readFileSync(
+    path.resolve('src/scripts/admin-content/order-mode.ts'),
+    'utf8'
+  );
+  const stripComments = (source: string): string => source
+    .replace(/\{\/\*[\s\S]*?\*\/\}/gu, '')
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(/<!--[\s\S]*?-->/gu, '');
+
+  it('每个系列带恰好一个 order unit，属性名与引擎常量一致', () => {
+    const bandMarkup = stripComments(BAND_SOURCE);
+    expect((bandMarkup.match(/data-admin-order-unit=/g) ?? [])).toHaveLength(1);
+    expect(bandMarkup).toContain('data-admin-order-series-list={group.slug}');
+    expect(bandMarkup).toContain('data-admin-content-series-group={group.slug}');
+    expect(bandMarkup).toContain('data-admin-order-actions-scope={group.slug}');
+    expect(bandMarkup).toContain('data-admin-order-dirty');
+    expect(ORDER_SOURCE).toContain("const ORDER_SERIES_LIST_ATTR = 'data-admin-order-series-list'");
+    expect(ORDER_SOURCE).toContain("const ORDER_SERIES_GROUP_ATTR = 'data-admin-content-series-group'");
+    expect(ORDER_SOURCE).toContain("const ORDER_ACTIONS_SCOPE_ATTR = 'data-admin-order-actions-scope'");
+    expect(ORDER_SOURCE).toContain("const SELECTORS = {\n  root: '[data-admin-content-root]'");
+    expect(ORDER_SOURCE).toContain("dirty: '[data-admin-order-dirty]'");
+  });
+
+  it('基线按 unit key 分桶：系列容器之间互不覆盖', () => {
+    expect(ORDER_SOURCE).toContain('if (seriesSlug) return `series:${seriesSlug}`;');
+    expect(ORDER_SOURCE).toContain('for (const unit of units()) refreshUnitActions(unit);');
+    expect(ORDER_SOURCE).toContain('const captureBaseline = (targets: readonly HTMLElement[] = units()): void => {');
+    // 保存成功后只重取本组基线（不是整页）。
+    expect(ORDER_SOURCE).toContain('captureBaseline([unit]);');
+    // 脏徽标定位：先在本组外壳里找（列表里的系列带每带一枚）。
+    expect(ORDER_SOURCE).toContain("const group = unit.closest('[data-admin-content-series-group]');");
+  });
+});

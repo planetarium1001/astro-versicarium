@@ -26,6 +26,8 @@ import {
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
 const INDEX_PAGE_PATH = path.resolve('src/pages/admin/content/index.astro');
 const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
+const SERIES_BAND_PATH = path.resolve('src/components/admin/content/AdminSeriesBand.astro');
+const CONSOLE_CSS_PATH = path.resolve('src/styles/components/admin/content/console.css');
 
 const SERIES = 'theme-build-notes';
 
@@ -260,10 +262,13 @@ describe('admin content series view: 视图与组件契约（ac-12 / ac-16）', 
 describe('admin content series layer in list（列表里的「内容系列」小节）', () => {
   const readIndexSource = (): Promise<string> => readFile(INDEX_PAGE_PATH, 'utf8');
 
-  it('blog 段渲染「内容系列」索引带：一行一个系列，含名称 / 标识 / 元信息 / 进入视图的链接（ac-6 / ac-7）', async () => {
-    const source = await readIndexSource();
+  it('blog 段每个系列渲染一个可展开的折叠带（AdminSeriesBand）：组头含类型标签 / 名称 / 标识 / 元信息 / 进入视图的链接，默认折叠（ac-6 / ac-7 / ac-9）', async () => {
+    const [source, bandSource] = await Promise.all([
+      readIndexSource(),
+      readFile(SERIES_BAND_PATH, 'utf8')
+    ]);
 
-    // 小节头：内容系列 + N 个系列 + 段级排序依据。
+    // 小节头：内容系列 + N 个系列 + 段级排序依据（段头仍由页面渲染一次）。
     expect(source).toContain('data-admin-content-subhead="series"');
     expect(source).toContain('{ADMIN_CONTENT_FIELD_COPY.series}');
     expect(source).toContain('· {sectionSeriesGroups.length} 个系列');
@@ -274,24 +279,56 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(versionGroupSubheadIndex).toBeGreaterThan(seriesSubheadIndex);
     const seriesBlock = source.slice(seriesSubheadIndex, versionGroupSubheadIndex);
 
-    // 索引带：名称为可见文本，标识走 code，元信息由 content-copy 拼装。
-    expect(seriesBlock).toContain('class="admin-content-series-index"');
-    expect(seriesBlock).toContain('data-admin-content-series-index={group.slug}');
-    expect(seriesBlock).toContain('class="admin-content-series-index__name">{group.name}<');
-    expect(seriesBlock).toContain('class="admin-content-series-index__slug"');
-    expect(seriesBlock).toContain('getAdminContentSeriesIndexMetaLabel(');
-    expect(seriesBlock).toContain('class="admin-content-series-index__link"');
-
-    // 不再是容器：没有 <details>/<summary>，也没有成员行（成员已在独立文章 / 版本组段渲染过）。
+    // 页面只留段头：折叠容器的 DOM 只在组件里产出一次（成员已在独立文章 / 版本组段渲染过，
+    // 展开区是「允许重复」的投影，所以模板绝不能再多渲染一份）。
     expect(seriesBlock).not.toContain('<details');
     expect(seriesBlock).not.toContain('<summary');
     expect(seriesBlock).not.toContain('mode="series-list"');
     expect(seriesBlock).not.toContain('data-admin-order-series-list');
 
+    // 折叠带 = <li data-admin-content-series-group> > <details>（默认折叠，不写 open）> <summary>。
+    expect(bandSource).toContain('data-admin-content-series-group={group.slug}');
+    expect(bandSource).toContain('<details class="admin-content-series-details">');
+    expect(bandSource).not.toMatch(/<details[^>]*\sopen[\s>]/u);
+    expect(bandSource).toContain('class="admin-content-series-head admin-content-series-head--band"');
+
+    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + 进入系列视图的链接 + chevron。
+    expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_BAND_COPY.kind}');
+    expect(bandSource).toContain('<strong class="admin-content-series-head__name">{group.name}</strong>');
+    expect(bandSource).toContain('admin-content-series-band__slug');
+    expect(bandSource).toContain('getAdminContentSeriesIndexMetaLabel(');
+    expect(bandSource).toContain('class="admin-content-series-band__link"');
+    expect(bandSource).toContain('class="admin-content-series-head__chevron"');
+    // 折叠态默认：脏徽标初始 hidden，只有本组拖过才由客户端显示。
+    expect(bandSource).toContain('data-admin-order-dirty');
+
     // ac-7：链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
-    expect(seriesBlock).toContain('getAdminContentSeriesViewHref(group.slug)');
+    expect(bandSource).toContain('getAdminContentSeriesViewHref(group.slug)');
     expect(getAdminContentSeriesViewHref('admin-ux-demo'))
       .toBe('/admin/content/?collection=blog&series=admin-ux-demo');
+  });
+
+  it('折叠带的可访问性：summary 是原生折叠控件（可聚焦 / Enter·Space / aria-expanded），chevron 随开合旋转（ac-9）', async () => {
+    const [bandSource, consoleCss] = await Promise.all([
+      readFile(SERIES_BAND_PATH, 'utf8'),
+      readFile(CONSOLE_CSS_PATH, 'utf8')
+    ]);
+
+    const summaryStart = bandSource.indexOf('<summary');
+    expect(summaryStart).toBeGreaterThan(-1);
+    const summaryTag = bandSource.slice(summaryStart, bandSource.indexOf('>', summaryStart) + 1);
+    // 不给 summary 抢 tabindex / aria-hidden：原生 summary 自带可聚焦与 aria-expanded 语义。
+    expect(summaryTag).not.toContain('tabindex');
+    expect(summaryTag).not.toContain('aria-hidden');
+    expect(summaryTag).not.toContain('role=');
+    // 说明文案走 title（折叠态是默认态，组头自己承担可发现性）。
+    expect(summaryTag).toContain('title={ADMIN_CONTENT_SERIES_BAND_COPY.summaryTitle(');
+
+    // 组头与版本组共用 `.admin-content-series-head` 几何 → chevron 旋转规则直接复用。
+    expect(consoleCss).toContain('.admin-content-series-details[open] > .admin-content-series-head .admin-content-series-head__chevron');
+    expect(consoleCss).toContain('transform: rotate(180deg)');
+    // 组头键盘焦点可见（既有实现，系列带复用同一个类即可拿到）。
+    expect(consoleCss).toContain('.admin-content-series-head:focus-visible');
   });
 
   it('索引带元信息文案：几篇 · 最新日期 · 几篇草稿（ac-13 / ac-16）', () => {

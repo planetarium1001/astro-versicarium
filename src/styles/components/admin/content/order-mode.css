@@ -497,8 +497,10 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px var(--admin-row-table-padding-inline);
-  border-bottom: 1px solid var(--admin-border-strong);
+  /* 0.2.1：去掉 3.11:1 的下边线（只删段头/组头会留下两条孤儿强线，用户要求一起删）。
+     归属改由 12px 额外缩进表达：置顶行与组头/下一组头不再等距。 */
+  padding: 8px var(--admin-row-table-padding-inline) 8px calc(var(--admin-row-table-padding-inline) + 12px);
+  border-bottom: 0;
 }
 
 .admin-content-series-pin__label {

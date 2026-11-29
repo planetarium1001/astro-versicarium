@@ -793,6 +793,15 @@ const ORDER_GHOST_CLASS = 'admin-content-drag-ghost';
 const ORDER_ENDPOINT_ATTR = 'data-admin-order-endpoint';
 const ORDER_ENTRY_ENDPOINT_ATTR = 'data-admin-entry-endpoint';
 const ORDER_COLLECTION_ATTR = 'data-admin-order-collection';
+/**
+ * 普通列表上的「内容系列内联展开」根标记（列表模板挂载）。
+ *
+ * 列表页把每个系列渲染成可展开的折叠带，每带一个 `data-admin-order-series-list` 单元——
+ * 于是「页面上存在系列单元」不再等于「这是 `?series=` 单系列视图」。这个根标记把两件事分开：
+ * 声明了它，页面就是普通列表（置顶区 / 全部取消置顶 / 行级置顶标记照常工作，ac-10）；
+ * 没有它且根上有 `data-admin-order-series`，才是整页只排一个系列的单系列视图。
+ */
+const ORDER_INLINE_SERIES_ATTR = 'data-admin-content-inline-series';
 
 /* ---- 置顶区与展示单元控件（ac-30 / ac-31 / ac-32 / ac-34 / ac-35） ---- */
 /** 列表里普通行 / 版本组外壳 `<li>` 的父容器：`<ol class="admin-content-list">`。 */
@@ -887,8 +896,10 @@ export const initAdminContentOrderMode = (
   const orderEndpoint = root.getAttribute(ORDER_ENDPOINT_ATTR) ?? '';
   const entryEndpoint = root.getAttribute(ORDER_ENTRY_ENDPOINT_ATTR) ?? '';
   const isManualMode = root.getAttribute(ORDER_MODE_ATTR) === 'manual';
-  /** 单系列视图的根标记（`?series=<slug>`）；列表里的系列小节改由每个容器自己的属性携带。 */
+  /** 单系列视图的根标记（`?series=<slug>`）；列表里的系列容器改由每个容器自己的属性携带。 */
   const rootSeriesSlug = root.getAttribute(ORDER_SERIES_ATTR)?.trim() ?? '';
+  /** 列表页的「系列内联展开」根标记：出现即声明本页是普通列表（见 {@link ORDER_INLINE_SERIES_ATTR}）。 */
+  const isInlineSeriesList = root.hasAttribute(ORDER_INLINE_SERIES_ATTR);
   const fetchImpl: typeof fetch = options.fetchImpl
     ?? (win?.fetch?.bind(win) as typeof fetch | undefined)
     ?? (globalThis.fetch as typeof fetch);
@@ -960,7 +971,17 @@ export const initAdminContentOrderMode = (
   /** 当前场景的单元集合：排序模式只有 `_order.json` 单元，其余场景是各系列容器。 */
   const units = (): HTMLElement[] => (isManualMode ? orderUnits() : seriesUnits());
 
-  const isSeriesMode = !isManualMode && seriesUnits().length > 0;
+  /**
+   * 单系列视图（`?collection=blog&series=<slug>`）：整页只有一个系列，没有置顶区。
+   *
+   * 判据是**根标记**而不是「页面上有几个系列单元」：列表页把每个系列渲染成可展开的折叠带，
+   * 每带一个 `[data-admin-order-series-list]` 单元——列表页还会带内联根标记（{@link ORDER_INLINE_SERIES_ATTR}），
+   * 于是「列表 + N 个系列单元」不再被误判成系列视图（这正是 ac-10 之前置顶区被关掉的根因）。
+   */
+  const isSeriesViewMode = !isManualMode && !isInlineSeriesList && Boolean(rootSeriesSlug);
+
+  /** 「系列排序场景」：只有单系列视图会把整页交给系列排序。 */
+  const isSeriesMode = isSeriesViewMode && seriesUnits().length > 0;
 
   /** 单元 slug：系列容器取自身属性，单系列视图回退根属性；排序模式没有系列。 */
   const seriesSlugOf = (unit: HTMLElement): string => {
@@ -1139,6 +1160,10 @@ export const initAdminContentOrderMode = (
     const dirty = unitDirty(unit);
     const actions = seriesActionsOf(unit);
     if (actions) {
+      // 列表里的系列带默认折叠；未改动时不占一行，拖脏后才把保存条放到 <details> 外，
+      // 保证「折叠态也能看到并点到保存」（ac-17 的同类缺陷不再出现）。
+      const showActions = dirty > 0 || !root.hasAttribute(ORDER_INLINE_SERIES_ATTR);
+      if (actions.container.hidden !== !showActions) actions.container.hidden = !showActions;
       setText(
         actions.count,
         dirty > 0 ? ADMIN_CONTENT_SERIES_ORDER_COPY.dirty(dirty) : ADMIN_CONTENT_SERIES_ORDER_COPY.clean
@@ -1877,7 +1902,13 @@ export const initAdminContentOrderMode = (
      全部动作都只碰 DOM，不加 `data-admin-order-unit`（`applyServerState` 会按 `_order.json`
      静默重排 unit 并记成基线，加错属性会让保存按钮静默失效）。 */
 
-  /** 普通列表（非排序模式、非系列视图）：行内置顶开关与置顶区只在这里存在。 */
+  /**
+   * 普通列表（非排序模式、非单系列视图）：行内置顶开关与置顶区只在这里存在。
+   *
+   * ac-10：判据**不能**是「页面上有没有系列 unit」——列表里的每个系列折叠带都是系列 unit，
+   * 用它当门会让「列表里出现系列」直接关掉整套置顶（实测 `[data-admin-pinned-section]` 1→0、
+   * `[data-admin-unpin-all]` 1→0、`[data-admin-content-pinned]` 3→0）。见 {@link isSeriesViewMode}。
+   */
   const isListPinMode = !isManualMode && !isSeriesMode;
 
   /** 可见反馈通道：复用列表页顶部 status 横幅（归属弹窗已在用，不新建 toast 系统）。 */
@@ -2333,7 +2364,10 @@ export const initAdminContentOrderMode = (
   };
 
   const saveOrder = async (): Promise<void> => {
-    if (busy || isSeriesMode) return;
+    // `_order.json` 的保存只属于排序模式（吸底条上的「保存」）。
+    // 守卫必须显式写 `isManualMode`：列表页现在也有系列 unit（折叠带），
+    // 若靠「非系列模式」放行，一个没解析到 unit 的保存按钮就会把系列成员当成全局序写盘。
+    if (busy || !isManualMode) return;
     const state = readJsonState(root);
     if (!state || !orderEndpoint) return;
     const [unit] = units();

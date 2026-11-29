@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applySeriesOrderToGroups,
   buildAdminContentListProjectGroups,
   buildAdminContentListProjectSections,
   buildAdminContentListSections,
@@ -604,5 +605,74 @@ describe('admin-console/content-series 内容系列分组（列表系列层）',
     buildAdminContentSeriesGroups(items);
 
     expect(items.map((item) => item.id)).toEqual(['x', 'y']);
+  });
+});
+
+describe('admin-console/content-series 系列之间排序（可选 order）', () => {
+  const buildOrderedGroups = (order?: readonly string[] | null) => {
+    const items = [
+      seriesGroupItem({ id: 'b1', series: 'beta', seriesName: '贝塔', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'a1', series: 'alpha', seriesName: '阿尔法', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'c1', series: 'gamma', seriesName: '伽马', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'b2', series: 'beta', seriesName: '贝塔', seriesOrder: 2 })
+    ];
+    return buildAdminContentSeriesGroups(items, order);
+  };
+
+  it('不传 order 时保持「成员首次出现序」：与没有系列间排序功能时完全一致（ac-17）', () => {
+    expect(buildOrderedGroups().map((group) => group.slug)).toEqual(['beta', 'alpha', 'gamma']);
+    expect(buildOrderedGroups(undefined).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+    expect(buildOrderedGroups(null).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+  });
+
+  it('传 order 时按文件次序重排系列条，组内成员次序与阅读位次不变', () => {
+    const groups = buildOrderedGroups(['gamma', 'beta', 'alpha']);
+
+    expect(groups.map((group) => group.slug)).toEqual(['gamma', 'beta', 'alpha']);
+    const beta = groups[1]!;
+    expect(beta.rows.map((row) => row.item.id)).toEqual(['b1', 'b2']);
+    expect(beta.rows.map((row) => row.position)).toEqual([1, 2]);
+    expect(beta.total).toBe(2);
+  });
+
+  it('未列出的系列按原分组次序稳定追加末尾；空 order 等同首次出现序', () => {
+    expect(buildOrderedGroups(['gamma']).map((group) => group.slug))
+      .toEqual(['gamma', 'beta', 'alpha']);
+    expect(buildOrderedGroups([]).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+  });
+
+  it('纯函数 applySeriesOrderToGroups：失效 slug 过滤并进 issues，重复项只认首次，空白项忽略', () => {
+    const groups = buildOrderedGroups();
+
+    const result = applySeriesOrderToGroups(groups, ['gamma', 'deleted-series', 'beta', 'gamma', '  ']);
+
+    expect(result.groups.map((group) => group.slug)).toEqual(['gamma', 'beta', 'alpha']);
+    expect(result.issues.unknownSlugs).toEqual(['deleted-series']);
+    expect(result.issues.appendedSlugs).toEqual(['alpha']);
+  });
+
+  it('纯函数 applySeriesOrderToGroups：不传 order 时原样返回且不改入参', () => {
+    const groups = buildOrderedGroups();
+    const result = applySeriesOrderToGroups(groups);
+
+    expect(result.groups).toEqual(groups);
+    expect(result.issues).toEqual({ unknownSlugs: [], appendedSlugs: [] });
+    // 返回的是新数组：调用方改返回值不会污染入参。
+    result.groups.pop();
+    expect(groups).toHaveLength(3);
+  });
+
+  it('传 order 时不改入参 items 的顺序（纯函数）', () => {
+    const items = [
+      seriesGroupItem({ id: 'a', series: 'alpha' }),
+      seriesGroupItem({ id: 'b', series: 'beta' })
+    ];
+
+    buildAdminContentSeriesGroups(items, ['beta', 'alpha']);
+
+    expect(items.map((item) => item.series)).toEqual(['alpha', 'beta']);
   });
 });

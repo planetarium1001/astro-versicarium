@@ -17,22 +17,25 @@
   gap: 0;
 }
 
-/* 列表内分区标题：把版本组与独立文章分开，避免版本行混在普通文章中间。 */
+/* 列表内分区标题：把版本组与独立文章分开，避免版本行混在普通文章中间。
+   0.2.1 起不再用 1px solid --admin-border-strong 横线分段（用户明确要求去掉重线）：
+   段靠「更大的段间留白 + 高对比小标题」表达，组靠「浅面色容器 + chevron」表达。
+   padding-bottom 32px 让段头到首条内容净空 ≥2× 行间净空（实测 21px → 41.6px）。 */
 .admin-content-list-subhead {
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
   gap: 8px;
-  padding: 16px var(--admin-row-table-padding-inline) 8px;
-  border-bottom: 1px solid var(--admin-border-strong);
-  color: var(--faint);
+  padding: 24px var(--admin-row-table-padding-inline) 32px;
+  border-bottom: 0;
+  color: var(--admin-text-muted);
   font-size: var(--admin-text-2xs);
   font-weight: 600;
   letter-spacing: var(--admin-tracking-wide);
 }
 
 .admin-content-list-subhead:first-child {
-  padding-top: 6px;
+  padding-top: 16px;
 }
 
 .admin-content-list-subhead__count {
@@ -67,11 +70,10 @@
   gap: 4px 12px;
   min-width: 0;
   padding: 10px var(--admin-row-table-padding-inline);
-  /* 分组范围改由「上方一条更重的线」表达（ac-9 的竖线语法已删除）。
-     原 border-bottom 与行虚线同色同宽（实测 1.03:1，等于不可辨），
-     换成 --admin-border-strong 后是列表里唯一的强分隔线（ac-37 的全仓线色收敛仍归阶段 4）。 */
-  border-top: 1px solid var(--admin-border-strong);
-  border-bottom: 0;
+  /* 0.2.1：删掉组头上方 1px solid --admin-border-strong（与段头下边线叠成 2px 的重线）。
+     组容器改由「浅面色 + 圆角」表达；成员行保持白底，折叠箭头与摘要承担组头识别。 */
+  border-top: 0;
+  border-radius: 4px;
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -80,8 +82,9 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 6;
-  /* 吸顶时必须不透明：否则下一行会从组头底下透出来（--bg 与 body 底色同值）。 */
-  background: var(--bg);
+  /* 吸顶时必须不透明：否则下一行会从组头底下透出来。
+     面色用 --admin-surface-soft（不透明），与成员行白底形成「容器 vs 内容」的差异。 */
+  background: var(--admin-surface-soft);
 }
 
 /* 去掉 summary 的原生三角 marker，统一用右侧 chevron。 */

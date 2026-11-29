@@ -368,8 +368,11 @@ export const getAdminContentGroupDigestTitle = (digest: {
 };
 
 /**
- * 内容系列索引带（ac-7 / ac-16）：系列在列表里是**一行索引带**，不再是折叠容器。
- * 元信息一次说清「几篇、最新到哪、其中几篇草稿」，成员行的阅读次序在系列视图里调。
+ * 内容系列组头的元信息（ac-7 / ac-16）：`4 篇 · 最新 2026-11-23 · 2 篇草稿`。
+ *
+ * 0.2.1 起系列在列表里是**可展开的折叠带**（`AdminSeriesBand.astro`）：折叠态只剩组头，
+ * 所以「几篇、最新到哪、其中几篇草稿」必须在组头里一次说清；成员行的阅读次序
+ * 既可在展开区就地拖（写 `seriesOrder`），也可进系列视图全屏调。
  */
 export const getAdminContentSeriesIndexMetaLabel = (input: {
   total: number;
@@ -387,6 +390,28 @@ export const ADMIN_CONTENT_SERIES_INDEX_COPY = {
   link: '调整阅读次序',
   linkTitle: (name: string) => `进入「${name}」系列视图调整阅读次序`,
   slugTitle: (slug: string) => `内容系列标识 ${slug}`
+} as const;
+
+/**
+ * 列表内「内容系列」折叠带（ac-6 / ac-7 / ac-9）。
+ *
+ * 系列带与版本组组头共用几何（`.admin-content-series-head`），两者的区别只靠这里的三句话
+ * 表达：类型标签（内容系列 / 版本组）、成员列表可访问名、「展开后能做什么」的 title。
+ *
+ * 文案全部留在 `.ts`：`scripts/font-charset.mjs` 只扫 `.astro` / `content/**&#47;*.md`，
+ * 新中文直接写进模板会让字体字符集门禁红（详见 `docs/developers/`）。`.astro` 只引用常量。
+ */
+export const ADMIN_CONTENT_SERIES_BAND_COPY = {
+  /** 组头左侧类型标签：系列带必须可见（版本组头的类型词走 sr-only，这里是可见的两档之一）。 */
+  kind: ADMIN_CONTENT_FIELD_COPY.series,
+  /** 成员列表的可访问名：`后台体验演示系列成员`。 */
+  membersLabel: (name: string) => `${name}系列成员`,
+  /**
+   * 组头 title：说明「点它会展开」「展开后能就地调次序」。
+   * 折叠态是默认态，组头必须自己承担可发现性（不能只靠悬浮 chevron）。
+   */
+  summaryTitle: (name: string, total: number) =>
+    `内容系列「${name}」共 ${total} 篇：展开看成员，拖动把手调整阅读次序，点保存次序写入 seriesOrder`
 } as const;
 
 /**

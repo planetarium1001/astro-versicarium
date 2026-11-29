@@ -374,8 +374,9 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     expect(zIndex).toBeLessThan(40); // layout.css body.admin-page .sidebar { z-index: 40 }
     expect(zIndex).toBeGreaterThan(0);
     // 吸顶必须有底：透明底会让下一行从组头底下透出来。
+    // 0.2.1：重分隔线删除后，组头改用不透明浅面色表达「容器」；仍是 --bg 同族的不透明色。
     const background = normalized(declarationIn(rules, '.admin-content-series-head', 'background'));
-    expect(background).toBe('var(--bg)');
+    expect(background).toBe('var(--admin-surface-soft)');
   });
 
   it('ac-14 组头名称 13px（--admin-text-sm）+ 行盒收紧，组头高不超过 40.25', async () => {
