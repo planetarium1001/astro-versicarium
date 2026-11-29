@@ -1,4 +1,5 @@
 <script lang="ts">
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
 import {
   filterComboboxItems,
@@ -248,7 +249,11 @@ $effect(() => {
       onpointerdown={(event) => event.preventDefault()}
       onclick={() => { if (open) closeList(); else { openList(); inputEl?.focus(); } }}
     >
-      <AdminEditorIcon name={open ? 'chevron-down' : 'chevron-right'} size={13} strokeWidth={2} />
+      {#if open}
+        <AdminEditorIcon name="chevron-down" size={13} strokeWidth={2} />
+      {:else}
+        <ChevronRight size={13} strokeWidth={2} />
+      {/if}
     </button>
   </div>
   {#if meta}

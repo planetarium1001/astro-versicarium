@@ -375,12 +375,12 @@ describe('frontmatter dialog CSS contract (ac-1)', () => {
   const GROUPS_CSS = 'src/styles/components/admin/content/editor/frontmatter-groups.css';
   const SIDEBAR_SVELTE = 'src/components/admin/editor/frontmatter/FrontmatterSidebar.svelte';
 
-  it('弹窗尺寸用 860px 与 dvh，且保留 vh 回退行', async () => {
+  it('弹窗尺寸用 960px 与 dvh，且保留 vh 回退行', async () => {
     const css = await readSource(FRONTMATTER_CSS);
 
-    expect(css).toContain('--admin-dialog-inline-size: min(860px, calc(100vw - 48px))');
-    expect(css).toContain('--admin-dialog-block-size: min(860px, calc(100dvh - 48px))');
-    expect(css).toMatch(/--admin-modal-max-height: min\(860px, calc\(100vh - 48px\)\)/u);
+    expect(css).toContain('--admin-dialog-inline-size: min(960px, calc(100vw - 48px))');
+    expect(css).toContain('--admin-dialog-block-size: min(960px, calc(100dvh - 48px))');
+    expect(css).toMatch(/--admin-modal-max-height: min\(960px, calc\(100vh - 48px\)\)/u);
     expect(css).toContain('@import "./frontmatter-groups.css";');
     expect(css).toContain('@import "./frontmatter-combobox.css";');
     expect(css).toContain('@import "./date-field.css";');
@@ -428,8 +428,12 @@ describe('frontmatter dialog CSS contract (ac-1)', () => {
     }
 
     // 旧实现把组体所有直接子元素拉满（等价单列）：只允许显式跨列项与组首项占整行。
+    // 博客域 6 轨的按值定宽 span 语义（⅔ / ½ / ⅓）也只允许加在组体直接子项上。
     const allowedBodyChildTargets = [
       '.admin-field--span-2',
+      '.admin-field--two-thirds',
+      '.admin-field--half',
+      '.admin-field--third',
       '.admin-editor-frontmatter__note--wide',
       ':first-child'
     ];

@@ -7,7 +7,6 @@ import type {
 } from '../../../../lib/admin-console/content-editor-payload';
 import type { BitsCardAuthorInput } from '../../../../lib/bits-card-view-model';
 import {
-  ADMIN_CONTENT_ACTION_COPY,
   getAdminContentFieldLabel
 } from '../../../../lib/admin-console/content-copy';
 import {
@@ -239,12 +238,6 @@ const setUpdatedAtToday = () => {
   onDirty?.();
 };
 
-const publishStatusText = $derived(
-  isBlogEditorValues(value) || isProjectsEditorValues(value) || isDevlogEditorValues(value)
-    ? (value.draft ? ADMIN_CONTENT_ACTION_COPY.draftBadge : ADMIN_CONTENT_ACTION_COPY.publishedBadge)
-    : ''
-);
-
 /** 系列：选中后由选择器写三键；「系列名称」默认只读，显式覆盖才可编辑。 */
 const selectedSeriesOption = $derived(
   isBlogEditorValues(value)
@@ -304,8 +297,14 @@ const handleVersionGroupChange = (next: string) => {
   onDirty?.();
 };
 
-/** devlog 的「所属项目」：选中同时写显示名与稳定键（治两个自由字符串）。 */
-const projectItems = $derived<ComboboxItem[]>(() => {
+/**
+ * devlog 的「所属项目」：选中同时写显示名与稳定键（治两个自由字符串）。
+ *
+ * 注意必须是 `$derived.by`：`$derived(表达式)` 的值是表达式本身，传进去工厂函数会让
+ * `projectItems` 等于函数 → AdminCombobox 里 `visibleItems.findIndex` 抛错 → devlog 编辑页
+ * hydration 整岛降级（ac-1）。`versionGroupItems` 是数组字面量所以没这问题。
+ */
+const projectItems = $derived.by<ComboboxItem[]>(() => {
   const items: ComboboxItem[] = projectOptions.map((option) => ({
     value: option.slug,
     label: option.title,
@@ -364,7 +363,11 @@ const bitsAuthorAvatarFallback = $derived(
 );
 </script>
 
-<aside class="admin-editor-frontmatter" aria-label={ariaLabel}>
+<aside
+  class="admin-editor-frontmatter"
+  data-frontmatter-collection={collection}
+  aria-label={ariaLabel}
+>
   {#if collection === 'blog' && isBlogEditorValues(value)}
     <div class="admin-editor-frontmatter__fields">
       <label class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('title'))}>
@@ -509,9 +512,7 @@ const bitsAuthorAvatarFallback = $derived(
                 </div>
               </details>
             {:else if group.id === 'publish'}
-              <p class="admin-frontmatter-group__hint admin-field--span-2">
-                当前状态：<strong>{publishStatusText}</strong>。{ADMIN_CONTENT_ACTION_COPY.publishHint}；草稿状态在弹窗页脚切换（全弹窗只此一处）。
-              </p>
+              <!-- 发布组没有控件：状态由组头摘要与页脚 radio 表达，组体留空触发 `:empty` 过渡（ac-27）。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('description'))}>
                 <span class="admin-field__label">{getLabel('description').text}</span>
@@ -527,7 +528,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('description')} class="admin-content-editor__error" hidden={!getIssue('description')}>{getIssue('description')}</p>
               </label>
 
-              <div class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('tags'))}>
+              <div class="admin-field admin-content-editor__field admin-field--two-thirds" class:is-invalid={Boolean(getIssue('tags'))}>
                 <label class="admin-field__label" for="admin-blog-tags">{getLabel('tags').text}</label>
                 <FrontmatterTagsInput
                   id="admin-blog-tags"
@@ -540,7 +541,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('tags')} class="admin-content-editor__error" hidden={!getIssue('tags')}>{getIssue('tags')}</p>
               </div>
 
-              <label class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('badge'))}>
+              <label class="admin-field admin-content-editor__field admin-field--third" class:is-invalid={Boolean(getIssue('badge'))}>
                 <span class="admin-field__label" title="列表中的分类标签">{getLabel('badge').text}</span>
                 <input
                   class="admin-field__control"
@@ -576,7 +577,7 @@ const bitsAuthorAvatarFallback = $derived(
               </div>
 
               {#if value.series.trim()}
-                <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('seriesOrder'))}>
+                <div class="admin-field admin-content-editor__field admin-field--half" class:is-invalid={Boolean(getIssue('seriesOrder'))}>
                   <span class="admin-field__label">
                     {getLabel('seriesOrder').text}
                     {#if getLabel('seriesOrder').direction}
@@ -602,7 +603,7 @@ const bitsAuthorAvatarFallback = $derived(
                   <p class="admin-frontmatter-group__hint">系列内的阅读次序，从 1 开始；留空排在该系列最后。{#if seriesPositionText}本条是{seriesPositionText}。{/if}</p>
                 </div>
 
-                <div class="admin-field admin-content-editor__field">
+                <div class="admin-field admin-content-editor__field admin-field--half">
                   <span class="admin-field__label">{getLabel('seriesName').text}</span>
                   <div class="admin-frontmatter-group__readonly">{seriesDisplayName || '未设置'}</div>
                   <details class="admin-frontmatter-group__nested">
@@ -658,7 +659,7 @@ const bitsAuthorAvatarFallback = $derived(
                 </details>
               </div>
 
-              <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('versionOrder'))}>
+              <div class="admin-field admin-content-editor__field admin-field--third" class:is-invalid={Boolean(getIssue('versionOrder'))}>
                 <span class="admin-field__label">
                   {getLabel('versionOrder').text}
                   {#if getLabel('versionOrder').direction}
@@ -684,13 +685,13 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('versionOrder')} class="admin-content-editor__error" hidden={!getIssue('versionOrder')}>{getIssue('versionOrder')}</p>
               </div>
 
-              <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('versionLabel'))}>
+              <div class="admin-field admin-content-editor__field admin-field--third" class:is-invalid={Boolean(getIssue('versionLabel'))}>
                 <span class="admin-field__label">{getLabel('versionLabel').text}</span>
                 <input class="admin-field__control" name="versionLabel" type="text" bind:value={value.versionLabel} spellcheck="false" placeholder="v2.0.0" {disabled} />
                 <p id={getFieldIssueId('versionLabel')} class="admin-content-editor__error" hidden={!getIssue('versionLabel')}>{getIssue('versionLabel')}</p>
               </div>
 
-              <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('versionName'))}>
+              <div class="admin-field admin-content-editor__field admin-field--third" class:is-invalid={Boolean(getIssue('versionName'))}>
                 <span class="admin-field__label">{getLabel('versionName').text}</span>
                 <input class="admin-field__control" name="versionName" type="text" bind:value={value.versionName} spellcheck="false" placeholder="稳定版" {disabled} />
                 <p id={getFieldIssueId('versionName')} class="admin-content-editor__error" hidden={!getIssue('versionName')}>{getIssue('versionName')}</p>
@@ -722,7 +723,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('slug')} class="admin-content-editor__error" hidden={!getIssue('slug')}>{getIssue('slug')}</p>
               </div>
 
-              <label class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('ogImage'))}>
+              <label class="admin-field admin-content-editor__field admin-field--half" class:is-invalid={Boolean(getIssue('ogImage'))}>
                 <span class="admin-field__label">{getLabel('ogImage').text}</span>
                 <input
                   class="admin-field__control"
@@ -738,7 +739,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('ogImage')} class="admin-content-editor__error" hidden={!getIssue('ogImage')}>{getIssue('ogImage')}</p>
               </label>
 
-              <label class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('ogImageAlt'))}>
+              <label class="admin-field admin-content-editor__field admin-field--half" class:is-invalid={Boolean(getIssue('ogImageAlt'))}>
                 <span class="admin-field__label">{getLabel('ogImageAlt').text}</span>
                 <input
                   class="admin-field__control"
@@ -917,9 +918,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
               </div>
             {:else if group.id === 'publish'}
-              <p class="admin-frontmatter-group__hint admin-field--span-2">
-                当前状态：<strong>{publishStatusText}</strong>。{ADMIN_CONTENT_ACTION_COPY.publishHint}；草稿状态在弹窗页脚切换（全弹窗只此一处）。
-              </p>
+              <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('title'))}>
                 <span class="admin-field__label">{getLabel('title').text}</span>
@@ -1012,9 +1011,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
               </div>
             {:else if group.id === 'publish'}
-              <p class="admin-frontmatter-group__hint admin-field--span-2">
-                当前状态：<strong>{publishStatusText}</strong>。{ADMIN_CONTENT_ACTION_COPY.publishHint}；草稿状态在弹窗页脚切换（全弹窗只此一处）。
-              </p>
+              <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('title'))}>
                 <span class="admin-field__label">{getLabel('title').text}</span>

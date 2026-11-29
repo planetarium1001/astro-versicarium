@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
-import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
 /**
  * 弹窗里的一个分组卡：原生 `<details>` / `<summary>`（本仓已有 7 处同款用法）。
@@ -48,11 +48,11 @@ const summaryTitle = $derived(titleEn ? `${title} · ${titleEn}` : title);
 >
   <summary class="admin-frontmatter-group__summary" data-frontmatter-group-summary title={summaryTitle}>
     <span class="admin-frontmatter-group__caret" aria-hidden="true">
-      <AdminEditorIcon name="chevron-right" size={13} strokeWidth={2.2} />
+      <ChevronRight size={13} strokeWidth={2.2} />
     </span>
     <span class="admin-frontmatter-group__title" data-frontmatter-group-title>{title}</span>
     {#if summary}
-      <span class="admin-frontmatter-group__digest" data-frontmatter-group-digest>{summary}</span>
+      <span class="admin-frontmatter-group__digest" data-frontmatter-group-digest title={summary}>{summary}</span>
     {/if}
     {#if issueCount > 0}
       <span class="admin-frontmatter-group__issues" data-frontmatter-group-issues={issueCount}>

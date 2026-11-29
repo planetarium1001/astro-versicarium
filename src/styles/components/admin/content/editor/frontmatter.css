@@ -25,8 +25,15 @@
   gap: 14px;
 }
 
+/* 密度：字段标签行高从全局 1.75 收到 1.3（22.75 → 16.9px/个，全展开实测 −82px），
+   并且给字段网格显式 minmax(0, 1fr) 单轨，避免未来新增不可断长串撑开隐式轨道。 */
 .admin-editor-frontmatter .admin-field {
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+}
+
+.admin-editor-frontmatter .admin-field__label {
+  line-height: 1.3;
 }
 
 .admin-editor-frontmatter .admin-field.is-invalid .admin-field__label {
@@ -50,6 +57,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
+  /* 抗压：容器默认 min-width:auto 会被长标签撑开（实测 +799px 横滚），
+     显式 0 才能让胶囊的 max-width:100% 以容器为参照收缩。 */
+  min-width: 0;
+  max-width: 100%;
   min-height: 40px;
   padding: 6px 8px;
   cursor: text;
@@ -379,13 +390,22 @@
 }
 
 .admin-editor-frontmatter-popover {
-  /* 弹窗尺寸：2 列短字段（版本顺序 / 系列次序）与组头摘要不换行；窄屏见 frontmatter-groups.css。 */
-  --admin-dialog-inline-size: min(860px, calc(100vw - 48px));
-  --admin-dialog-block-size: min(860px, calc(100dvh - 48px));
+  /* 弹窗尺寸：博客域组体是 6 轨（见 frontmatter-groups.css），960 宽让 ⅓/½/⅔ 列都能容纳标签单行；
+     窄屏见 frontmatter-groups.css。 */
+  --admin-dialog-inline-size: min(960px, calc(100vw - 48px));
+  --admin-dialog-block-size: min(960px, calc(100dvh - 48px));
   --admin-modal-width: var(--admin-dialog-inline-size);
   /* iOS 底栏会把 100vh 的底部按钮挤出屏幕：保留 vh 回退行，dvh 优先。 */
-  --admin-modal-max-height: min(860px, calc(100vh - 48px));
+  --admin-modal-max-height: min(960px, calc(100vh - 48px));
   --admin-modal-max-height: var(--admin-dialog-block-size);
+  /* 触摸命中区统一值：组头 / 页脚状态的 44px 目标都引用它（全局定义归地基单元）。 */
+  --admin-tap-min: 44px;
+}
+
+/* 抗压：公开地址 `<code>` 是不可断长串，它的 min-content 会撑开组体的隐式轨道 → body 横滚
+   （实测 130 字符 +161px）。只影响 hint 里的地址，不影响其它 code。 */
+.admin-frontmatter-group__hint code {
+  overflow-wrap: anywhere;
 }
 
 /* 方向短语：`版本顺序 versionOrder（越大越新）` 里的括号部分。
@@ -456,9 +476,10 @@
 }
 
 .admin-editor-frontmatter-popover__actions {
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
+  padding-block: 8px;
 }
 
 .admin-editor-frontmatter-popover__actions--compact {
@@ -476,7 +497,7 @@
   display: grid;
   align-items: center;
   flex: 1 1 260px;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
 }
 

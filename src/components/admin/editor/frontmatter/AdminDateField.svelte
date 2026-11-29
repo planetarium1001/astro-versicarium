@@ -1,4 +1,5 @@
 <script lang="ts">
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import {
   addDateFieldMonths,
   buildDateFieldMonthGrid,
@@ -169,11 +170,11 @@ const handleFocusOut = (event: FocusEvent) => {
   >
     <div class="admin-date-field__popover-head">
       <button class="admin-date-field__nav" type="button" aria-label="上一个月" onclick={() => shiftMonth(-1)}>
-        <AdminEditorIcon name="chevron-right" size={13} strokeWidth={2.2} class="admin-date-field__nav-prev" />
+        <ChevronRight size={13} strokeWidth={2.2} class="admin-date-field__nav-prev" />
       </button>
       <span class="admin-date-field__month-label" aria-live="polite">{grid.label}</span>
       <button class="admin-date-field__nav" type="button" aria-label="下一个月" onclick={() => shiftMonth(1)}>
-        <AdminEditorIcon name="chevron-right" size={13} strokeWidth={2.2} />
+        <ChevronRight size={13} strokeWidth={2.2} />
       </button>
     </div>
 

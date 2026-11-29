@@ -28,13 +28,19 @@
   border-color: var(--admin-row-border);
 }
 
+/* 展开态组头底色 + caret 旋转双信号：折叠/展开不再只靠一个 0×0 箭头（ac-24）。 */
+.admin-frontmatter-group[open] > .admin-frontmatter-group__summary {
+  background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%);
+}
+
 .admin-frontmatter-group__summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
-  min-height: 34px;
-  padding: 7px 10px;
+  /* 密度：34 → 30（caret 13px 的 16.9px 行盒 + 6+6 padding 正好装下，不再撑高）。 */
+  min-height: 30px;
+  padding: 6px 10px;
   border-radius: 7px;
   color: var(--text);
   cursor: pointer;
@@ -69,7 +75,9 @@
 }
 
 .admin-frontmatter-group__digest {
-  flex: 1 1 140px;
+  /* 按内容收缩并靠右：不再「撑满 758px 只用 262px」；截断后全文靠 title 可查。 */
+  flex: 0 1 auto;
+  margin-inline-start: auto;
   min-width: 0;
   overflow: hidden;
   color: color-mix(in srgb, var(--muted) 88%, var(--text) 12%);
@@ -92,13 +100,43 @@
 
 .admin-frontmatter-group__body {
   display: grid;
-  /* 860px 弹窗里每列约 400px：短字段真正并排（系列次序 + 系列名称、
-     版本顺序 + 版本号、分享图 + 分享图描述），长字段仍靠 span 规则占整行。 */
+  /* 基网格仍是 2 轨（projects / devlog 用）；博客域在下面覆盖成 6 轨按值定宽。 */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 12px 14px;
-  padding: 2px 10px 12px;
+  gap: 8px 14px;
+  padding: 2px 10px 8px;
   min-width: 0;
+}
+
+/* 博客域：6 轨基网格（2、3 的最小公倍数）。同一套 span 语义同时表达 ⅓ / ½ / ⅔ / 整行，
+   长文本仍靠现有的 `--span-2`（= 1 / -1）占整行；projects / devlog 的字段集不同，保持 2 轨。 */
+.admin-editor-frontmatter[data-frontmatter-collection='blog'] .admin-frontmatter-group__body {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* 按值定宽的四个 span 语义：值是短的（1-2 字符）不该占半行，成对语义才并排。
+   只由博客分支的字段容器使用；2 轨网格里出现也最多等于整行，不会溢出。 */
+.admin-frontmatter-group__body > .admin-field--two-thirds {
+  grid-column: span 4;
+}
+
+.admin-frontmatter-group__body > .admin-field--half {
+  grid-column: span 3;
+}
+
+.admin-frontmatter-group__body > .admin-field--third {
+  grid-column: span 2;
+}
+
+/* 发布组 = 0 控件（状态在页脚、摘要已说清）：组体为空时不再渲染整块卡片，
+   只保留一行组头（72 → 约 30px / −46px）；组本身保留，删除会打红 8 条布局与字段预算断言。 */
+.admin-frontmatter-group__body:empty {
+  display: none;
+}
+
+.admin-frontmatter-group:has(> .admin-frontmatter-group__body:empty) > .admin-frontmatter-group__summary {
+  min-height: 24px;
+  padding-block: 3px;
 }
 
 /* 跨列字段：与 .admin-frontmatter-grid 的 span 语义一致（宽内容、二级 details、整行提示）。
@@ -118,7 +156,7 @@
   color: var(--muted);
   cursor: pointer;
   font-size: var(--admin-text-xs);
-  line-height: 1.4;
+  line-height: 1.3;
   text-underline-offset: 3px;
 }
 
@@ -128,10 +166,11 @@
 }
 
 .admin-frontmatter-group__hint {
-  margin: 4px 0 0;
+  /* 密度：说明行 1.5 → 1.4、上边距 4 → 2（全展开 6 条 hint 合计约 −20px）。 */
+  margin: 2px 0 0;
   color: color-mix(in srgb, var(--muted) 84%, var(--text) 16%);
   font-size: var(--admin-text-xs);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .admin-frontmatter-group__readonly {
@@ -220,17 +259,13 @@
   margin: 0;
 }
 
-.admin-dialog-draft-state__hint {
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--admin-text-xs);
-  line-height: 1.45;
-}
-
 @media (max-width: 680px) {
   .admin-editor-frontmatter-popover {
     --admin-modal-width: 100vw;
     --admin-modal-max-height: 100dvh;
+    /* 全屏：父级 .admin-modal 的 18px padding 会让 100vw/100dvh 的面板四边出界 18px
+       （实测 footer 按钮 bottom 705 > 700 不可点），窄屏必须归零。 */
+    --admin-modal-padding: 0;
   }
 
   .admin-editor-frontmatter-popover__panel {
@@ -244,6 +279,13 @@
   .admin-frontmatter-grid,
   .admin-frontmatter-group__body {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 单列下所有按值定宽的跨列语义都退化成整行（否则 span 2/3/4 会生成隐式列 → 横滚）。 */
+  .admin-frontmatter-group__body > .admin-field--two-thirds,
+  .admin-frontmatter-group__body > .admin-field--half,
+  .admin-frontmatter-group__body > .admin-field--third {
+    grid-column: 1 / -1;
   }
 
   .admin-frontmatter-group__body {
@@ -265,7 +307,8 @@
   }
 
   .admin-frontmatter-group__summary {
-    min-height: 40px;
+    /* 窄屏即触摸：组头直接给 44px 命中区（原 40 只在 pointer:coarse 才会升到 44）。 */
+    min-height: var(--admin-tap-min, 44px);
   }
 }
 

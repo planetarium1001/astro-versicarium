@@ -329,8 +329,13 @@ $effect(() => {
                 {/if}
               </div>
             {:else}
-              <fieldset class="admin-dialog-draft-state" data-dialog-draft-state disabled={disabled || loading}>
-                <legend>状态</legend>
+              <fieldset
+                class="admin-dialog-draft-state"
+                data-dialog-draft-state
+                title="草稿状态只在这一处；发布动作在编辑页页头。"
+                disabled={disabled || loading}
+              >
+                <legend class="admin-sr-only">状态</legend>
                 <label class="admin-dialog-draft-state__option">
                   <input
                     type="radio"
@@ -352,7 +357,6 @@ $effect(() => {
                   <span>{ADMIN_CONTENT_ACTION_COPY.publishedBadge}</span>
                 </label>
               </fieldset>
-              <p class="admin-dialog-draft-state__hint">草稿状态只在这一处；发布动作在编辑页页头。</p>
             {/if}
             {#if statusText && statusTone === 'ok'}
               <p class="admin-editor-frontmatter-popover__hint" role="status" aria-live="polite">{statusText}</p>
