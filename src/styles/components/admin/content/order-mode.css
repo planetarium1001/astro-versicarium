@@ -364,18 +364,32 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   }
 }
 
-/* 行内置顶开关：图标按钮，`aria-pressed` 表达状态；触摸命中区 44px。 */
+/* 行内置顶开关（ac-28 / ac-29）：
+   - 视觉盒 24×24（图标 16×16），命中区由 ::before 覆盖层提供，不占布局、不改行高；
+   - 覆盖层 = 48px 宽 × 行高 40px：**垂直方向刻意不越出行框**——行高 40px、相邻行的开关
+     垂直相邻，越界 2px 就能点到邻行的按钮（误操作比「小目标」更糟）。所以这里给的是
+     48×40（改前 22×22），而不是 48×48；
+   - 颜色用 --muted（亮 7.57:1 / 暗 >6:1），改前 --faint 只有 2.50:1（非文本 3:1 不达）。
+   桌面与触摸共用同一套盒；触摸端 ::before 关闭（44px 盒已达标，再叠 40px 反而与邻行重叠）。 */
 .admin-content-pin-toggle {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 24px;
+  block-size: 24px;
   padding: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--faint);
+  color: var(--muted);
   cursor: pointer;
+}
+
+.admin-content-pin-toggle::before {
+  content: "";
+  position: absolute;
+  inset-block: -8px;
+  inset-inline: -12px;
 }
 
 .admin-content-pin-toggle:hover {
@@ -392,15 +406,32 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   color: var(--admin-status-success-text);
 }
 
+/* ac-28：图形与 `aria-pressed` 同源。SSR 的 `fill` 是**呈现属性**（特异度 0），
+   下面两条作者规则双向覆盖它——客户端只改 aria-pressed / data-pinned，不碰 fill，
+   因此不存在「属性已切换、图标还是旧的」这种竞态（改前 14 枚图钉全部 svgFill:none
+   而 4 枚 aria-pressed=true，同屏「空心钉 + 已置顶」。） */
+.admin-content-pin-toggle[aria-pressed="true"] path {
+  fill: currentColor;
+}
+
+.admin-content-pin-toggle[aria-pressed="false"] path {
+  fill: none;
+}
+
 .admin-content-pin-toggle__icon {
-  inline-size: 14px;
-  block-size: 14px;
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 @media (pointer: coarse) {
   .admin-content-pin-toggle {
     inline-size: 44px;
     block-size: 44px;
+  }
+
+  /* 触摸端 44px 盒本身即命中区：覆盖层必须关掉，否则 40px 高的框会压到邻行。 */
+  .admin-content-pin-toggle::before {
+    content: none;
   }
 }
 
@@ -415,4 +446,75 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   .admin-content-series-versions {
     scroll-behavior: auto;
   }
+}
+
+/* ---- 置顶区（ac-32）与整组控件（ac-30 / ac-31） ----
+
+   置顶单元在 SSR 里仍按 `_order.json` 排在列表最前（单元 01 的权威顺序），但没有分区标题、
+   行级零差异。客户端把置顶单元**移动**到一个新 subhead 之下（同一个 DOM 实例，不重渲染），
+   这里只负责「看起来是一个区」：
+   - 分区标题：label 用 --text（唯一需要作者立刻看见的段落标题），左侧 3px 强调条与置顶行色条同线；
+   - 置顶行：浅绿底 + 左侧 3px 色条（都在 inset/背景层，零位移）；
+   - 行级颜色本身不承担「这是置顶」的全部信息（底色 vs 页面 1.33:1），所以同时有 chip + 分区归属。 */
+.admin-content-item[data-admin-content-pinned="true"],
+.admin-content-series[data-admin-content-pinned="true"] {
+  background: var(--admin-status-success-bg);
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
+}
+
+.admin-content-list-subhead--pinned {
+  align-items: center;
+  /* 与置顶行的 3px 色条对齐；用 inset 阴影而不是 border，避免整列内容右移 3px。 */
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
+  color: var(--text);
+}
+
+.admin-content-list-subhead--pinned .admin-content-list-subhead__label {
+  color: var(--text);
+}
+
+/* 失效置顶键提示（ac-35）：与段级 hint 同一位置，但允许换行并换成警告色。 */
+.admin-content-pinned-issue {
+  max-inline-size: 46ch;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--admin-status-warning-text);
+}
+
+.admin-content-unpin-all {
+  flex: 0 0 auto;
+}
+
+.admin-content-unpin-all[hidden],
+.admin-content-pinned-issue[hidden] {
+  display: none;
+}
+
+/* 版本组的整组置顶控件行：组头 `<summary>` 之后、`</details>` 之外的兄弟节点。
+   留在折叠壳里时 rect 恒为 0×0（改前 4/14 个按钮点不到）；移出后折叠态也可见可点。
+   padding-block 8px 让 24px 的按钮恰好落在一个 40px 高的行里——覆盖层才不会压到邻行。 */
+.admin-content-series-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px var(--admin-row-table-padding-inline);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.admin-content-series-pin__label {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-xs);
+  letter-spacing: var(--admin-tracking-wide);
+}
+
+/* 置顶组的色条画在控件行与成员行上，组头保持中性，避免「组头也像置顶行」。 */
+.admin-content-series[data-admin-content-pinned="true"] .admin-content-series-pin {
+  border-bottom-color: color-mix(in srgb, var(--admin-status-success-accent) 38%, var(--border) 62%);
+}
+
+/* 组头自己有不透明底色（吸顶需要），所以置顶组的组头要单独上色，否则「组被置顶了」
+   在组头这一行上完全看不出来。 */
+.admin-content-series[data-admin-content-pinned="true"] > .admin-content-series-details > .admin-content-series-head {
+  background: var(--admin-status-success-bg);
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
 }

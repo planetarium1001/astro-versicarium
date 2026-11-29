@@ -20,6 +20,7 @@ import {
   ADMIN_CONTENT_ORDER_COPY,
   ADMIN_CONTENT_SERIES_ORDER_COPY
 } from '../../lib/admin-console/content-copy';
+import { dispatchAdminContentStatus } from '../../components/admin/editor/list-actions/content-action-status-events';
 
 export type AdminContentOrderCollection = 'blog' | 'projects';
 
@@ -30,6 +31,12 @@ export type AdminContentOrderState = {
   order: string[];
   /** 展示单元键 → 排序时间戳（毫秒）：取消置顶时按日期补位。 */
   dates: Record<string, number>;
+  /**
+   * 服务端自愈信息里「引用了已删除条目」的失效键（ac-35）。
+   * `pinned` 经过 `applyContentOrder` 会被过滤成只剩现存键，所以失效键只能由服务端带出来；
+   * 旧快照没有该字段时按「客户端自己比对 DOM」兜底。
+   */
+  issues?: string[];
 };
 
 export type AdminContentOrderApplyRequest = {
@@ -48,7 +55,7 @@ export type AdminContentOrderResetRequest = {
 };
 
 export type AdminContentOrderSaveResult =
-  | { kind: 'saved'; revision: string; pinned: string[]; order: string[] }
+  | { kind: 'saved'; revision: string; pinned: string[]; order: string[]; issues?: string[] }
   | { kind: 'conflict'; revision: string; pinned: string[]; order: string[]; message: string }
   | { kind: 'error'; message: string };
 
@@ -185,6 +192,41 @@ export const buildAdminContentPinRequest = (input: {
   });
 };
 
+/**
+ * 一键取消全部置顶（ac-34）：pinned 段逐个按日期插回 order 段，**不动手工顺序**。
+ * 不用 `reset`：reset 的语义是「恢复按日期排序」，会把作者的 `order` 一起清掉（对 blog 是危险操作）。
+ * 返回值与 {@link computeAdminContentPinToggle} 同形，服务端校验（互斥 + 并集齐备）天然通过。
+ */
+export const computeAdminContentUnpinAll = (
+  state: Pick<AdminContentOrderState, 'pinned' | 'order' | 'dates'>
+): AdminContentPinNextState | null => {
+  const pinned = state.pinned.map((key) => key.trim()).filter(Boolean);
+  if (pinned.length === 0) return null;
+  let order = [...state.order];
+  for (const key of pinned) {
+    // 已在 order 段里的键不重复插（脏数据兜底：服务端会拒重复键）。
+    order = order.includes(key)
+      ? order
+      : insertAdminContentOrderKeyByDate({ order, key, dates: state.dates });
+  }
+  return { pinned: [], order };
+};
+
+export const buildAdminContentUnpinAllRequest = (input: {
+  collection: AdminContentOrderCollection;
+  state: AdminContentOrderState;
+}): AdminContentOrderApplyRequest | null => {
+  if (input.collection !== 'blog') return null;
+  const next = computeAdminContentUnpinAll(input.state);
+  if (!next) return null;
+  return buildAdminContentOrderApplyRequest({
+    collection: input.collection,
+    state: input.state,
+    pinned: next.pinned,
+    order: next.order
+  });
+};
+
 export const buildAdminContentOrderResetRequest = (input: {
   collection: AdminContentOrderCollection;
   state: Pick<AdminContentOrderState, 'revision'>;
@@ -224,7 +266,11 @@ export const readAdminContentOrderResponse = async (response: {
       kind: 'saved',
       revision: typeof result.revision === 'string' ? result.revision : '',
       pinned,
-      order
+      order,
+      // ac-35：写盘后仍然引用已删条目的键（服务端自愈信息，客户端只透传）。
+      ...(Array.isArray(result.issues)
+        ? { issues: result.issues.filter((item): item is string => typeof item === 'string') }
+        : {})
     };
   }
 
@@ -748,6 +794,36 @@ const ORDER_ENDPOINT_ATTR = 'data-admin-order-endpoint';
 const ORDER_ENTRY_ENDPOINT_ATTR = 'data-admin-entry-endpoint';
 const ORDER_COLLECTION_ATTR = 'data-admin-order-collection';
 
+/* ---- 置顶区与展示单元控件（ac-30 / ac-31 / ac-32 / ac-34 / ac-35） ---- */
+/** 列表里普通行 / 版本组外壳 `<li>` 的父容器：`<ol class="admin-content-list">`。 */
+const ORDER_LIST_SELECTOR = 'ol.admin-content-list';
+/** 版本组外壳 `<li>` 上的属性（值 = versionGroup）：单元定位的锚点。 */
+const ORDER_VERSION_GROUP_ATTR = 'data-admin-content-version-group';
+/** 版本组键前缀：与 `content-order.ts` 的 `versionGroup:` 保持同一写法。 */
+const ORDER_VERSION_GROUP_KEY_PREFIX = 'versionGroup:';
+/** 置顶区 subhead 自身标记（值随意，存在即可）。 */
+const ORDER_PINNED_SECTION_ATTR = 'data-admin-pinned-section';
+/** 列表分区标题的属性（值 = standalone / series / version-group / project / pinned）。 */
+const ORDER_SUBHEAD_ATTR = 'data-admin-content-subhead';
+/** 单元「原分区」的一次性记录（取消置顶时据此放回原分区）。 */
+const ORDER_PIN_ORIGIN_ATTR = 'data-admin-pin-origin';
+/** 分区计数的 SSR 原始值（置顶单元被搬走时按它重算，避免重复累减）。 */
+const ORDER_SUBHEAD_COUNT_BASE_ATTR = 'data-admin-subhead-count-base';
+/** 「置顶」分区值：与 `data-admin-content-subhead` 的现有取值（standalone/series/version-group）并列。 */
+const ORDER_PINNED_SECTION_VALUE = 'pinned';
+/** 版本组的整组置顶控件行（组头 `<summary>` 之后、`</details>` 之外的兄弟节点）。 */
+const ORDER_SERIES_PIN_ATTR = 'data-admin-content-series-pin';
+/** 行级置顶视觉标记：SSR 也写同一个属性，客户端只负责同步。 */
+const ORDER_PINNED_ROW_ATTR = 'data-admin-content-pinned';
+/** 「全部取消置顶」按钮。 */
+const ORDER_UNPIN_ALL_ATTR = 'data-admin-unpin-all';
+/** 失效置顶键提示（ac-35）。 */
+const ORDER_PIN_ISSUE_ATTR = 'data-admin-order-issue';
+/** 置顶区计数。 */
+const ORDER_PINNED_COUNT_ATTR = 'data-admin-pinned-count';
+/** 版本组控件行的可见文字（与 `置顶` / `取消置顶` 同一套措辞）。 */
+const ORDER_PIN_LABEL_ATTR = 'data-admin-pin-label';
+
 const isElement = (value: unknown): value is HTMLElement =>
   typeof value === 'object'
   && value !== null
@@ -771,7 +847,8 @@ const readJsonState = (root: HTMLElement | null): AdminContentOrderState | null 
       revision: parsed.revision,
       pinned: readList(parsed.pinned),
       order: readList(parsed.order),
-      dates
+      dates,
+      ...(Array.isArray(parsed.issues) ? { issues: readList(parsed.issues) } : {})
     };
   } catch {
     return null;
@@ -1093,6 +1170,12 @@ export const initAdminContentOrderMode = (
       if (grip.hasAttribute('data-admin-order-handle-disabled')) continue;
       if (busy) grip.setAttribute('aria-disabled', 'true');
       else grip.removeAttribute('aria-disabled');
+    }
+    // 置顶写盘期间禁用置顶控件（ac-33 的「在飞行」）：改前连点会被 `if (busy) return` 静默丢弃。
+    for (const button of Array.from(root.querySelectorAll<HTMLElement>(SELECTORS.pin))) {
+      button.toggleAttribute('disabled', busy);
+      if (busy) button.setAttribute('aria-busy', 'true');
+      else button.removeAttribute('aria-busy');
     }
   };
 
@@ -1787,6 +1870,408 @@ export const initAdminContentOrderMode = (
     }
   };
 
+  /* ---- 置顶区与展示单元控件（ac-30 / ac-31 / ac-32 / ac-34 / ac-35） ----
+     列表页的置顶不是「另一个页面」：`_order.json` 的每个键就是一个展示单元，置顶单元
+     被**移动**（不是再渲染一份）到列表顶部的「置顶」分区下——重渲染会让同一行出现第 2 次，
+     直接把「21 行 → 14 行」的去重复成果还回去。
+     全部动作都只碰 DOM，不加 `data-admin-order-unit`（`applyServerState` 会按 `_order.json`
+     静默重排 unit 并记成基线，加错属性会让保存按钮静默失效）。 */
+
+  /** 普通列表（非排序模式、非系列视图）：行内置顶开关与置顶区只在这里存在。 */
+  const isListPinMode = !isManualMode && !isSeriesMode;
+
+  /** 可见反馈通道：复用列表页顶部 status 横幅（归属弹窗已在用，不新建 toast 系统）。 */
+  const setVisibleStatus = (state: 'ok' | 'error' | 'warn', text: string): void => {
+    dispatchAdminContentStatus(state, text, { autoClear: state === 'ok' });
+  };
+
+  /** 版本组组名（`<summary>` 里的 `__name`）：整组控件的可访问名用它，而不是第一个成员的标题。 */
+  const groupHeadingOf = (group: HTMLElement): string =>
+    group.querySelector('[class*="admin-content-series-head__name"]')?.textContent?.trim() ?? '';
+
+  /**
+   * 展示单元定位：`_order.json` 的键 → 列表顶层的 `<li>`（DOM 移动的对象就是它）。
+   * - `versionGroup:<x>`：版本组外壳 `<li>`（整组 + 成员 `<details>` 一起走，仍是同一个实例）；
+   * - `slug:<y>`：那一篇文章行（`.admin-content-item`）。
+   */
+  const listPinUnits = (): Map<string, HTMLElement> => {
+    const map = new Map<string, HTMLElement>();
+    for (const group of Array.from(root.querySelectorAll<HTMLElement>(`[${ORDER_VERSION_GROUP_ATTR}]`))) {
+      const name = group.getAttribute(ORDER_VERSION_GROUP_ATTR)?.trim() ?? '';
+      if (!name) continue;
+      if (!group.parentElement?.matches(ORDER_LIST_SELECTOR)) continue;
+      map.set(`${ORDER_VERSION_GROUP_KEY_PREFIX}${name}`, group);
+    }
+    for (const button of Array.from(root.querySelectorAll<HTMLElement>(SELECTORS.pin))) {
+      const key = button.getAttribute('data-order-key')?.trim() ?? '';
+      if (!key || map.has(key)) continue;
+      const row = button.closest<HTMLElement>('.admin-content-item');
+      if (row?.parentElement?.matches(ORDER_LIST_SELECTOR)) map.set(key, row);
+    }
+    return map;
+  };
+
+  const directChildWithAttr = (parent: Element, attr: string): HTMLElement | null => {
+    for (const child of Array.from(parent.children)) {
+      if (child.hasAttribute(attr)) return child as HTMLElement;
+    }
+    return null;
+  };
+
+  const unitKeyOfElement = (unit: HTMLElement): string => {
+    const group = unit.getAttribute(ORDER_VERSION_GROUP_ATTR)?.trim() ?? '';
+    if (group && !unit.matches('.admin-content-item')) return `${ORDER_VERSION_GROUP_KEY_PREFIX}${group}`;
+    const button = unit.querySelector(SELECTORS.pin);
+    return button?.getAttribute('data-order-key')?.trim() ?? '';
+  };
+
+  /**
+   * 单元的原分区（`standalone` / `series` / `version-group`…）：只在第一次同步时从 DOM 上读一次并记住。
+   * 之后单元可能已经被搬到置顶区（甚至搬回来），从当前兄弟节点反推会得到错的答案。
+   */
+  const pinOriginOf = (unit: HTMLElement): string => {
+    const recorded = unit.getAttribute(ORDER_PIN_ORIGIN_ATTR);
+    if (recorded !== null) return recorded;
+    let node: Element | null = unit.previousElementSibling;
+    while (node) {
+      const kind = node.getAttribute(ORDER_SUBHEAD_ATTR)?.trim() ?? '';
+      if (kind && kind !== ORDER_PINNED_SECTION_VALUE) {
+        unit.setAttribute(ORDER_PIN_ORIGIN_ATTR, kind);
+        return kind;
+      }
+      node = node.previousElementSibling;
+    }
+    unit.setAttribute(ORDER_PIN_ORIGIN_ATTR, '');
+    return '';
+  };
+
+  /** 最小移动重排：已就位的节点一个 DOM 写都不做（保存后不抖、焦点不丢）。 */
+  const applyMinimalOrder = (container: Element, ordered: readonly Element[]): void => {
+    let cursor: Element | null = container.firstElementChild;
+    for (const node of ordered) {
+      if (node === cursor) {
+        cursor = cursor.nextElementSibling;
+        continue;
+      }
+      container.insertBefore(node, cursor);
+    }
+  };
+
+  /**
+   * 分区计数跟着单元移动走：置顶单元被搬到置顶区后，「独立文章 · 10 篇」下面只剩 9 行。
+   * 只在 SSR 原始数字上减一次（记在 subhead 上），分页截断的口径不受影响。
+   */
+  const syncSectionCounts = (
+    list: Element,
+    units: Map<string, HTMLElement>,
+    pinned: ReadonlySet<string>
+  ): void => {
+    const movedOut = new Map<string, number>();
+    for (const [key, unit] of units) {
+      if (unit.parentElement !== list || !pinned.has(key)) continue;
+      const kind = pinOriginOf(unit);
+      if (!kind) continue;
+      movedOut.set(kind, (movedOut.get(kind) ?? 0) + 1);
+    }
+    for (const child of Array.from(list.children) as HTMLElement[]) {
+      const kind = child.getAttribute(ORDER_SUBHEAD_ATTR)?.trim() ?? '';
+      if (!kind || kind === ORDER_PINNED_SECTION_VALUE) continue;
+      const count = child.querySelector('.admin-content-list-subhead__count');
+      if (!(count instanceof HTMLElement)) continue;
+      if (!child.hasAttribute(ORDER_SUBHEAD_COUNT_BASE_ATTR)) {
+        const base = /\d+/u.exec(count.textContent ?? '');
+        if (!base) continue;
+        child.setAttribute(ORDER_SUBHEAD_COUNT_BASE_ATTR, base[0]);
+      }
+      const base = Number.parseInt(child.getAttribute(ORDER_SUBHEAD_COUNT_BASE_ATTR) ?? '', 10);
+      if (!Number.isFinite(base)) continue;
+      const next = Math.max(0, base - (movedOut.get(kind) ?? 0));
+      setText(count, (count.textContent ?? '').replace(/\d+/u, String(next)));
+    }
+  };
+
+  const pinnedSectionOf = (list: Element): HTMLElement | null =>
+    directChildWithAttr(list, ORDER_PINNED_SECTION_ATTR);
+
+  const ensureSeriesPinHost = (group: HTMLElement): HTMLElement => {
+    const existing = directChildWithAttr(group, ORDER_SERIES_PIN_ATTR);
+    if (existing) return existing;
+    const host = doc!.createElement('div');
+    host.className = 'admin-content-series-pin';
+    host.setAttribute(ORDER_SERIES_PIN_ATTR, '');
+    const label = doc!.createElement('span');
+    label.className = 'admin-content-series-pin__label';
+    label.setAttribute(ORDER_PIN_LABEL_ATTR, '');
+    label.textContent = '置顶';
+    host.appendChild(label);
+    // 控件行必须落在 `</details>` 之后：留在折叠壳里时 rect 恒为 0×0（ac-31）。
+    group.appendChild(host);
+    return host;
+  };
+
+  /** 控件的可访问名 / 标题 / 可见文字：整组控件用组名，行内控件用文章标题。 */
+  const setPinButtonCopy = (button: HTMLElement, title: string): void => {
+    const isPinned = button.getAttribute('aria-pressed') === 'true';
+    const action = isPinned ? '取消置顶' : '置顶';
+    if (title) button.setAttribute('data-order-title', title);
+    const name = title || button.getAttribute('data-order-title') || '';
+    button.setAttribute('aria-label', `${action} ${name}`.trim());
+    button.setAttribute('title', isPinned ? '取消置顶，按日期插回' : '置顶到列表最前');
+    const srOnly = button.querySelector('.admin-sr-only');
+    if (srOnly instanceof HTMLElement) setText(srOnly, action);
+    const host = button.closest(`[${ORDER_SERIES_PIN_ATTR}]`);
+    const label = host?.querySelector(`[${ORDER_PIN_LABEL_ATTR}]`);
+    if (label instanceof HTMLElement) label.textContent = action;
+  };
+
+  /**
+   * 一个展示单元恰好一枚置顶控件（ac-30）+ 控件不在 `<details>` 内（ac-31）。
+   * 版本组改前是「1 个键 2 枚按钮、且 2 枚都在折叠壳里（rect 0×0）」：这里把第一枚移到组外壳
+   * `<li>` 里、删掉同键的其余几枚，并把可访问名换成组名。
+   */
+  const syncUnitPinControls = (): void => {
+    if (!isListPinMode) return;
+    for (const group of Array.from(root.querySelectorAll<HTMLElement>(`[${ORDER_VERSION_GROUP_ATTR}]`))) {
+      const details = group.querySelector('details');
+      if (!details) continue;
+      const buttons = Array.from(details.querySelectorAll<HTMLElement>(SELECTORS.pin));
+      const [primary, ...duplicates] = buttons;
+      if (!primary) continue;
+      for (const duplicate of duplicates) duplicate.remove();
+      const host = ensureSeriesPinHost(group);
+      // 控件排在文字之前（图标 + 「整组置顶」读起来是一个按钮）。
+      if (primary.parentElement !== host) host.insertBefore(primary, host.firstElementChild);
+      setPinButtonCopy(primary, groupHeadingOf(group));
+    }
+  };
+
+  /** 行级置顶视觉标记 + 行内「置顶」chip：按 `_order.json` 的 pinned 段逐行同步（ac-28 / ac-32）。 */
+  const syncPinRows = (): void => {
+    if (!isListPinMode) return;
+    const state = readJsonState(root);
+    const pinned = new Set(state?.pinned ?? []);
+    const groupKeyOf = (row: HTMLElement): string => {
+      const group = row.closest(`[${ORDER_VERSION_GROUP_ATTR}]`);
+      const name = group?.getAttribute(ORDER_VERSION_GROUP_ATTR)?.trim() ?? '';
+      return name ? `${ORDER_VERSION_GROUP_KEY_PREFIX}${name}` : '';
+    };
+    const pinKeyOfRow = (row: HTMLElement): string => {
+      const button = row.querySelector(SELECTORS.pin)
+        ?? row.closest(`[${ORDER_VERSION_GROUP_ATTR}]`)?.querySelector(SELECTORS.pin);
+      return button?.getAttribute('data-order-key')?.trim() || groupKeyOf(row);
+    };
+    for (const row of Array.from(root.querySelectorAll<HTMLElement>(SELECTORS.row))) {
+      const key = pinKeyOfRow(row);
+      if (!key) continue;
+      const isPinned = pinned.has(key);
+      if (isPinned) row.setAttribute(ORDER_PINNED_ROW_ATTR, 'true');
+      else row.removeAttribute(ORDER_PINNED_ROW_ATTR);
+      const chip = row.querySelector(SELECTORS.pinBadge);
+      if (chip instanceof HTMLElement) chip.hidden = !isPinned;
+    }
+    // 版本组外壳也参与行级强调（置顶的是整组，组头必须看得出来）。
+    for (const group of Array.from(root.querySelectorAll<HTMLElement>(`[${ORDER_VERSION_GROUP_ATTR}]`))) {
+      const name = group.getAttribute(ORDER_VERSION_GROUP_ATTR)?.trim() ?? '';
+      if (!name) continue;
+      if (pinned.has(`${ORDER_VERSION_GROUP_KEY_PREFIX}${name}`)) {
+        group.setAttribute(ORDER_PINNED_ROW_ATTR, 'true');
+      } else {
+        group.removeAttribute(ORDER_PINNED_ROW_ATTR);
+      }
+    }
+    // 整组控件的可见文字 / 图标状态跟随 pinned（图标填充由 CSS 的 [aria-pressed] 规则负责）。
+    for (const button of Array.from(root.querySelectorAll<HTMLElement>(`[${ORDER_SERIES_PIN_ATTR}] ${SELECTORS.pin}`))) {
+      const key = button.getAttribute('data-order-key')?.trim() ?? '';
+      const isPinned = pinned.has(key);
+      button.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      button.setAttribute('data-pinned', isPinned ? 'true' : 'false');
+      const host = button.closest(`[${ORDER_SERIES_PIN_ATTR}]`);
+      setPinButtonCopy(button, host?.closest(`[${ORDER_VERSION_GROUP_ATTR}]`)
+        ? groupHeadingOf(host!.closest(`[${ORDER_VERSION_GROUP_ATTR}]`) as HTMLElement)
+        : '');
+    }
+  };
+
+  const createPinnedSection = (): HTMLElement => {
+    const section = doc!.createElement('li');
+    section.className = 'admin-content-list-subhead admin-content-list-subhead--pinned';
+    section.setAttribute('data-admin-content-subhead', ORDER_PINNED_SECTION_VALUE);
+    section.setAttribute(ORDER_PINNED_SECTION_ATTR, '');
+
+    const label = doc!.createElement('span');
+    label.className = 'admin-content-list-subhead__label';
+    label.textContent = '置顶';
+
+    const issue = doc!.createElement('span');
+    issue.className = 'admin-content-list-subhead__hint admin-content-pinned-issue';
+    issue.setAttribute(ORDER_PIN_ISSUE_ATTR, '');
+    issue.hidden = true;
+
+    const count = doc!.createElement('span');
+    count.className = 'admin-content-list-subhead__count';
+    count.setAttribute(ORDER_PINNED_COUNT_ATTR, '');
+    count.textContent = '· 0 篇';
+
+    const unpinAll = doc!.createElement('button');
+    unpinAll.type = 'button';
+    unpinAll.className = 'admin-btn admin-btn--ghost admin-btn--compact admin-content-unpin-all';
+    unpinAll.setAttribute(ORDER_UNPIN_ALL_ATTR, '');
+    unpinAll.textContent = '全部取消置顶';
+
+    section.append(label, issue, count, unpinAll);
+    return section;
+  };
+
+  const syncPinnedSectionCopy = (
+    section: HTMLElement,
+    count: number,
+    issues: readonly string[]
+  ): void => {
+    const countElement = section.querySelector<HTMLElement>(`[${ORDER_PINNED_COUNT_ATTR}]`);
+    if (countElement) setText(countElement, `· ${count} 篇`);
+    const issueElement = section.querySelector<HTMLElement>(`[${ORDER_PIN_ISSUE_ATTR}]`);
+    if (issueElement instanceof HTMLElement) {
+      const message = issues.length > 0
+        ? `${issues.length} 条置顶指向的条目已不存在（${issues.join('、')}）`
+        : '';
+      setText(issueElement, message);
+      issueElement.hidden = message.length === 0;
+      if (message) issueElement.setAttribute('title', issues.join('、'));
+      else issueElement.removeAttribute('title');
+    }
+    const unpinAll = section.querySelector<HTMLElement>(`[${ORDER_UNPIN_ALL_ATTR}]`);
+    if (unpinAll instanceof HTMLElement) unpinAll.hidden = count === 0;
+  };
+
+  /**
+   * 失效置顶键（ac-35）：SSR 写进 `data-admin-order-state.issues` 的是**权威口径**
+   * （`readAdminContentOrderState().issues.unknownKeys`，元素是 `_order.json` 的原始键，
+   * 如 `versionGroup:gone` / `slug:2026-01-01-deleted`）。
+   * `pinned` 本身已被自愈过滤成「只剩现存键」，所以客户端无法反推失效键，只能消费这个字段。
+   *
+   * 旧快照（没有 `issues` 字段）才兜底「pinned 键在 DOM 里找不到单元」，且只在整个集合都在
+   * 这一页上时启用：筛选 / 分页会让「置顶项不在本页」看起来像「已删除」——最典型的假警报。
+   * 两个标记都由 SSR 条件渲染：有筛选时筛选器上有 `__count`，多页时才有 `.admin-content-pagination`。
+   */
+  const pinIssuesOf = (
+    state: AdminContentOrderState,
+    units: ReadonlyMap<string, HTMLElement>
+  ): string[] => {
+    if (state.issues !== undefined) return [...state.issues];
+    const pagesWholeCollection = !root.querySelector('.admin-content-filter-summary__count')
+      && !root.querySelector('.admin-content-pagination');
+    return pagesWholeCollection ? state.pinned.filter((key) => !units.has(key)) : [];
+  };
+
+  /**
+   * 置顶区（ac-32）：pinned 段里的单元移动到列表顶部的新 subhead 之下。
+   * 单元 = `_order.json` 的键：`versionGroup:` 走整个组外壳（同一个 `<details>` 实例），
+   * `slug:` 走那一行；**只移动、不复制**，所以列表总行数不变。
+   *
+   * 取消置顶要把单元放回原分区，所以这里不是「只往顶部搬」，而是每次按权威序列整体重建：
+   * ① 置顶区（有置顶或失效提示时才存在）；② 原有分区（standalone / series / version-group）
+   * 按各自 subhead 的次序，段内单元按 `pinned + order` 的名次排；索引带等静态节点保持原序。
+   * 采用最小移动（对已就位的节点一个 DOM 写都不做），并保留滚动位置与焦点。
+   */
+  const syncPinnedSection = (): void => {
+    if (!isListPinMode) return;
+    const state = readJsonState(root);
+    if (!state) return;
+    const units = listPinUnits();
+    if (units.size === 0) return;
+    const issues = pinIssuesOf(state, units);
+    const pinnedSet = new Set(state.pinned);
+    const rank = new Map<string, number>();
+    for (const key of [...state.pinned, ...state.order]) {
+      if (!rank.has(key)) rank.set(key, rank.size);
+    }
+    const unitElements = new Set(units.values());
+
+    const active = isElement(doc!.activeElement) ? doc!.activeElement : null;
+    const scrollY = win?.scrollY ?? 0;
+    const lists = new Set<HTMLElement>();
+    for (const unit of units.values()) {
+      const parent = unit.parentElement;
+      if (parent) lists.add(parent);
+    }
+    let issueAssigned = false;
+    for (const list of lists) {
+      const listIssues = issueAssigned ? [] : [...issues];
+      if (listIssues.length > 0) issueAssigned = true;
+      const pinnedUnits = state.pinned
+        .map((key) => units.get(key))
+        .filter((unit): unit is HTMLElement => Boolean(unit) && unit!.parentElement === list);
+      const section = pinnedSectionOf(list);
+      const showSection = pinnedUnits.length > 0 || listIssues.length > 0;
+      if (section && !showSection) section.remove();
+      const target = showSection ? section ?? createPinnedSection() : null;
+      if (target) syncPinnedSectionCopy(target, pinnedUnits.length, listIssues);
+
+      // 非置顶单元按「原分区」归拢：分区只在第一次同步时记一次（此后单元可能已不在原位）。
+      // 必须在任何 DOM 移动之前把所有单元的原分区都记下来——置顶单元马上就要被搬走。
+      for (const unit of units.values()) {
+        if (unit.parentElement !== list) continue;
+        pinOriginOf(unit);
+      }
+      const byKind = new Map<string, HTMLElement[]>();
+      const loose: HTMLElement[] = [];
+      for (const [key, unit] of units) {
+        if (unit.parentElement !== list) continue;
+        if (pinnedSet.has(key)) continue;
+        const kind = pinOriginOf(unit);
+        if (!kind) {
+          loose.push(unit);
+          continue;
+        }
+        const bucket = byKind.get(kind) ?? [];
+        bucket.push(unit);
+        byKind.set(kind, bucket);
+      }
+      for (const bucket of byKind.values()) {
+        bucket.sort((left, right) => {
+          const leftRank = rank.get(unitKeyOfElement(left)) ?? Number.MAX_SAFE_INTEGER;
+          const rightRank = rank.get(unitKeyOfElement(right)) ?? Number.MAX_SAFE_INTEGER;
+          return leftRank - rightRank;
+        });
+      }
+      loose.sort((left, right) => {
+        const leftRank = rank.get(unitKeyOfElement(left)) ?? Number.MAX_SAFE_INTEGER;
+        const rightRank = rank.get(unitKeyOfElement(right)) ?? Number.MAX_SAFE_INTEGER;
+        return leftRank - rightRank;
+      });
+
+      const ordered: HTMLElement[] = [];
+      if (target) {
+        ordered.push(target);
+        for (const unit of pinnedUnits) ordered.push(unit);
+      }
+      for (const child of Array.from(list.children) as HTMLElement[]) {
+        if (target && child === target) continue;
+        if (unitElements.has(child)) continue;
+        ordered.push(child);
+        const kind = child.getAttribute(ORDER_SUBHEAD_ATTR)?.trim() ?? '';
+        // 置顶区自己的单元已经在上面排过，不能重复插入。
+        for (const unit of (kind === ORDER_PINNED_SECTION_VALUE ? [] : byKind.get(kind) ?? [])) {
+          ordered.push(unit);
+        }
+      }
+      // 没有分区归属的单元（单段列表）落到末尾，仍按权威名次排。
+      for (const unit of loose) ordered.push(unit);
+      // 索引带等静态节点已经全部在 ordered 里；剩下的单元不可能漏（都归了类或有 loose 兜底）。
+      applyMinimalOrder(list, ordered);
+      syncSectionCounts(list, units, pinnedSet);
+    }
+    preserveViewport(scrollY, active);
+  };
+
+  /** 列表页的置顶布局一次同步：单元控件合并 → 行级视觉 → 置顶区。 */
+  const syncListPinLayout = (): void => {
+    if (!isListPinMode) return;
+    syncUnitPinControls();
+    syncPinRows();
+    syncPinnedSection();
+  };
+
   /**
    * 服务端权威顺序回写（保存成功 / 409 / 恢复按日期）：
    * ① 目标序列与当前 DOM 完全一致 → 一个 DOM 写都不做（保存后抖动的直接原因就是旧实现无条件 appendChild）；
@@ -1797,6 +2282,8 @@ export const initAdminContentOrderMode = (
     revision: string;
     pinned: readonly string[];
     order: readonly string[];
+    /** 服务端回传的自愈信息（ac-35）：写盘后仍然引用已删条目的键。 */
+    issues?: readonly string[];
   }): void => {
     const current = readJsonState(root);
     if (!current) return;
@@ -1804,7 +2291,11 @@ export const initAdminContentOrderMode = (
       revision: next.revision || current.revision,
       pinned: [...next.pinned],
       order: [...next.order],
-      dates: current.dates
+      dates: current.dates,
+      // ac-35 的失效键是服务端自愈信息，客户端只透传：写回时丢掉它会让提示在下次保存后消失。
+      ...(next.issues
+        ? { issues: [...next.issues] }
+        : current.issues ? { issues: [...current.issues] } : {})
     };
     writeJsonState(root, state);
     const pinnedSet = new Set(state.pinned);
@@ -1837,6 +2328,8 @@ export const initAdminContentOrderMode = (
     // 若无条件 captureBaseline() 会把各系列容器**未保存**的拖拽结果误判成已保存。
     captureBaseline(orderUnits());
     refreshControls();
+    // 置顶区 / 行级强调 / 单元控件都依赖权威 pinned 段：回写之后统一重排一次（普通列表）。
+    syncListPinLayout();
   };
 
   const saveOrder = async (): Promise<void> => {
@@ -1947,6 +2440,7 @@ export const initAdminContentOrderMode = (
     const request = buildAdminContentPinRequest({ collection, state, key });
     if (!request) return;
     const willPin = !state.pinned.includes(key);
+    const title = button.getAttribute('data-order-title') ?? key;
     busy = true;
     refreshControls();
     try {
@@ -1955,24 +2449,66 @@ export const initAdminContentOrderMode = (
       if (result.kind === 'saved') {
         applyServerState(result);
         updatePinButtons();
-        announce(
-          willPin
-            ? `已置顶「${button.getAttribute('data-order-title') ?? key}」`
-            : `已取消置顶「${button.getAttribute('data-order-title') ?? key}」`
-        );
+        const message = willPin ? `已置顶「${title}」` : `已取消置顶「${title}」`;
+        // ac-33：成功也要有一处**可见**提示（改前只有 1×1px 的 sr-only 播报）。
+        setVisibleStatus('ok', message);
+        announce(message);
       } else if (result.kind === 'conflict') {
         applyServerState(result);
         updatePinButtons();
         setBarStatus(result.message, 'error');
+        // 409 同时给可见横幅：吸底条只在排序模式存在，普通列表没有它。
+        setVisibleStatus('warn', result.message);
         announce(result.message);
       } else {
         setBarStatus(`${result.message}。可重试。`, 'error');
+        setVisibleStatus('error', `置顶失败：${result.message}。可重试。`);
         announce(`${result.message}。可重试。`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setBarStatus(`置顶失败：${message}。可重试。`, 'error');
+      // 网络失败：改前页面视觉零变化，作者只能以为「点了没用」。
+      setVisibleStatus('error', `置顶失败：${message}。可重试。`);
       announce(`置顶失败：${message}。可重试。`);
+    } finally {
+      busy = false;
+      refreshControls();
+    }
+  };
+
+  /** 一键取消全部置顶（ac-34）：pinned 全部按日期插回 order 段，手工顺序保留。 */
+  const unpinAll = async (): Promise<void> => {
+    if (busy) return;
+    const state = readJsonState(root);
+    if (!state || !orderEndpoint) return;
+    const request = buildAdminContentUnpinAllRequest({ collection, state });
+    if (!request) return;
+    const count = state.pinned.length;
+    busy = true;
+    refreshControls();
+    try {
+      const response = await postJson(orderEndpoint, request);
+      const result = await readAdminContentOrderResponse(response);
+      if (result.kind === 'saved') {
+        applyServerState(result);
+        updatePinButtons();
+        const message = `已取消 ${count} 篇置顶（手工顺序保留）`;
+        setVisibleStatus('ok', message);
+        announce(message);
+      } else if (result.kind === 'conflict') {
+        applyServerState(result);
+        updatePinButtons();
+        setVisibleStatus('warn', result.message);
+        announce(result.message);
+      } else {
+        setVisibleStatus('error', `取消置顶失败：${result.message}。可重试。`);
+        announce(`取消置顶失败：${result.message}。可重试。`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setVisibleStatus('error', `取消置顶失败：${message}。可重试。`);
+      announce(`取消置顶失败：${message}。可重试。`);
     } finally {
       busy = false;
       refreshControls();
@@ -2145,6 +2681,11 @@ export const initAdminContentOrderMode = (
   const onClick = (event: MouseEvent): void => {
     const target = event.target;
     if (!isElement(target)) return;
+    const unpinAllButton = target.closest(`[${ORDER_UNPIN_ALL_ATTR}]`);
+    if (unpinAllButton instanceof HTMLElement && root.contains(unpinAllButton)) {
+      void unpinAll();
+      return;
+    }
     const pinButton = target.closest(SELECTORS.pin);
     if (pinButton instanceof HTMLElement && root.contains(pinButton)) {
       void savePinToggle(pinButton);
@@ -2261,6 +2802,8 @@ export const initAdminContentOrderMode = (
   captureBaseline();
   renumberAll();
   updatePinButtons();
+  // 普通列表：先合并单元控件、再按 pinned 段把置顶单元移到「置顶」分区（ac-30 / 31 / 32）。
+  syncListPinLayout();
   refreshControls();
   // 保存回执晚于控件状态落地：脏徽标 / 待保存计数先归零，再把「已保存」回放出来。
   restoreAllOrderStatus();

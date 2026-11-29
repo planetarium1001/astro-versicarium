@@ -216,6 +216,7 @@ const getContentInfoActionLabel = (): string => {
   data-admin-order-item={showsOrderControls ? true : undefined}
   data-order-id={showsOrderControls ? orderKey : undefined}
   data-order-pinned={orderPinnedAttribute}
+  data-admin-content-pinned={isListMode && isPinned ? 'true' : undefined}
   data-order-entry-id={isSeriesMode ? orderEntryId ?? item.id : undefined}
   data-order-series-order={isSeriesMode && seriesOrder !== null ? String(seriesOrder) : undefined}
   data-order-title={showsOrderControls ? item.title : undefined}
@@ -311,6 +312,7 @@ const getContentInfoActionLabel = (): string => {
           class="admin-content-chip admin-content-chip--pin"
           data-admin-content-chip="pin"
           data-admin-content-row-pin
+          data-order-key={item.orderKey ?? undefined}
           title="已置顶，位于列表最前"
           hidden={!isPinned}
         >

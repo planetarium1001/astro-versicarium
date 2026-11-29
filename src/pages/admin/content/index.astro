@@ -161,7 +161,9 @@ const orderStateJson = orderSession
       revision: orderSession.revision,
       pinned: orderSession.pinned,
       order: orderSession.order,
-      dates: orderSession.dates
+      dates: orderSession.dates,
+      // ac-35：失效置顶键（引用已删除条目）只在这里有信号，客户端据此出可见提示。
+      issues: orderSession.issues
     })
   : null;
 const shouldLoadOrderScript = Boolean(

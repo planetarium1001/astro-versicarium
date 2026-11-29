@@ -85,6 +85,12 @@ export type AdminContentOrderChangeResult = {
   changed: boolean;
   written: string[];
   diff: AdminContentOrderDiff;
+  /**
+   * 自愈信息：`_order.json` 里引用了已删除条目的键（ac-35）。
+   * 顺序表是「键」而不是「条目」的集合，所以条目被删后这些键会**静默漂移失效**；
+   * 客户端据此在置顶区给出可见提示（`pinned` 本身已被自愈过滤，只剩现存键，客户端无从反推）。
+   */
+  issues: string[];
 };
 
 export class AdminContentOrderConflictError extends Error {
@@ -441,7 +447,9 @@ export const applyAdminContentOrderChange = async (
     order: nextResolved.order,
     changed,
     written,
-    diff
+    diff,
+    // 写盘之后顺序表里仍然引用了已删条目的键：客户端据此提示「N 条置顶指向的条目已不存在」。
+    issues: [...nextResolved.issues.unknownKeys]
   });
 
   const nextResolved = resolveAuthoritativeLists(request.collection, state.units, {

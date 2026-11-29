@@ -720,6 +720,14 @@ export type AdminContentOrderSession = {
   /** 每个展示单元的排序时间戳（毫秒）：取消置顶时按日期补位要用。 */
   dates: Record<string, number>;
   supportsPinned: boolean;
+  /**
+   * `_order.json` 里引用了**已删除条目**的失效键（ac-35）。
+   *
+   * `pinned` 经过 `applyContentOrder` 的自愈过滤后只剩现存键，所以失效键在本页
+   * 没有任何其它可见信号；只从 `readAdminContentOrderState().issues.unknownKeys` 透出，
+   * 由客户端渲染「N 条失效置顶」提示 + 清理入口。
+   */
+  issues: string[];
 };
 
 /**
@@ -736,7 +744,8 @@ export const loadAdminContentOrderSession = async (
     pinned: state.pinned,
     order: state.order,
     dates: Object.fromEntries(state.units.map((unit) => [unit.key, unit.date])),
-    supportsPinned: collection === 'blog'
+    supportsPinned: collection === 'blog',
+    issues: [...(state.issues.unknownKeys ?? [])]
   };
 };
 

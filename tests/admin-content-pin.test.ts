@@ -7,7 +7,9 @@ import { ADMIN_CONTENT_ACTION_COPY, ADMIN_CONTENT_ORDER_COPY } from '../src/lib/
 import {
   buildAdminContentOrderApplyRequest,
   buildAdminContentPinRequest,
+  buildAdminContentUnpinAllRequest,
   computeAdminContentPinToggle,
+  computeAdminContentUnpinAll,
   initAdminContentOrderMode
 } from '../src/scripts/admin-content/order-mode';
 
@@ -25,6 +27,7 @@ import {
 
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
 const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
+const ORDER_MODE_CSS_PATH = path.resolve('src/styles/components/admin/content/order-mode.css');
 const MEMBERSHIP_BIND_PATH = path.resolve('src/scripts/admin-content/membership-bind.ts');
 const PIN_TITLE_UNPIN = '取消置顶，按日期插回';
 const PIN_TITLE_PIN = '置顶到列表最前';
@@ -295,5 +298,473 @@ describe('admin content pin: DOM 与源码契约（ac-10）', () => {
     expect(ADMIN_CONTENT_ORDER_COPY.unsetBadge).toBe('未设置');
     // 行内「草稿」徽标使用 action copy，不再出现英文 [draft]。
     expect(ADMIN_CONTENT_ACTION_COPY.draftBadge).toBe('草稿');
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 阶段 3 置顶改版（ac-28 / ac-29 / ac-30 / ac-31 / ac-32 / ac-33 / ac-34 / ac-35）
+ *
+ * 口径：置顶的渲染单元 = `_order.json` 的一个键。
+ * - `versionGroup:<x>` = 组头 + 成员行，但置顶控件只有 1 枚，且必须在 `<details>` 之外；
+ * - 置顶区 = 把单元**移动**到独立分隔标题下（不是再渲染一遍，行数不变）；
+ * - 图形与 `aria-pressed` 同源这条完全由 CSS 承担（不写 JS），因此用源码契约断言。
+ * ------------------------------------------------------------------ */
+
+describe('admin content pin: 一键取消全部置顶（ac-34）', () => {
+  const PINNED_STATE = {
+    revision: 'rev-unpin-all',
+    pinned: ['slug:c', 'slug:a'],
+    order: ['slug:b'],
+    dates: { 'slug:a': 300, 'slug:b': 200, 'slug:c': 100 }
+  };
+
+  it('pinned 段逐个按日期插回 order 段；手工顺序不丢、不重复', () => {
+    const next = computeAdminContentUnpinAll(PINNED_STATE);
+    expect(next).not.toBeNull();
+    // c（最旧）→ a（最新）：先插 c 落在 b 之后，再插 a 落在最前。
+    expect(next!.pinned).toEqual([]);
+    expect(next!.order).toEqual(['slug:a', 'slug:b', 'slug:c']);
+    // 并集齐备：服务端的「pinned + order 必须是全部键的排列」天然通过。
+    expect([...next!.pinned, ...next!.order].sort())
+      .toEqual(['slug:a', 'slug:b', 'slug:c']);
+  });
+
+  it('请求体走 apply（不是 reset）：reset 会连手工顺序一起清掉', () => {
+    const request = buildAdminContentUnpinAllRequest({
+      collection: 'blog',
+      state: PINNED_STATE
+    });
+    expect(request).toEqual({
+      collection: 'blog',
+      operation: 'apply',
+      revision: 'rev-unpin-all',
+      pinned: [],
+      order: ['slug:a', 'slug:b', 'slug:c']
+    });
+  });
+
+  it('没有置顶 / projects 没有置顶段时返回 null（不发空请求）', () => {
+    expect(computeAdminContentUnpinAll({ ...PINNED_STATE, pinned: [] })).toBeNull();
+    expect(buildAdminContentUnpinAllRequest({
+      collection: 'blog',
+      state: { ...PINNED_STATE, pinned: [] }
+    })).toBeNull();
+    expect(buildAdminContentUnpinAllRequest({
+      collection: 'projects',
+      state: PINNED_STATE
+    })).toBeNull();
+  });
+
+  it('脏数据兜底：真出现在 order 段里的置顶键不会被插第二遍', () => {
+    const next = computeAdminContentUnpinAll({
+      revision: 'rev',
+      pinned: ['slug:b'],
+      order: ['slug:a', 'slug:b'],
+      dates: { 'slug:a': 300, 'slug:b': 200 }
+    });
+    expect(next!.order).toEqual(['slug:a', 'slug:b']);
+  });
+});
+
+describe('admin content pin: 展示单元控件与置顶区（ac-30 / ac-31 / ac-32）', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const jsonResponse = (status: number, body: unknown): Response =>
+    ({ ok: status >= 200 && status < 300, status, json: async () => body }) as unknown as Response;
+
+  type ListState = {
+    revision: string;
+    pinned: string[];
+    order: string[];
+    dates: Record<string, number>;
+    issues?: string[];
+  };
+
+  /** 列表页真实结构的缩略版：两个 subhead + 3 行独立文章 + 1 个版本组（2 个成员行）。 */
+  const buildListFixture = (
+    options: { pinned?: string[]; issues?: string[]; filtered?: boolean } = {}
+  ): ListState => {
+    const pinned = [...(options.pinned ?? [])];
+    const order = ['slug:a', 'slug:b', 'slug:c', 'versionGroup:g1']
+      .filter((key) => !pinned.includes(key));
+    const state: ListState = {
+      revision: 'rev-list-1',
+      pinned,
+      order,
+      dates: { 'slug:a': 300, 'slug:b': 200, 'slug:c': 100, 'versionGroup:g1': 250 },
+      ...(options.issues ? { issues: options.issues } : {})
+    };
+    const pinButton = (key: string, title: string): string => `
+      <button type="button" class="admin-content-pin-toggle" data-admin-content-pin
+        data-order-key="${key}" data-order-title="${title}" data-pinned="false" aria-pressed="false"
+        aria-label="置顶 ${title}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h1v1H0z" fill="none" stroke="currentColor" /></svg>
+        <span class="admin-sr-only">置顶</span>
+      </button>`;
+    const row = (key: string, title: string): string => `
+      <li class="admin-content-item" data-admin-content-item>
+        <p class="admin-content-row-meta">2026-11-2${key.endsWith('a') ? '3' : '2'}</p>
+        <div class="admin-content-item__title-row">
+          <span class="admin-content-row-title" data-admin-content-row-title>${title}</span>
+          <span class="admin-content-chip admin-content-chip--pin" data-admin-content-row-pin
+            data-order-key="${key}" hidden>置顶</span>
+          ${pinButton(key, title)}
+        </div>
+      </li>`;
+    document.body.innerHTML = `
+      <section id="root" data-admin-content-root
+        data-admin-content-collection="blog"
+        data-admin-order-collection="blog"
+        data-admin-order-endpoint="/api/admin/content/order/"
+        data-admin-entry-endpoint="/api/admin/content/entry/"
+        data-admin-order-state='${JSON.stringify(state)}'>
+        <p role="status" aria-live="polite" aria-atomic="true" data-admin-order-announcer></p>
+        ${options.filtered ? '<span class="admin-content-filter-summary__count">2</span>' : ''}
+        <ol class="admin-content-list">
+          <li class="admin-content-list-subhead" data-admin-content-subhead="standalone">
+            <span class="admin-content-list-subhead__label">独立文章</span>
+            <span class="admin-content-list-subhead__count">· 3 篇</span>
+          </li>
+          ${row('slug:a', 'Alpha')}
+          ${row('slug:b', 'Bravo')}
+          ${row('slug:c', 'Charlie')}
+          <li class="admin-content-list-subhead" data-admin-content-subhead="version-group">
+            <span class="admin-content-list-subhead__label">版本组</span>
+            <span class="admin-content-list-subhead__count">· 1 个版本组</span>
+          </li>
+          <li class="admin-content-series" data-admin-content-version-group="g1">
+            <details class="admin-content-series-details">
+              <summary class="admin-content-series-head">
+                <strong class="admin-content-series-head__name">演示修订</strong>
+              </summary>
+              <ol class="admin-content-series-versions">
+                ${row('versionGroup:g1', '演示修订 v2')}
+                ${row('versionGroup:g1', '演示修订 v1')}
+              </ol>
+            </details>
+          </li>
+        </ol>
+      </section>`;
+    return state;
+  };
+
+  const listOf = (): HTMLElement => document.querySelector('ol.admin-content-list') as HTMLElement;
+  const pinButtons = (): HTMLElement[] =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-admin-content-pin]'));
+  const pinnedSection = (): HTMLElement | null =>
+    document.querySelector('[data-admin-pinned-section]');
+  const filteredPinCounts = (): Record<string, number> =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-admin-content-pin]')).reduce<Record<string, number>>(
+      (acc, element) => {
+        const key = element.getAttribute('data-order-key') ?? '';
+        acc[key] = (acc[key] ?? 0) + 1;
+        return acc;
+      },
+      {}
+    );
+
+  it('版本组：1 个键 1 枚控件，且控件在 `</details>` 之外（ac-30 / ac-31）', () => {
+    buildListFixture();
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    const group = document.querySelector('[data-admin-content-version-group]') as HTMLElement;
+    const buttons = Array.from(group.querySelectorAll<HTMLElement>('[data-admin-content-pin]'));
+    expect(buttons).toHaveLength(1);
+    const [button] = buttons;
+    // ac-31：折叠壳里的按钮 rect 恒为 0×0（改前 4/14 个按钮点不到）。
+    expect(button!.closest('details')).toBeNull();
+    const details = group.querySelector('details') as HTMLElement;
+    const host = group.querySelector('[data-admin-content-series-pin]') as HTMLElement;
+    expect(host.parentElement).toBe(group);
+    expect(Array.from(group.children).indexOf(host))
+      .toBeGreaterThan(Array.from(group.children).indexOf(details));
+    // 整组控件的可访问名是组名，而不是第一个成员的标题。
+    expect(button!.getAttribute('aria-label')).toBe('置顶 演示修订');
+    expect(button!.getAttribute('data-order-title')).toBe('演示修订');
+    expect(button!.getAttribute('data-order-key')).toBe('versionGroup:g1');
+    expect(host.textContent).toContain('置顶');
+  });
+
+  it('置顶区：单元移动到独立标题下、源分区计数同步、行级有视觉标记（ac-32）', () => {
+    buildListFixture({ pinned: ['slug:c'] });
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    const list = listOf();
+    const section = pinnedSection();
+    expect(section).not.toBeNull();
+    expect(list.firstElementChild).toBe(section);
+    expect(section!.getAttribute('data-admin-content-subhead')).toBe('pinned');
+    expect(section!.textContent).toContain('置顶');
+    expect(section!.textContent).toContain('· 1 篇');
+
+    // 置顶单元紧跟分隔标题，且仍然是同一行实例（不是复制一份）。
+    const firstUnit = section!.nextElementSibling as HTMLElement;
+    expect(firstUnit.querySelector('[data-order-key="slug:c"]')).not.toBeNull();
+    expect(firstUnit.getAttribute('data-admin-content-pinned')).toBe('true');
+
+    // 行数不变：3 行独立文章 + 2 行版本成员 = 5 行（置顶只是搬家）。
+    expect(list.querySelectorAll('li.admin-content-item')).toHaveLength(5);
+    // 源分区计数跟着减一（否则「· 3 篇」下面只有 2 行）。
+    const standaloneHead = list.querySelector('[data-admin-content-subhead="standalone"]') as HTMLElement;
+    expect(standaloneHead.querySelector('.admin-content-list-subhead__count')?.textContent).toBe('· 2 篇');
+    // 置顶行的 chip 常驻 DOM、只切 hidden。
+    const chip = firstUnit.querySelector('[data-admin-content-row-pin]') as HTMLElement;
+    expect(chip.hidden).toBe(false);
+    // 未置顶行没有行级标记。
+    expect(document.querySelector('[data-order-key="slug:a"]')?.closest('li')?.hasAttribute('data-admin-content-pinned'))
+      .toBe(false);
+    // 承重墙：置顶区 / 组控件**绝不**带 `data-admin-order-unit`（`belongsToUnit` 要求同一祖先内 ≤1，
+    // 而 `applyServerState` 会按 `_order.json` 静默重排 unit 并记成基线）。
+    expect(document.querySelectorAll('[data-admin-order-unit]')).toHaveLength(0);
+  });
+
+  it('版本组单元置顶：整个组外壳（同一个 details 实例）移动，不复制成员行', () => {
+    buildListFixture({ pinned: ['versionGroup:g1'] });
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    const list = listOf();
+    const section = pinnedSection()!;
+    expect(section.nextElementSibling).toBe(document.querySelector('[data-admin-content-version-group]'));
+    const group = document.querySelector('[data-admin-content-version-group]') as HTMLElement;
+    expect(group.getAttribute('data-admin-content-pinned')).toBe('true');
+    // `_order.json` 只有 1 个键 → 列表里只有 1 个组实例、2 个成员行（没有第 2 份）。
+    expect(document.querySelectorAll('[data-admin-content-version-group]')).toHaveLength(1);
+    expect(document.querySelectorAll('li.admin-content-item')).toHaveLength(5);
+    expect(group.querySelectorAll('[data-admin-content-pin]')).toHaveLength(1);
+    expect(list.querySelectorAll('[data-admin-content-pin]')).toHaveLength(4);
+  });
+
+  it('取消置顶后单元回到原分区、置顶区消失（ac-32 / ac-34 的落位）', async () => {
+    buildListFixture({ pinned: ['slug:c'] });
+    const fetchMock = vi.fn(async () => jsonResponse(200, {
+      ok: true,
+      result: { revision: 'rev-list-2', pinned: [], order: ['slug:a', 'slug:b', 'slug:c', 'versionGroup:g1'], changed: true }
+    }));
+    initAdminContentOrderMode({ root: document, fetchImpl: fetchMock as unknown as typeof fetch });
+
+    (document.querySelector('[data-admin-unpin-all]') as HTMLElement).click();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.operation).toBe('apply');
+    expect(body.pinned).toEqual([]);
+    // 取消置顶是「按日期插回」，不是「回到原位」：c 日期最旧 → 落到 order 段末位。
+    expect(body.order).toEqual(['slug:a', 'slug:b', 'versionGroup:g1', 'slug:c']);
+
+    await vi.waitFor(() => expect(pinnedSection()).toBeNull());
+    // 行回到「独立文章」分区里，且不再有行级置顶标记。
+    const standaloneHead = listOf().querySelector('[data-admin-content-subhead="standalone"]') as HTMLElement;
+    const sectionRows = Array.from(listOf().children).slice(
+      Array.from(listOf().children).indexOf(standaloneHead) + 1
+    ) as HTMLElement[];
+    expect(sectionRows.slice(0, 3).map((row) => row.querySelector('[data-admin-content-row-title]')?.textContent))
+      .toEqual(['Alpha', 'Bravo', 'Charlie']);
+    expect(document.querySelectorAll('[data-admin-content-pinned="true"]')).toHaveLength(0);
+    expect(standaloneHead.querySelector('.admin-content-list-subhead__count')?.textContent).toBe('· 3 篇');
+  });
+
+  it('置顶键不在本页时不当成失效键（筛选 / 分页不得产生假警报）', () => {
+    // 先把 pinned 里放一个本页没有的键：整集合都在本页时算失效键，有筛选时不算。
+    const build = (filtered: boolean): void => {
+      buildListFixture({ filtered });
+      const root = document.querySelector('#root') as HTMLElement;
+      const state = JSON.parse(root.getAttribute('data-admin-order-state') ?? '{}');
+      root.setAttribute('data-admin-order-state', JSON.stringify({
+        ...state,
+        pinned: [...state.pinned, 'slug:not-on-this-page']
+      }));
+    };
+
+    build(false);
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+    expect((document.querySelector('[data-admin-order-issue]') as HTMLElement).hidden).toBe(false);
+    expect((document.querySelector('[data-admin-order-issue]') as HTMLElement).textContent)
+      .toContain('slug:not-on-this-page');
+
+    document.body.innerHTML = '';
+    build(true);
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+    if (pinnedSection()) {
+      const issue = document.querySelector('[data-admin-order-issue]') as HTMLElement | null;
+      expect(issue === null || issue.hidden).toBe(true);
+    }
+  });
+
+  it('服务端给了权威 issues（空数组）时不再用 DOM 兜底：不误报失效键', () => {
+    // SSR 现在总带 `issues`（content.ts 的 unknownKeys 透出）。字段存在即权威口径：
+    // 即便某个 pinned 键在本页找不到单元（筛选 / 分页 / 旧 DOM），也不该报「条目已不存在」。
+    buildListFixture({ issues: [] });
+    const root = document.querySelector('#root') as HTMLElement;
+    const state = JSON.parse(root.getAttribute('data-admin-order-state') ?? '{}');
+    root.setAttribute('data-admin-order-state', JSON.stringify({
+      ...state,
+      pinned: ['slug:not-on-this-page']
+    }));
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    const issue = document.querySelector('[data-admin-order-issue]') as HTMLElement | null;
+    expect(issue === null || issue.hidden).toBe(true);
+  });
+
+  it('重复初始化幂等：dev HMR 重放后仍是 1 个单元 1 枚控件、1 个置顶区', () => {
+    buildListFixture({ pinned: ['slug:c'] });
+    const teardown = initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+    teardown();
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    expect(document.querySelectorAll('[data-admin-pinned-section]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-admin-content-series-pin]')).toHaveLength(1);
+    expect(document.querySelectorAll('li.admin-content-item')).toHaveLength(5);
+    const group = document.querySelector('[data-admin-content-version-group]') as HTMLElement;
+    expect(group.querySelectorAll('[data-admin-content-pin]')).toHaveLength(1);
+    expect(filteredPinCounts()).toEqual({
+      'slug:a': 1, 'slug:b': 1, 'slug:c': 1, 'versionGroup:g1': 1
+    });
+  });
+
+  it('失效置顶键：置顶区给出提示，即使 0 条有效置顶也不会整块消失（ac-35）', () => {
+    buildListFixture({ issues: ['slug:deleted-entry'] });
+    initAdminContentOrderMode({ root: document, fetchImpl: vi.fn() as unknown as typeof fetch });
+
+    const issue = document.querySelector('[data-admin-order-issue]') as HTMLElement;
+    expect(issue).not.toBeNull();
+    expect(issue.hidden).toBe(false);
+    expect(issue.textContent).toContain('1 条置顶');
+    expect(issue.textContent).toContain('slug:deleted-entry');
+    // 0 条有效置顶时置顶区仍在（否则提示无处可去）：计数为 0，「全部取消」隐藏。
+    expect(pinnedSection()).not.toBeNull();
+    expect((pinnedSection() as HTMLElement).textContent).toContain('· 0 篇');
+    expect((document.querySelector('[data-admin-unpin-all]') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('服务端回传的失效键写回快照后立刻可见（ac-35 的第二条通路）', async () => {
+    // 页面加载时没有失效键；一次写盘后服务端把 unknownKeys 回传（content-order-api 的 issues），
+    // 客户端把它写回 data-admin-order-state 并渲染提示——不需要刷新。
+    buildListFixture({ pinned: ['slug:c'] });
+    const fetchMock = vi.fn(async () => jsonResponse(200, {
+      ok: true,
+      result: {
+        revision: 'rev-list-3',
+        pinned: [],
+        order: ['slug:a', 'slug:b', 'slug:c', 'versionGroup:g1'],
+        changed: true,
+        issues: ['slug:2026-08-12-publish-check']
+      }
+    }));
+    initAdminContentOrderMode({ root: document, fetchImpl: fetchMock as unknown as typeof fetch });
+
+    expect((document.querySelector('[data-admin-order-issue]') as HTMLElement).hidden).toBe(true);
+    (document.querySelector('[data-admin-unpin-all]') as HTMLElement).click();
+    await vi.waitFor(() => {
+      const issue = document.querySelector('[data-admin-order-issue]') as HTMLElement;
+      expect(issue.hidden).toBe(false);
+      expect(issue.textContent).toContain('slug:2026-08-12-publish-check');
+    });
+    const state = JSON.parse(
+      (document.querySelector('#root') as HTMLElement).getAttribute('data-admin-order-state') ?? '{}'
+    );
+    expect(state.issues).toEqual(['slug:2026-08-12-publish-check']);
+  });
+
+  it('成功 / 网络失败 / 409 各给一处可见提示（ac-33）', async () => {
+    buildListFixture();
+    const statuses: { state: string; text: string }[] = [];
+    const onStatus = (event: Event): void => {
+      const detail = (event as CustomEvent<{ state: string; text: string }>).detail;
+      if (detail.text) statuses.push({ state: detail.state, text: detail.text });
+    };
+    window.addEventListener('admin-content:status', onStatus);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(200, {
+        ok: true,
+        result: { revision: 'rev-2', pinned: ['slug:a'], order: ['slug:b', 'slug:c', 'versionGroup:g1'], changed: true }
+      }))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(jsonResponse(409, {
+        ok: false,
+        errors: ['顺序已在其他窗口或文件中改动，已拒绝覆盖，请刷新最新顺序后重试'],
+        conflict: { collection: 'blog', revision: 'rev-3', pinned: ['slug:b'], order: ['slug:a', 'slug:c', 'versionGroup:g1'] }
+      }));
+    initAdminContentOrderMode({ root: document, fetchImpl: fetchMock as unknown as typeof fetch });
+
+    const button = (): HTMLElement =>
+      document.querySelector('[data-admin-content-pin][data-order-key="slug:a"]') as HTMLElement;
+
+    button().click();
+    await vi.waitFor(() => expect(statuses.some((item) => item.state === 'ok')).toBe(true));
+    expect(statuses.find((item) => item.state === 'ok')?.text).toContain('已置顶');
+
+    button().click();
+    await vi.waitFor(() => expect(statuses.some((item) => item.state === 'error')).toBe(true));
+    expect(statuses.find((item) => item.state === 'error')?.text).toContain('置顶失败');
+
+    button().click();
+    await vi.waitFor(() => expect(statuses.some((item) => item.state === 'warn')).toBe(true));
+    expect(statuses.find((item) => item.state === 'warn')?.text).toContain('顺序已在其他窗口');
+
+    window.removeEventListener('admin-content:status', onStatus);
+  });
+
+  it('写盘期间禁用置顶控件（ac-33 的在飞行）：连点不会再被静默丢弃', async () => {
+    buildListFixture();
+    let release: ((value: Response) => void) | null = null;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }));
+    initAdminContentOrderMode({ root: document, fetchImpl: fetchMock as unknown as typeof fetch });
+
+    const button = document.querySelector('[data-admin-content-pin][data-order-key="slug:a"]') as HTMLElement;
+    button.click();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(pinButtons().every((item) => item.hasAttribute('disabled'))).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+
+    release!(jsonResponse(200, {
+      ok: true,
+      result: { revision: 'rev-2', pinned: ['slug:a'], order: ['slug:b', 'slug:c', 'versionGroup:g1'], changed: true }
+    }));
+    await vi.waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('admin content pin: 图标同步与命中区（ac-28 / ac-29）', () => {
+  it('图形与 aria-pressed 同源：CSS 双向覆盖 SSR 呈现属性，JS 不碰 fill', async () => {
+    const [css, source] = await Promise.all([
+      readFile(ORDER_MODE_CSS_PATH, 'utf8'),
+      readFile(ORDER_MODE_PATH, 'utf8')
+    ]);
+    // ac-28：改前 14 枚图钉全是 svgFill:none，而同屏 4 枚 aria-pressed=true（空心钉 + 已置顶）。
+    expect(css).toMatch(/\.admin-content-pin-toggle\[aria-pressed="true"\] path \{\s*fill: currentColor;/u);
+    expect(css).toMatch(/\.admin-content-pin-toggle\[aria-pressed="false"\] path \{\s*fill: none;/u);
+    // 不写 JS：客户端只改 aria-pressed / data-pinned，图形由 CSS 决定（无竞态）。
+    expect(source).not.toContain("setAttribute('fill'");
+  });
+
+  it('对比度 ≥3:1：控件用 --muted（亮 7.57:1），不是 2.50:1 的 --faint', async () => {
+    const css = await readFile(ORDER_MODE_CSS_PATH, 'utf8');
+    const block = /\.admin-content-pin-toggle \{[^}]*\}/u.exec(css)?.[0] ?? '';
+    expect(block).toContain('color: var(--muted);');
+    expect(block).not.toContain('color: var(--faint);');
+  });
+
+  it('命中区 ≥44px：::before 覆盖层 48px 宽、且垂直方向锁在行内（不越界到邻行）', async () => {
+    const css = await readFile(ORDER_MODE_CSS_PATH, 'utf8');
+    const overlay = /\.admin-content-pin-toggle::before \{[^}]*\}/u.exec(css)?.[0] ?? '';
+    // 视觉盒 24px + 左右各 12px = 48px（改前 22px）。
+    expect(overlay).toContain('inset-inline: -12px;');
+    // 上下各 8px = 40px = 行高：行高 40px 时越界 2px 就会点到邻行的按钮。
+    expect(overlay).toContain('inset-block: -8px;');
+    // 触摸端已有 44px 盒，不再叠覆盖层。
+    expect(css).toContain('.admin-content-pin-toggle::before');
+    expect(css).toMatch(/@media \(pointer: coarse\) \{[\s\S]*?\.admin-content-pin-toggle::before \{\s*content: none;/u);
+  });
+
+  it('ContentRow 源码契约：行级置顶标记 + chip 携带键（置顶区与行级视觉都依赖它）', async () => {
+    const source = await readFile(CONTENT_ROW_PATH, 'utf8');
+    expect(source).toContain("data-admin-content-pinned={isListMode && isPinned ? 'true' : undefined}");
+    expect(source).toContain('data-order-key={item.orderKey ?? undefined}');
   });
 });
