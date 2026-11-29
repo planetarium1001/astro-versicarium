@@ -294,3 +294,122 @@ describe('拖拽浮层克隆行的栅格兜底（空色块回归）', () => {
     expect(consoleCss).toContain('var(--admin-content-action-inline-size, 86px)');
   });
 });
+
+/**
+ * 阶段 1「列表几何包」的源码契约（ac-8/9/10/11/12/14/18）。
+ * 真实几何由 fenced 浏览器实测取证（1440/768/561/560/390 五档）；这里锁的是
+ * 「一旦被改回去就必然打红」的那几行声明，避免下一个人顺手把 max-content / 竖线 / 12px 写回来。
+ */
+describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）', () => {
+  /** 按媒体查询链取声明（null = 只在顶层规则里找）。 */
+  const declarationIn = (
+    rules: ParsedRule[],
+    selector: string,
+    property: string,
+    media: string | null = null
+  ): string | undefined => {
+    const matches = rules.filter((rule) => rule.selectors.includes(selector)
+      && (media === null ? rule.media.length === 0 : rule.media.includes(media)));
+    const values = matches
+      .map((rule) => declarationsOf(rule.body).get(property))
+      .filter((value): value is string => value !== undefined);
+    return values.at(-1);
+  };
+  const normalized = (value: string | undefined): string => (value ?? '').replace(/\s+/gu, ' ').trim();
+  const NARROW = '@media (max-width: 560px)';
+
+  it('ac-10 日期列固定 64px：三处栅格 + 拖拽浮层克隆行都不再是 max-content', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    // 普通列表行：复选框 16 / 日期 64 / 标题 1fr / 行操作 max-content。
+    expect(normalized(declarationIn(rules, '.admin-content-item', 'grid-template-columns')))
+      .toBe('16px 64px minmax(0, 1fr) max-content');
+    // 排序行：把手 20 / 位次 28 / 日期 64 / 标题 1fr。
+    expect(normalized(declarationIn(rules, '.admin-content-item--order', 'grid-template-columns')))
+      .toBe('20px 28px 64px minmax(0, 1fr)');
+    // 系列成员行：日期 64 + 行操作列（兜底 86px 必须保留，浮层克隆行靠它不塌）。
+    expect(normalized(declarationIn(rules, '.admin-content-item--series-list', 'grid-template-columns')))
+      .toBe('20px 28px 64px minmax(0, 1fr) var(--admin-content-action-inline-size, 86px)');
+    // 浮层克隆行：order-mode.css 的 `.admin-content-drag-ghost .admin-content-item` 在这三列里
+    // 把日期写回 max-content；console.css 用高特异度把它钉回 64px（否则浮层日期列会抖 4.37px）。
+    expect(normalized(declarationIn(rules, '.admin-content-drag-ghost .admin-content-item.admin-content-item--order', 'grid-template-columns')))
+      .toBe('20px 64px minmax(0, 1fr)');
+  });
+
+  it('ac-9 分组范围不再有竖线、成员行缩进归零（列轴与独立行同一条）', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    expect(normalized(declarationIn(rules, '.admin-content-series-versions', 'border-left'))).toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-series-versions', 'margin'))).toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-series-versions', 'padding'))).toBe('0');
+    // 窄屏也不许再把缩进加回来（改前 560 块里有一份 margin-inline-start 覆盖）。
+    expect(declarationIn(rules, '.admin-content-series-versions', 'margin-inline-start', NARROW)).toBeUndefined();
+    expect(declarationIn(rules, '.admin-content-series-versions', 'padding-inline-start', NARROW)).toBeUndefined();
+    expect(declarationIn(rules, '.admin-content-series-versions', 'border-left-width', NARROW)).toBeUndefined();
+  });
+
+  it('ac-11 行高归一：细指针下把手 28px → 26px（42px 行 → 40px），粗指针命中区不动', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+    const FINE = '@media (pointer: fine)';
+
+    for (const selector of [
+      '.admin-content-item--order .admin-content-order-grip',
+      '.admin-content-item--series-list .admin-content-order-grip'
+    ]) {
+      expect(normalized(declarationIn(rules, selector, 'block-size', FINE)), selector).toBe('26px');
+    }
+    // 粗指针的 44px 命中区只由 order-mode.css 提供，这里不得插一脚。
+    expect(rules.some((rule) => rule.media.includes('@media (pointer: coarse)')
+      && rule.selectors.includes('.admin-content-order-grip')
+      && declarationsOf(rule.body).get('block-size') === '26px')).toBe(false);
+  });
+
+  it('ac-12 版本组组头吸顶：sticky + top:0 + 不透明底 + z-index 低于侧栏 40', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'position'))).toBe('sticky');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'inset-block-start'))).toBe('0');
+    const zIndex = Number(normalized(declarationIn(rules, '.admin-content-series-head', 'z-index')));
+    expect(Number.isFinite(zIndex), '组头 z-index 必须是数字').toBe(true);
+    expect(zIndex).toBeLessThan(40); // layout.css body.admin-page .sidebar { z-index: 40 }
+    expect(zIndex).toBeGreaterThan(0);
+    // 吸顶必须有底：透明底会让下一行从组头底下透出来。
+    const background = normalized(declarationIn(rules, '.admin-content-series-head', 'background'));
+    expect(background).toBe('var(--bg)');
+  });
+
+  it('ac-14 组头名称 13px（--admin-text-sm）+ 行盒收紧，组头高不超过 40.25', async () => {
+    const [consoleCss, shellCss] = await Promise.all([
+      readFile(CONSOLE_CSS_PATH, 'utf8'),
+      readFile(SHELL_CSS_PATH, 'utf8')
+    ]);
+    const rules = parseCssRules(consoleCss);
+
+    const nameToken = tokenOf(getDeclaration(rules, '.admin-content-series-head__name', 'font-size'));
+    expect(nameToken).toBe('--admin-text-sm');
+    expect(readFontTokenPx(shellCss, nameToken)).toBe(13);
+    // 行盒不收紧的话 13px × 1.5 会把组头从 40.25 顶到 41.25（实测）。
+    const lineHeight = Number(normalized(declarationIn(rules, '.admin-content-series-head__name', 'line-height')));
+    expect(Number.isFinite(lineHeight)).toBe(true);
+    expect(lineHeight).toBeLessThanOrEqual(1.2);
+    // 组头上下内距 10px + 内容行 19.25px + 1px 强分隔线 = 40.25px（上界）。
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'padding'))).toBe('10px var(--admin-row-table-padding-inline)');
+  });
+
+  it('ac-18 窄屏组头不折行：基线对齐 + 摘要可收缩 + 电话宽度让计数/滑块让位', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'align-items', NARROW))).toBe('baseline');
+    // 摘要允许收缩（否则 flex 会先整块换行，组头 40.25 → 57.19）。
+    expect(normalized(declarationIn(rules, '.admin-content-series-head__meta', 'min-width', NARROW))).toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head__digest', 'min-inline-size', NARROW))).toBe('0');
+    // 窄屏（折叠 + 展开）都不再显示 slug：展开态保留 slug 会让 561–390 的组头折成 2–3 行。
+    expect(normalized(declarationIn(rules, '.admin-content-series-head__series', 'display', NARROW))).toBe('none');
+    // 索引带窄屏只留「名称 + 链接 / 摘要」，slug 隐藏（与组头同一口径）。
+    expect(normalized(declarationIn(rules, '.admin-content-series-index__slug', 'display', NARROW))).toBe('none');
+
+    const PHONE = '@media (max-width: 444px)';
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'flex-wrap', PHONE))).toBe('nowrap');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head__count', 'display', PHONE))).toBe('none');
+  });
+});

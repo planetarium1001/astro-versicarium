@@ -67,10 +67,21 @@
   gap: 4px 12px;
   min-width: 0;
   padding: 10px var(--admin-row-table-padding-inline);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  /* 分组范围改由「上方一条更重的线」表达（ac-9 的竖线语法已删除）。
+     原 border-bottom 与行虚线同色同宽（实测 1.03:1，等于不可辨），
+     换成 --admin-border-strong 后是列表里唯一的强分隔线（ac-37 的全仓线色收敛仍归阶段 4）。 */
+  border-top: 1px solid var(--admin-border-strong);
+  border-bottom: 0;
   color: var(--text);
   cursor: pointer;
   list-style: none;
+  /* 吸顶（ac-12）：滚动到组中部时钉在视口顶，滚过组时被 li 底边顶出。
+     z-index 6 < 侧栏 40（layout.css: `body.admin-page .sidebar`），> 行内元素。 */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 6;
+  /* 吸顶时必须不透明：否则下一行会从组头底下透出来（--bg 与 body 底色同值）。 */
+  background: var(--bg);
 }
 
 /* 去掉 summary 的原生三角 marker，统一用右侧 chevron。 */
@@ -98,16 +109,20 @@
   min-width: 0;
 }
 
-/* 组头名称：比行标题小一档、重一档，只表达「容器标签」，不再与行标题抢同一层级。 */
+/* 组头名称：比行标题小一档、重一档，只表达「容器标签」，不再与行标题抢同一层级。
+   ac-14：12px → 13px（--admin-text-sm），字重必须恰好 600；
+   行盒同时从 1.5 收到 1.15，否则 13px × 1.5 会把组头从 40.25 顶到 41.25，越过 ac-14 的上界。 */
 .admin-content-series-head__name {
   color: var(--text);
-  font-size: var(--admin-text-xs);
+  font-size: var(--admin-text-sm);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.15;
 }
 
+/* 组头 slug（D1）：与索引带 slug 统一用 --admin-text-muted。
+   改前用 --faint（实测 #a8a29e / 2.50:1），同一个「标识」元素在组头与索引带里是两种灰。 */
 .admin-content-series-head__series {
-  color: var(--faint);
+  color: var(--admin-text-muted);
   font-family: var(--font-mono);
   font-size: var(--admin-text-2xs);
   overflow-wrap: anywhere;
@@ -121,7 +136,7 @@
 }
 
 .admin-content-series-head__count {
-  color: var(--faint);
+  color: var(--admin-text-muted);
   font-size: var(--admin-text-2xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -140,11 +155,21 @@
   white-space: nowrap;
 }
 
+/* 折叠箭头（D2）：改前实测墨迹 8×5、2.50:1，折叠态几乎看不出可展开。
+   图标盒 14 → 16px，颜色 --faint → --admin-text-muted。
+   AdminIcon 的 size={14} 在 .astro 里（不在本单元写入域），所以用 CSS 覆盖 SVG 的呈现属性。 */
 .admin-content-series-head__chevron {
   display: inline-flex;
   align-items: center;
-  color: var(--faint);
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--admin-text-muted);
   transition: transform 160ms ease, color 160ms ease;
+}
+
+.admin-content-series-head__chevron svg {
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .admin-content-series-details[open] > .admin-content-series-head .admin-content-series-head__chevron {
@@ -160,13 +185,22 @@
   display: none;
 }
 
-/* 版本组 → 版本层级：左侧竖线 + 缩进；版本行自身保持普通行样式。 */
+/* 折叠态隐藏 slug（ac-18 的必要条件）：390 下 4 个组头从 61.5px 回到 40.25px。
+   展开后 slug 回来，组头行数上界为 2 行。 */
+.admin-content-series-details:not([open]) > .admin-content-series-head .admin-content-series-head__series {
+  display: none;
+}
+
+/* 版本组 → 版本层级：成员行与独立行共用同一条列轴（ac-8）。
+   竖线已删除（ac-9：实测与组头底边同色同宽 1.03:1，两端都不对齐基线，390 下还跑到文字左侧），
+   缩进归零（改前 margin-inline-start 18px + padding 10px + border 1px = 29px，
+   实测版本成员标题 x = 432.73/434.92，独立行 401.55–405.92）。 */
 .admin-content-series-versions {
   display: grid;
   min-width: 0;
-  margin: 0 0 4px calc(var(--admin-row-table-padding-inline) + 6px);
-  padding: 0 0 0 10px;
-  border-left: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  margin: 0;
+  padding: 0;
+  border-left: 0;
   list-style: none;
   gap: 0;
 }
@@ -478,7 +512,9 @@
 
 .admin-content-item {
   display: grid;
-  grid-template-columns: 16px max-content minmax(0, 1fr) max-content;
+  /* 日期列固定 64px（ac-10）：max-content 会随比例数字抖动（实测 59.55/61.73/63.92，
+     差 4.375px → 同类行标题 x 出现 3 个值）。64px = 实测最大值 63.92 + 余量。 */
+  grid-template-columns: 16px 64px minmax(0, 1fr) max-content;
   gap: 10px 14px;
   align-items: center;
   min-width: 0;
@@ -935,18 +971,29 @@
       "panel panel panel panel";
   }
 
+  /* 组头（ac-18）：折行时按基线对齐（flex-start 会额外多出 2px），间距收紧；
+     缩进已在基础层归零，窄屏不再需要覆盖。
+     摘要允许收缩：长版本名 + 长日期不该把组头顶成两行。 */
   .admin-content-series-head {
-    align-items: flex-start;
+    align-items: baseline;
     gap: 2px 8px;
   }
 
   .admin-content-series-head__meta {
+    flex: 0 1 auto;
     gap: 6px;
+    min-width: 0;
   }
 
-  .admin-content-series-versions {
-    margin-inline-start: calc(var(--admin-row-table-padding-inline) - 4px);
-    padding-inline-start: 6px;
+  .admin-content-series-head__digest {
+    min-inline-size: 0;
+  }
+
+  /* 窄屏（折叠 + 展开）都不再显示 slug，与索引带同一口径（slug 是低频技术标识）。
+     只藏折叠态不够：展开态把 slug 放回来后，561–390 的组头会折成 2–3 行
+     （实测 561 63.5 / 560 61.5 / 390 80.44），展开瞬间还会把下面的行整体推下去。 */
+  .admin-content-series-head__series {
+    display: none;
   }
 
   /* 窄屏行改为纵向排列，避免日期 / 标题 / 操作互相挤压。 */
@@ -1385,18 +1432,37 @@
 /* 手工排序 / 系列视图行：把手 / 位次 / 日期 / 标题，无复选框列与操作列。
    普通列表的四列栅格（16px 复选框 + meta + 标题 + 操作）在这些模式下让位给把手与位次。 */
 .admin-content-item--order {
-  grid-template-columns: 20px 28px max-content minmax(0, 1fr);
+  grid-template-columns: 20px 28px 64px minmax(0, 1fr);
   gap: 6px 10px;
 }
 
 /* 列表里的「内容系列」成员行：把手 + 位次 + 日期 + 标题 + 行操作（编辑 / 更多）。
    比 ?series= 系列视图多一列操作，因此单独给栅格，不挤占排序模式的四列。 */
 .admin-content-item--series-list {
-  /* 兜底 86px：拖拽浮层里的克隆行挂在 <body> 下，拿不到 .admin-content-module 上的
+  /* 日期列与其它两处栅格同源 64px（ac-10）。
+     兜底 86px：拖拽浮层里的克隆行可能拿不到 .admin-content-module 上的
      这个自定义属性；缺兜底会让整条栅格声明失效、克隆行塌成单列（浮层看起来是空色块）。 */
-  grid-template-columns: 20px 28px max-content minmax(0, 1fr)
+  grid-template-columns: 20px 28px 64px minmax(0, 1fr)
     var(--admin-content-action-inline-size, 86px);
   gap: 6px 10px;
+}
+
+/* 拖拽浮层克隆行（ac-10 的第四处栅格）：order-mode.css 的
+   `.admin-content-drag-ghost .admin-content-item` 在浮层里把日期列写回 max-content
+   （浮层只保留 把手 + 日期 + 标题 三列）。console.css 先于 order-mode.css 加载，
+   同特异度赢不了，所以这里多带一个类名把日期列钉成 64px。 */
+.admin-content-drag-ghost .admin-content-item.admin-content-item--order {
+  grid-template-columns: 20px 64px minmax(0, 1fr);
+}
+
+/* 行高归一（ac-11）：把手桌面 28px 会把排序行 / 系列成员行撑到 42px，
+   与普通行的 40px 差 2px（实测 ?order=manual 与 ?series= 行高集合都是 {42}）。
+   细指针收窄到 26px → 42 − 2 = 40；粗指针的 44px 命中区不受影响。 */
+@media (pointer: fine) {
+  .admin-content-item--order .admin-content-order-grip,
+  .admin-content-item--series-list .admin-content-order-grip {
+    block-size: 26px;
+  }
 }
 
 .admin-content-item--series-list .admin-content-item__title-row {
@@ -1490,13 +1556,66 @@
   }
 }
 
-/* 内容系列索引绑带窄屏：只留「名称 · 篇数/日期 · 链接」，标识是低频信息。 */
+/* 内容系列索引绑带窄屏：只留「名称 · 篇数/日期 · 链接」，slug 是低频信息（ac-18 同步三处之一）。
+   D4：改前 390 下两条带高 86.25 / 63（第一条的 meta 比第二条长，把链接挤到第三行）。
+   这里改成「名称 + 链接」占第一行、meta 独占第二行 → 两条带都稳定 2 行、等高；
+   meta 不截断（11px 的计数/日期/草稿数是索引带的全部信息量，不能用省略号牺牲掉）。 */
 @media (max-width: 560px) {
   .admin-content-series-index__slug {
     display: none;
   }
 
+  .admin-content-series-index__link {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
   .admin-content-series-index__meta {
+    order: 2;
+    flex-basis: 100%;
     margin-inline-start: 0;
+  }
+}
+
+/* 电话宽度（≤444px）的组头：一行装不下「名称 + 计数 + 摘要 + chevron」。
+   实测：组头内容宽 = 视口 − 109（侧栏 rail 85 + 组头内距 24），
+   「版本组演示修订(91) + 计数(43) + 摘要(156) + chevron(16) + 间距」= 326.7 > 232（390 下），
+   436px 以下必然折行。三项里计数信息量最低（展开后成员行数与摘要已说明有什么），
+   所以只让计数让位；摘要保持可见（ac-13 的「最新日期 + 版本号/草稿态」是折叠态的全部信息量），
+   仍不够时由基础层的 min-inline-size: 0 + ellipsis 兜底。 */
+@media (max-width: 444px) {
+  /* flex-wrap: nowrap 是关键：只要允许换行，flex 会先把摘要整块挤到下一行，
+     轮不到它收缩（换行发生在 flex-shrink 之前）——40.25 就变成 57.19。 */
+  .admin-content-series-head {
+    flex-wrap: nowrap;
+  }
+
+  .admin-content-series-head__count {
+    display: none;
+  }
+
+  /* 名称不参与收缩（flex-shrink: 0）：摘要哪怕只超出 0.23px，名称也会被
+     text-overflow: ellipsis 整整吞掉一个字（实测 390 下「版本组演示修」+「…」）。
+     收缩额度全部给摘要；上限 55% 只是超长组名的兜底，正常组名（91px < 128px）不受影响。 */
+  .admin-content-series-head__title {
+    flex: 0 0 auto;
+    max-inline-size: 55%;
+    min-inline-size: 0;
+  }
+
+  .admin-content-series-head__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-content-series-head__meta {
+    flex: 1 1 auto;
+    flex-shrink: 100;
+    min-width: 0;
+  }
+
+  .admin-content-series-head__digest {
+    min-inline-size: 0;
   }
 }
