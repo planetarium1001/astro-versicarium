@@ -55,12 +55,21 @@ export type AdminContentGroupDigest = {
   isDraft: boolean;
 };
 
+/**
+ * 摘要取自「组里最新那条」。签名用显式可选字段而不是 `Pick<…>`：
+ * `exactOptionalPropertyTypes` 下 `Pick` 会把可选字段保留成 `undefined | T`，
+ * 泛型 `T` 传入时既可能缺失也可能为 `undefined`，`Pick` 无法表达（astro check 会报 4 条）。
+ */
 const createAdminContentGroupDigest = (
-  latest: Pick<AdminContentVersionGroupListEntry, 'versionLabel' | 'dateLabel' | 'isDraft'>
+  latest: {
+    versionLabel?: string | null;
+    dateLabel?: string | null;
+    isDraft?: boolean;
+  }
 ): AdminContentGroupDigest => ({
-  versionLabel: latest.versionLabel?.trim() || null,
-  dateLabel: latest.dateLabel?.trim() || null,
-  isDraft: Boolean(latest.isDraft)
+  versionLabel: typeof latest.versionLabel === 'string' ? latest.versionLabel.trim() || null : null,
+  dateLabel: typeof latest.dateLabel === 'string' ? latest.dateLabel.trim() || null : null,
+  isDraft: latest.isDraft === true
 });
 
 /** 真系列徽标的输入：与版本组字段正交，单独声明避免两套语义挤在一个类型里。 */

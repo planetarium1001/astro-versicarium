@@ -3,11 +3,13 @@
 */
 
 :root {
+  /* 结构线（分区 / 段头 / 组头边界）的唯一一档：实测 light 3.11:1、dark 4.47:1，
+     满足「结构线对比度 >= 3:1」；装饰性行分隔用 --admin-border，列表区因此只有两档 1px 线。 */
   --admin-surface: color-mix(in srgb, var(--panel) 84%, var(--bg) 16%);
   --admin-surface-soft: color-mix(in srgb, var(--panel) 72%, var(--bg) 28%);
   --admin-surface-muted: color-mix(in srgb, var(--panel) 88%, var(--text) 12%);
   --admin-border: color-mix(in srgb, var(--border) 88%, var(--text) 12%);
-  --admin-border-strong: color-mix(in srgb, var(--border) 72%, var(--text) 28%);
+  --admin-border-strong: color-mix(in srgb, var(--border) 56%, var(--text) 44%);
   --admin-row-radius: var(--admin-control-radius);
   --admin-row-bg: var(--bg);
   --admin-row-bg-muted: var(--admin-surface-soft);

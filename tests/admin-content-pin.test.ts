@@ -357,7 +357,6 @@ describe('admin content pin: 一键取消全部置顶（ac-34）', () => {
 
   it('脏数据兜底：真出现在 order 段里的置顶键不会被插第二遍', () => {
     const next = computeAdminContentUnpinAll({
-      revision: 'rev',
       pinned: ['slug:b'],
       order: ['slug:a', 'slug:b'],
       dates: { 'slug:a': 300, 'slug:b': 200 }

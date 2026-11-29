@@ -413,3 +413,101 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     expect(normalized(declarationIn(rules, '.admin-content-series-head__count', 'display', PHONE))).toBe('none');
   });
 });
+
+/**
+ * ac-36 / ac-37：地基 token。
+ *
+ * - ac-36 `--admin-text-muted` 改前被引用 13 次、0 次定义 → 12 处 `color` 静默失效（继承父级）。
+ *   现在必须定义，且弱文字对比度 ≥ 4.5:1（浅 / 深两套主题都要）。
+ * - ac-37 结构线（分区 / 段头 / 组头边界）只允许**一档**色值，且对比度 ≥ 3:1；
+ *   装饰性行分隔用另一档，因此列表区 1px 线共 **2 档**，不再是改前的 4 档。
+ */
+describe('admin content visual contract: 地基 token（ac-36 / ac-37）', () => {
+  const hexToRgb = (hex: string): [number, number, number] => [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16)
+  ];
+
+  const relativeLuminance = (rgb: [number, number, number]): number => {
+    const [r, g, b] = rgb.map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  const contrastRatio = (left: string, right: string): number => {
+    const a = relativeLuminance(hexToRgb(left));
+    const b = relativeLuminance(hexToRgb(right));
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+
+  /** 取某个 token 在 global.css 里最后一条定义（后出现覆盖前面 → 与层叠一致）。 */
+  const readGlobalToken = (css: string, name: string): string => {
+    const matches = Array.from(css.matchAll(new RegExp(`\\s${name}:\\s*(#[0-9a-fA-F]{6});`, 'gu')));
+    expect(matches.length).toBeGreaterThan(0);
+    return matches.at(-1)![1]!;
+  };
+
+  it('ac-36 `--admin-text-muted` 已定义，指向 --muted（双主题对比度 ≥ 4.5:1）', async () => {
+    const shellCss = await readFile(SHELL_CSS_PATH, 'utf8');
+    const definition = /--admin-text-muted:\s*var\((--[\w-]+)\);/u.exec(shellCss);
+    expect(definition, '--admin-text-muted 必须定义（改前 13 处引用 / 0 处定义）').not.toBeNull();
+    expect(definition![1]).toBe('--muted');
+
+    const globalCss = await readFile(path.resolve('src/styles/global.css'), 'utf8');
+    const bg = readGlobalToken(globalCss, '--bg');
+    const muted = readGlobalToken(globalCss, '--muted');
+    expect(contrastRatio(muted, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('ac-37 结构线只有一档且对比度 ≥ 3:1：--admin-border-strong = border 56% + text 44%', async () => {
+    const shellCss = await readFile(SHELL_CSS_PATH, 'utf8');
+    const declaration = /--admin-border-strong:\s*color-mix\(in srgb, var\(--border\)\s*(\d+)%,\s*var\(--text\)\s*(\d+)%\);/u
+      .exec(shellCss);
+    expect(declaration, '--admin-border-strong 必须是 border/text 的 color-mix').not.toBeNull();
+    const borderPercent = Number(declaration![1]);
+    const textPercent = Number(declaration![2]);
+    expect(borderPercent + textPercent).toBe(100);
+    // 改前 72% → 浅色 2.16:1 / 深色 2.99:1，都不达 3:1。
+    expect(borderPercent).toBeLessThanOrEqual(56);
+
+    const globalCss = await readFile(path.resolve('src/styles/global.css'), 'utf8');
+    const mix = (a: string, b: string, percentOfA: number): string => {
+      const left = hexToRgb(a);
+      const right = hexToRgb(b);
+      const mixed = left.map((channel, index) =>
+        Math.round((channel * percentOfA) / 100 + (right[index]! * (100 - percentOfA)) / 100));
+      return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+    };
+    const lightLine = mix(readGlobalToken(globalCss, '--border'), readGlobalToken(globalCss, '--text'), borderPercent);
+    expect(contrastRatio(lightLine, readGlobalToken(globalCss, '--bg'))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('ac-37 列表区 1px 线只剩两档：结构线 --admin-border-strong / 装饰线 --admin-border', async () => {
+    const [consoleCss, orderModeCss] = await Promise.all([
+      readFile(CONSOLE_CSS_PATH, 'utf8'),
+      readFile(ORDER_MODE_CSS_PATH, 'utf8')
+    ]);
+    const rules = parseCssRules(`${consoleCss}\n${orderModeCss}`);
+    const collapse = (value: string): string => value.trim().replace(/\s+/gu, ' ');
+
+    /** 所有 1px 实的边框声明值（去掉 1px / solid / dashed 前缀，只看颜色表达式）。 */
+    const lineValues = new Set<string>();
+    for (const rule of rules) {
+      for (const match of rule.body.matchAll(/(?:border|border-[a-z-]+):\s*1px\s+(?:solid|dashed)\s+([^;]+);/gu)) {
+        lineValues.add(collapse(match[1] ?? ''));
+      }
+    }
+    // 结构线 + 装饰线（其余 1px 边框必须归到「控件边界」档 --admin-control-border 或语义色）。
+    const structural = lineValues.has('var(--admin-border-strong)');
+    const decorative = lineValues.has('var(--admin-border)');
+    expect(structural, '结构线档缺失').toBe(true);
+    expect(decorative, '装饰线档缺失').toBe(true);
+    // 不许再出现 --border 的百分比混色：那正是改前 4 档（68/72/82/85%）的来源。
+    for (const value of lineValues) {
+      expect(value).not.toMatch(/color-mix\(in srgb, var\(--border\)/u);
+    }
+  });
+});

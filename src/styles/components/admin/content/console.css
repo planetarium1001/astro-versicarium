@@ -24,7 +24,7 @@
   justify-content: flex-start;
   gap: 8px;
   padding: 16px var(--admin-row-table-padding-inline) 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-bottom: 1px solid var(--admin-border-strong);
   color: var(--faint);
   font-size: var(--admin-text-2xs);
   font-weight: 600;
@@ -215,7 +215,7 @@
   gap: 4px 8px;
   min-width: 0;
   padding: 8px var(--admin-row-table-padding-inline);
-  border-bottom: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-bottom: 1px dashed var(--admin-border);
   list-style: none;
 }
 
@@ -519,7 +519,7 @@
   align-items: center;
   min-width: 0;
   margin: 0;
-  border-bottom: 1px dashed color-mix(in srgb, var(--border) 85%, transparent);
+  border-bottom: 1px dashed var(--admin-border);
   border-inline: 0;
   border-radius: 4px;
 }
@@ -1097,7 +1097,7 @@
   gap: 3px;
   min-block-size: 18px;
   padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border: 1px solid var(--admin-control-border);
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
@@ -1299,7 +1299,7 @@
 .admin-content-bulk-result-dialog .admin-modal__actions {
   justify-content: flex-end;
   min-height: 46px;
-  border-top: 1px solid color-mix(in srgb, var(--admin-row-divider) 74%, transparent);
+  border-top: 1px solid var(--admin-border);
   background: color-mix(in srgb, var(--admin-row-hover-bg) 68%, var(--admin-panel-bg) 32%);
 }
 

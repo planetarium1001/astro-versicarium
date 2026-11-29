@@ -498,7 +498,7 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   align-items: center;
   gap: 4px;
   padding: 8px var(--admin-row-table-padding-inline);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-bottom: 1px solid var(--admin-border-strong);
 }
 
 .admin-content-series-pin__label {
