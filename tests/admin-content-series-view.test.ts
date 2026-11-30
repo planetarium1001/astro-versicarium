@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AdminContentIndexItem } from '../src/lib/admin-console/content';
 import {
@@ -15,7 +15,7 @@ import {
 import {
   buildAdminContentSeriesOrderFrontmatter,
   computeAdminContentSeriesOrderAssignments
-} from '../src/scripts/admin-content/order-mode';
+} from '../src/scripts/admin-content/order-mode-requests';
 
 /**
  * ac-12：系列筛选视图（`?collection=blog&series=<slug>`）拖拽写 `seriesOrder`，
@@ -25,9 +25,21 @@ import {
 
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
 const INDEX_PAGE_PATH = path.resolve('src/pages/admin/content/index.astro');
-const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
 const SERIES_BAND_PATH = path.resolve('src/components/admin/content/AdminSeriesBand.astro');
 const CONSOLE_CSS_PATH = path.resolve('src/styles/components/admin/content/console.css');
+
+/**
+ * 拆分后的引擎是同目录的一组模块：源码级契约（端点边界 / 负向断言）按目录拼接读取，
+ * 覆盖与原单文件等价且更宽（任一子模块出现禁止片段都会让断言失败）。
+ */
+const readOrderModeSources = async (): Promise<string> => {
+  const dir = path.resolve('src/scripts/admin-content');
+  const names = (await readdir(dir))
+    .filter((name) => /^order-mode.*\.ts$/u.test(name))
+    .sort();
+  const parts = await Promise.all(names.map((name) => readFile(path.join(dir, name), 'utf8')));
+  return parts.join('\n');
+};
 
 const SERIES = 'theme-build-notes';
 
@@ -140,7 +152,7 @@ describe('admin content series view: 重编号算法（ac-12）', () => {
   });
 
   it('entry 端点只接收 frontmatter（不整条写正文）', async () => {
-    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const source = await readOrderModeSources();
     expect(source).toContain('buildAdminContentSeriesOrderFrontmatter(payload.values, change.seriesOrder)');
     expect(source).toContain('collection: \'blog\'');
     expect(source).toContain('revision: payload.revision');

@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
   createAdminJsonErrorResponse,
+  createAdminJsonResponse,
+  createAdminMethodNotAllowedRoute,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest
+  validateAdminJsonWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import {
   createAdminContentBulkResult as createResult,
@@ -28,15 +30,6 @@ import {
 } from '../../../../lib/admin-console/content-delete-contract';
 import { withAdminContentWriteLock } from '../../../../lib/admin-console/content-write-lock';
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const METHOD_NOT_ALLOWED_RESPONSE = new Response('Method Not Allowed', {
-  status: 405,
-  headers: {
-    allow: 'POST',
-    'cache-control': 'no-store'
-  }
-});
 
 const deleteOneEntry = async (entry: AdminContentBulkEntryInput): Promise<AdminContentBulkResult> => {
   if (!isAdminContentCollectionKey(entry.collection)) {
@@ -95,19 +88,9 @@ const deleteOneEntry = async (entry: AdminContentBulkEntryInput): Promise<AdminC
   }
 };
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
+export const GET: APIRoute = createAdminMethodNotAllowedRoute();
 
-  return METHOD_NOT_ALLOWED_RESPONSE.clone();
-};
-
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminJsonWriteRequest(request, url, 'Content Console bulk delete', '批量删除');
   if (requestError) {
     return createAdminJsonErrorResponse(requestError.status, [requestError.error]);
@@ -133,16 +116,11 @@ export const POST: APIRoute = async ({ request, url }) => {
     return nextResults;
   });
 
-  return new Response(
-    JSON.stringify(
-      {
-        ok: true,
-        summary: createAdminContentBulkSummary(entriesResult.requested, results),
-        results
-      },
-      null,
-      2
-    ),
-    { headers: JSON_HEADERS }
-  );
+  return createAdminJsonResponse({
+    ok: true,
+    summary: createAdminContentBulkSummary(entriesResult.requested, results),
+    results
+  });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

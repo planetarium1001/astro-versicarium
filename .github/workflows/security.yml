@@ -1,0 +1,30 @@
+name: security
+
+# 生产依赖漏洞审计（SEC-02 / P1-3）。与 ci.yml 分开：
+# - ci.yml 只跑不联网的确定性门禁（check/vitest/build），避免每个 PR 都被 registry 抖动影响；
+# - 本工作流每周一与手动触发跑 `npm run audit:prod`（--audit-level=high），
+#   出现 critical/high 时红，作为「生产依赖不得带高危」的机械门禁。
+on:
+  schedule:
+    - cron: "30 19 * * 0" # 周一 03:30 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: npm audit (production dependencies)
+        run: npm run audit:prod

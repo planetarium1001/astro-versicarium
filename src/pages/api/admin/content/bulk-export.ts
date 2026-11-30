@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
   createAdminJsonErrorResponse,
+  createAdminJsonResponse,
+  createAdminMethodNotAllowedRoute,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest
+  validateAdminJsonWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import {
   createAdminContentBulkResult as createResult,
@@ -23,15 +25,6 @@ import {
   readAdminContentSourceDownload
 } from '../../../../lib/admin-console/content-export';
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const METHOD_NOT_ALLOWED_RESPONSE = new Response('Method Not Allowed', {
-  status: 405,
-  headers: {
-    allow: 'POST',
-    'cache-control': 'no-store'
-  }
-});
 const EXPORT_REPORT_PATH = '_admin-content-export-report.md';
 
 type BulkExportFile = {
@@ -215,19 +208,9 @@ const createExportReportMarkdown = (
   return `${lines.join('\n')}\n`;
 };
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
+export const GET: APIRoute = createAdminMethodNotAllowedRoute();
 
-  return METHOD_NOT_ALLOWED_RESPONSE.clone();
-};
-
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminJsonWriteRequest(request, url, 'Content Console bulk export', '批量导出');
   if (requestError) {
     return createAdminJsonErrorResponse(requestError.status, [requestError.error]);
@@ -255,18 +238,14 @@ export const POST: APIRoute = async ({ request, url }) => {
 
   const summary = createAdminContentBulkSummary(entriesResult.requested, results);
   if (files.length === 0) {
-    return new Response(
-      JSON.stringify(
-        {
-          ok: false,
-          errors: ['没有可导出的内容条目'],
-          summary,
-          results
-        },
-        null,
-        2
-      ),
-      { status: 400, headers: JSON_HEADERS }
+    return createAdminJsonResponse(
+      {
+        ok: false,
+        errors: ['没有可导出的内容条目'],
+        summary,
+        results
+      },
+      { status: 400 }
     );
   }
 
@@ -292,3 +271,5 @@ export const POST: APIRoute = async ({ request, url }) => {
     }
   });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

@@ -22,6 +22,7 @@ import {
 
 const read = (path: string): Promise<string> => readFile(path, 'utf8');
 const SHELL_PATH = 'src/components/admin/editor/blog/EditorShell.svelte';
+const CONTROLLER_PATH = 'src/components/admin/editor/blog/editor-shell-controller.ts';
 const DIALOGS_PATH = 'src/components/admin/editor/blog/EditorDialogs.svelte';
 const ARTICLE_INFO_PATH = 'src/components/admin/editor/frontmatter/ArticleInfoDialog.svelte';
 
@@ -283,51 +284,50 @@ describe('ac-2 信息弹窗接线：壳层不再自动重开，失败分支只 r
     // 面板开关只由状态机决定：壳层不再直接给布尔量赋值。
     expect(shell).not.toContain('frontmatterPanelOpen = false');
     expect(shell).not.toContain('frontmatterPanelOpen = true');
-    // 状态机真的接进了 shell（而不是只被它自己的测试 import）。
+    // 状态机真的接进了壳层（而不是只被它自己的测试 import）。
+    const controller = await read(CONTROLLER_PATH);
     expect(shell).toContain('createFrontmatterPanelState({');
-    expect(shell).toContain('reduceFrontmatterPanel(frontmatterPanel, action)');
+    expect(controller).toContain('reduceFrontmatterPanel(getters.getFrontmatterPanel(), action)');
     expect(shell).toContain(
       'const frontmatterPanelOpen = $derived(isFrontmatterPanelOpen(frontmatterPanel));'
     );
   });
 
   it('打开 / 关闭 / 保存成功分别派发 open / close / saved', async () => {
-    const shell = await read(SHELL_PATH);
-    const toggleIndex = shell.indexOf('const toggleFrontmatterPanel = (');
+    const controller = await read(CONTROLLER_PATH);
+    const toggleIndex = controller.indexOf('const toggleFrontmatterPanel = (');
+    const closeIndex = controller.indexOf('const closeFrontmatterPanel = (');
+    const openIndex = controller.indexOf('const openFrontmatterPanel = (trigger');
 
-    const closeHandler = shell.slice(
-      shell.indexOf('const closeFrontmatterPanel = () => {'),
-      toggleIndex
-    );
-    const openHandler = shell.slice(
-      shell.indexOf('const openFrontmatterPanel = (trigger'),
-      toggleIndex
-    );
+    expect(toggleIndex).toBeGreaterThan(openIndex);
+    expect(openIndex).toBeGreaterThan(closeIndex);
+    const closeHandler = controller.slice(closeIndex, openIndex);
+    const openHandler = controller.slice(openIndex, toggleIndex);
 
     expect(closeHandler).toContain("dispatchFrontmatterPanel({ type: 'close' })");
     expect(openHandler).toContain("dispatchFrontmatterPanel({ type: 'open' })");
     // 保存成功的路径派发 saved（关闭态下不会因此重新打开）。
-    expect(shell).toContain("dispatchFrontmatterPanel({ type: 'saved' })");
+    expect(controller).toContain("dispatchFrontmatterPanel({ type: 'saved' })");
   });
 
   it('保存失败分支按出错组 id 派发 reveal-issues', async () => {
-    const shell = await read(SHELL_PATH);
-    const failureStart = shell.indexOf(
-      "errors = saveOutcome.errors.length > 0 ? saveOutcome.errors : [WRITE_FEEDBACK['save-failed'].text];"
+    const controller = await read(CONTROLLER_PATH);
+    const failureStart = controller.indexOf(
+      "state.errors = saveOutcome.errors.length > 0 ? saveOutcome.errors : [WRITE_FEEDBACK['save-failed'].text];"
     );
 
     expect(failureStart).toBeGreaterThan(-1);
-    const failureBlock = shell.slice(failureStart, shell.indexOf("return 'error';", failureStart));
+    const failureBlock = controller.slice(failureStart, controller.indexOf("return 'error';", failureStart));
     expect(failureBlock).toContain("type: 'reveal-issues',");
     expect(failureBlock).toContain('issueGroupIds: getFrontmatterIssueGroupIds(saveOutcome.issues)');
     // 只有带 frontmatter issue 的失败才 reveal（纯正文 / 网络失败不抢焦点）。
-    expect(failureBlock).toContain('editorAdapter.isFrontmatterIssuePath(issue.path)');
+    expect(failureBlock).toContain('options.adapter.isFrontmatterIssuePath(issue.path)');
 
     // 出错组 id 由 issue.path 折算（与弹窗分组同源），不是手写常量。
-    const helperStart = shell.indexOf('const getFrontmatterIssueGroupIds = ');
-    const helperBlock = shell.slice(helperStart, shell.indexOf('const closeFrontmatterPanel = () => {'));
+    const helperStart = controller.indexOf('const getFrontmatterIssueGroupIds = ');
+    const helperBlock = controller.slice(helperStart, controller.indexOf('// ---- 发布 / 冲突', helperStart));
     expect(helperStart).toBeGreaterThan(-1);
-    expect(helperBlock).toContain('getFrontmatterGroupForIssuePath(collection, issue.path)');
+    expect(helperBlock).toContain('getFrontmatterGroupForIssuePath(options.collection, issue.path)');
     expect(helperBlock).toContain('groupIds.push(groupId)');
   });
 

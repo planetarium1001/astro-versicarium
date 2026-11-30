@@ -2,11 +2,17 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
 import {
   DEFAULT_ENTRY_SERIES_MODE,
   DEFAULT_ENTRY_SERIES_ORDER
 } from '../src/lib/entry-display';
+import {
+  canonicalizeAdminThemeSettings,
+  validateAdminThemeSettings
+} from '../src/lib/admin-console/theme-shared';
+import { toEditableThemeSettingsPayload } from '../src/lib/settings/editor';
+import { ADMIN_THEME_CONTROL_IDS } from '../src/scripts/admin-console/controls';
+import { resolveThemeSettings } from '../src/lib/settings/resolve';
 
 /**
  * 静态契约：后台「条目系列」设置的分组结构、预览钩子与整条设置链路。
@@ -20,6 +26,20 @@ import {
 const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
 
 const ADMIN_UI_SECTION = 'src/components/admin/AdminUiSection.astro';
+
+// form-codec 是浏览器模块（`@/` alias 只在 astro 构建期解析，vitest 没有 alias），不能 import；
+// 这里按显式文件清单读取源码，守住「下拉框速度与预览刷新」这条接线。
+const FORM_CODEC_FILES = [
+  'context.ts',
+  'home-intro.ts',
+  'index.ts',
+  'nav-social.ts',
+  'previews.ts',
+  'settings.ts'
+] as const;
+const readFormCodec = async (): Promise<string> => (
+  await Promise.all(FORM_CODEC_FILES.map((name) => read(`src/scripts/admin-console/form-codec/${name}`)))
+).join('\n');
 
 describe('后台：条目系列分组与预览', () => {
   it('「条目系列」分组紧跟「条目版本」，四档与顺序开关都用常量选项表', async () => {
@@ -70,23 +90,53 @@ describe('后台：条目系列分组与预览', () => {
 
 describe('后台：条目系列设置链路', () => {
   it('types / ui.json / theme-shared / form-codec 都带这两个字段', async () => {
-    const [settings, shared, composer] = await Promise.all([
-      read('src/lib/theme-settings.ts'),
-      readModuleDir(process.cwd(), 'src/lib/admin-console/theme-shared'),
-      readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec')
-    ]);
+    const [composer, uiJsonRaw] = await Promise.all([readFormCodec(), read('src/data/settings/ui.json')]);
 
     for (const field of ['entrySeriesMode', 'entrySeriesOrder']) {
-      expect(settings).toContain(field);
-      expect(shared).toContain(field);
       expect(composer).toContain(field);
     }
 
-    // 规范化与校验都必须用 entry-display 的白名单，不在设置层另写一份枚举。
-    expect(shared).toContain('normalizeEntrySeriesMode');
-    expect(shared).toContain('normalizeEntrySeriesOrder');
-    expect(shared).toContain('isEntrySeriesMode');
-    expect(shared).toContain('isEntrySeriesOrder');
+    // 读取层：缺键落 entry-display 的默认档，且来源标成 default（旧 ui.json 不被判成损坏）。
+    const defaults = resolveThemeSettings({}, {}, { heroImageExists: () => true });
+    const defaultByField = {
+      entrySeriesMode: DEFAULT_ENTRY_SERIES_MODE,
+      entrySeriesOrder: DEFAULT_ENTRY_SERIES_ORDER
+    } as const;
+    for (const field of ['entrySeriesMode', 'entrySeriesOrder'] as const) {
+      expect(defaults.settings.ui[field]).toBe(defaultByField[field]);
+      expect(defaults.sources.ui[field]).toBe('default');
+      expect(uiJsonRaw).toContain(`"${field}"`);
+      expect(JSON.parse(uiJsonRaw)[field]).toBe(defaultByField[field]);
+    }
+
+    // 后台规范化：非法值收敛到 entry-display 的默认档（白名单不在设置层另写一份）。
+    const editable = toEditableThemeSettingsPayload(defaults).settings;
+    const canonical = canonicalizeAdminThemeSettings({
+      ...editable,
+      ui: {
+        ...editable.ui,
+        entrySeriesMode: 'latest' as unknown as typeof editable.ui.entrySeriesMode,
+        entrySeriesOrder: 2 as unknown as typeof editable.ui.entrySeriesOrder
+      }
+    });
+    expect(canonical.ui.entrySeriesMode).toBe(DEFAULT_ENTRY_SERIES_MODE);
+    expect(canonical.ui.entrySeriesOrder).toBe(DEFAULT_ENTRY_SERIES_ORDER);
+
+    // 后台校验：同一个非法值给出可定位到字段的 issue。
+    const invalidEditable = {
+      ...editable,
+      ui: {
+        ...editable.ui,
+        entrySeriesMode: 'latest' as unknown as typeof editable.ui.entrySeriesMode,
+        entrySeriesOrder: 2 as unknown as typeof editable.ui.entrySeriesOrder
+      }
+    };
+    expect(validateAdminThemeSettings(invalidEditable)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'ui.entrySeriesMode' }),
+        expect.objectContaining({ path: 'ui.entrySeriesOrder' })
+      ])
+    );
   });
 
   it('前端控件、监听与报错定位都接上新下拉框', async () => {
@@ -97,20 +147,31 @@ describe('后台：条目系列设置链路', () => {
       read('src/scripts/admin-console/index.ts')
     ]);
 
-    expect(controls).toContain("byId<HTMLSelectElement>('ui-entry-series-mode')");
-    expect(controls).toContain("byId<HTMLSelectElement>('ui-entry-series-order')");
+    expect(ADMIN_THEME_CONTROL_IDS.inputEntrySeriesMode).toBe('ui-entry-series-mode');
+    expect(ADMIN_THEME_CONTROL_IDS.inputEntrySeriesOrder).toBe('ui-entry-series-order');
+    expect(controls).toContain(
+      'inputEntrySeriesMode: byId<HTMLSelectElement>(ADMIN_THEME_CONTROL_IDS.inputEntrySeriesMode)'
+    );
+    expect(controls).toContain(
+      'inputEntrySeriesOrder: byId<HTMLSelectElement>(ADMIN_THEME_CONTROL_IDS.inputEntrySeriesOrder)'
+    );
     expect(bindings).toContain('inputEntrySeriesMode.addEventListener');
     expect(bindings).toContain('inputEntrySeriesOrder.addEventListener');
     expect(bindings).toContain('refreshEntrySeriesPreview');
     // 非法值要能定位到具体下拉框，而不是只报 ui 级错误。
-    expect(validation).toContain("path === 'ui.entrySeriesMode'");
-    expect(validation).toContain("path === 'ui.entrySeriesOrder'");
-    expect(wiring).toContain('inputEntrySeriesMode');
-    expect(wiring).toContain('inputEntrySeriesOrder');
+    expect(validation).toContain(
+      "['ui.entrySeriesMode', () => form.querySelector<HTMLElement>('#ui-entry-series-mode')]"
+    );
+    expect(validation).toContain(
+      "['ui.entrySeriesOrder', () => form.querySelector<HTMLElement>('#ui-entry-series-order')]"
+    );
+    // index.ts 收敛成按域传 controls 对象（FUNC-03）：两个下拉框都经同一个 controls 进入 codec/校验。
+    expect(wiring).toMatch(/createFormCodec\(\{[\s\S]{0,400}?controls,/);
+    expect(wiring).toMatch(/createValidation\(\{[\s\S]{0,400}?controls,/);
   });
 
   it('预览刷新同时比对档位与序号开关', async () => {
-    const composer = await readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec');
+    const composer = await readFormCodec();
 
     expect(composer).toContain('refreshEntrySeriesPreview');
     expect(composer).toContain("preview.dataset.seriesMode = mode");

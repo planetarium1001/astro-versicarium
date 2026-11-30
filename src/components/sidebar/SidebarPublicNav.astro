@@ -1,5 +1,5 @@
 ---
-import { ADMIN_NAV_ORNAMENT_DEFAULT } from '../../lib/admin-console/theme-shared';
+import { NAV_ORNAMENT_DEFAULT } from '../../lib/public-chrome/nav-ornament';
 
 type SidebarPublicNavItem = {
   href: string;
@@ -23,7 +23,7 @@ const { items, isAdminNavPanel = false } = Astro.props as {
       <li>
         <a href={item.href} aria-current={item.isActive ? 'page' : undefined}>
           <span>{item.label}</span>
-          {item.ornament === ADMIN_NAV_ORNAMENT_DEFAULT ? (
+          {item.ornament === NAV_ORNAMENT_DEFAULT ? (
             <span class="dot" aria-hidden="true"></span>
           ) : item.ornament ? (
             <span class="nav-ornament" aria-hidden="true">{item.ornament}</span>

@@ -1,9 +1,12 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
+  ADMIN_DEV_ONLY_NOT_FOUND,
   createAdminJsonErrorResponse,
+  createAdminJsonResponse,
+  createAdminJsonSuccess,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest
+  validateAdminJsonWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import { AdminImageRenameError, renameAdminImage } from '../../../../lib/admin-console/image-rename';
 import { isRecord } from '../../../../lib/is-record';
@@ -18,17 +21,11 @@ import { isRecord } from '../../../../lib/is-record';
  * 再按上限读 JSON 请求体，避免任意网页跨站触发写盘。
  */
 
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-
 // 静态构建按 GET 预渲染每个路由；补上与其它接口一致的 404 壳，
 // 避免 router 告警与 4KB HTML 404 fallback。POST 的 DEV/TEST 守卫不变。
-export const GET: APIRoute = async () => DEV_ONLY_NOT_FOUND_RESPONSE.clone();
+export const GET: APIRoute = () => ADMIN_DEV_ONLY_NOT_FOUND();
 
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminJsonWriteRequest(request, url, 'Admin image rename', '重命名');
   if (requestError) {
     return createAdminJsonErrorResponse(requestError.status, [requestError.error]);
@@ -47,20 +44,20 @@ export const POST: APIRoute = async ({ request, url }) => {
 
   try {
     const result = await renameAdminImage({ from, to });
-    return new Response(JSON.stringify({ ok: true, result }, null, 2), {
-      headers: ADMIN_JSON_HEADERS
-    });
+    return createAdminJsonSuccess(result);
   } catch (error) {
     if (error instanceof AdminImageRenameError) {
-      return new Response(
-        JSON.stringify({ ok: false, errors: [error.message], code: error.code }, null, 2),
-        { status: error.status, headers: ADMIN_JSON_HEADERS }
+      return createAdminJsonResponse(
+        { ok: false, errors: [error.message], code: error.code },
+        { status: error.status }
       );
     }
     // 磁盘类异常不回显原始 message（含本地绝对路径），与其它写接口一致。
-    return new Response(
-      JSON.stringify({ ok: false, errors: ['图片重命名失败，请检查本地文件权限或日志'] }, null, 2),
-      { status: 500, headers: ADMIN_JSON_HEADERS }
+    return createAdminJsonResponse(
+      { ok: false, errors: ['图片重命名失败，请检查本地文件权限或日志'] },
+      { status: 500 }
     );
   }
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

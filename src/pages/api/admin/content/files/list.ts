@@ -1,12 +1,14 @@
 import type { APIRoute } from 'astro';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { ADMIN_JSON_HEADERS } from '../../../../../lib/admin-console/admin-api';
+import {
+  createAdminJsonErrorResponse,
+  createAdminJsonResponse,
+  withAdminDevOnly
+} from '../../../../../lib/admin-console/admin-api';
 import { getMimeTypeFromFileName } from '../../../../../lib/admin-console/image-cloud-storage';
 import { getProjectRoot } from '../../../../../lib/project-root';
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const NOT_FOUND = new Response('Not Found', { status: 404 });
 type FileItem = {
   path: string;
   value: string;
@@ -92,15 +94,10 @@ const listFiles = async (directory: string, files: FileItem[] = []): Promise<Fil
   return files;
 };
 
-export const GET: APIRoute = async ({ url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) return NOT_FOUND.clone();
-
+const handleGet: APIRoute = async ({ url }) => {
   const owner = (url.searchParams.get('owner') ?? '').trim().replace(/\/+$/, '');
   if (owner && !owner.startsWith('content/')) {
-    return new Response(JSON.stringify({ ok: false, errors: ['owner 必须是 content/ 下的条目路径'] }, null, 2), {
-      status: 400,
-      headers: JSON_HEADERS
-    });
+    return createAdminJsonErrorResponse(400, ['owner 必须是 content/ 下的条目路径']);
   }
 
   const root = path.join(getProjectRoot(), 'content');
@@ -109,7 +106,8 @@ export const GET: APIRoute = async ({ url }) => {
     ? files.filter((file) => file.owner === owner)
     : files;
 
-  return new Response(JSON.stringify({ ok: true, result: { owner, items: filtered } }, null, 2), {
-    headers: JSON_HEADERS
-  });
+  return createAdminJsonResponse({ ok: true, result: { owner, items: filtered } });
 };
+
+export const GET: APIRoute = withAdminDevOnly(handleGet);
+

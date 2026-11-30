@@ -46,9 +46,9 @@ import {
 import {
   buildAdminContentPinRequest,
   readAdminContentOrderResponse,
-  type AdminContentOrderApplyRequest,
-  type AdminContentOrderState
-} from '../../scripts/admin-content/order-mode';
+  type AdminContentOrderApplyRequest
+} from '../../scripts/admin-content/order-mode-requests';
+import type { AdminContentOrderState } from '../../scripts/admin-content/order-mode-status';
 
 /** 归属快捷操作只支持这两类内容区：其他集合没有 `series` / `versionGroup`。 */
 export type AdminContentMembershipCollection = 'blog' | 'projects';

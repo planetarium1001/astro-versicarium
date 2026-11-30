@@ -42,11 +42,11 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run check` | `astro check` 与 8 个守卫脚本，顺序见下节 |
+| `npm run check` | `astro check` 与 12 个守卫脚本，顺序见下节 |
 | `npm test` | `vitest run --config ./vitest.config.ts` |
 | `npm run verify` | 完整校验，九步顺序见下节 |
 | `npm run ci` | 等同 `verify`，CI 直接调用 |
-| `npm run audit:prod` | `npm audit --omit=dev --audit-level=high`，手动运行，不在 CI 中 |
+| `npm run audit:prod` | `npm audit --omit=dev --audit-level=high`；`.github/workflows/security.yml` 每周一 03:30 + 手动触发，PR CI 不跑（避免 registry 抖动） |
 | `npm run test:fixtures` | 从 `dist/` 刷新 `tests/fixtures/` 的页面快照 |
 | `npm run smoke:cloud-images` | 检查对象存储上传、列举与清理；`ASTRO_WHONO_CLOUD_SMOKE=1` 时才执行 |
 
@@ -61,6 +61,10 @@
 | `npm run check:image-references` | 检查 Markdown、HTML、frontmatter 与设置里的本地图片引用 |
 | `npm run check:font-charset` | 用 `font-charset.mjs --check` 检查字符集与戳记是否最新 |
 | `npm run check:doc-contracts` | 检查用户可见行为在 `docs/admin.md` 与 `CHANGELOG.md` 里仍有说明 |
+| `npm run check:import-boundary` | 用 import 图断言公开端不依赖后台主题控制台（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:ci-contract` | 离线断言 `font.yml` / `ci.yml` / `pages.yml` 的触发、产物与权限契约 |
+| `npm run check:font-incremental` | 断言字体增量短路命中、116 面不变且不启动 `font_ops.py` 子集管线 |
+| `npm run check:release-version` | 断言 `package.json` / release-please manifest / CHANGELOG 最新段 / `docs/agents/facts.md` / content 两处 `versionLabel` 五处版本一致 |
 
 产物守卫：
 
@@ -124,7 +128,10 @@
 | `check:image-references` | 覆盖 `content/`、`src/test-fixtures/`、`src/data/settings/`、`src/pages/`、`src/components/`、`src/layouts/` 与 `site.config.mjs` 中的图片引用 |
 | `check:font-charset` | 用与 `font:charset` 相同的采集范围重算字符集，与 `tools/charset-common.txt` 比对，并校验 `tools/charset-common.sha256` 戳记 |
 | `font:check` | 校验清单 schema、文件存在性与字节数、SHA-256、生成 CSS 与清单对应、face 范围互斥与 `manifest.inputs` 是否过期 |
-| `check:doc-contracts` | 校验 `docs/admin.md` 的 7 条行为契约与 `CHANGELOG.md` 最新一段（`[Unreleased]` 有内容时取它，只有占位句时取最新版本段）的本批行为关键词 |
+| `check:doc-contracts` | 校验 `docs/admin.md` 的 7 条行为契约与 `CHANGELOG.md` 最新一段（`[Unreleased]` 有内容时取它，只有占位句时取最新版本段）的本批行为关键词（0.2.3 的 needles 为「结构拆分 / 字体增量 / 依赖升级」，换批时同步替换） |
+| `check:import-boundary` | TypeScript AST 解析 import 图：公开 UI 闭包 admin 模块 ≤300 行、完整闭包 ≤2,600 行；public-chrome 不得 import `node:*`/theme-settings/theme-shared 校验栈；自带负向自检 |
+| `check:ci-contract` | 最小 YAML 解析断言 `font.yml`（label 触发 + `git add -N` + `git diff --exit-code` 6 条产物 + `font:check`）与 `ci.yml`（去 demo、concurrency、paths-ignore）契约；13 条自检 |
+| `check:font-incremental` | 断言 `font:subset` 热跑命中、0 产物重写、不调用 `font_ops.py`；用 Python 探针桩证伪 |
 
 - 脚本都在 `scripts/` 下，多数命令与文件同名，少数不同：`check:prod-artifacts` 对应 `check-production-artifacts.mjs`，`check:svelte` 对应 `check-svelte-components.mjs`，`check:font-charset` 对应 `font-charset.mjs`。
 - 改了 `content/**` 必须重跑 `npm run font:build`，否则 `check:font-charset` 会红。
@@ -157,8 +164,9 @@
 5. `font:subset`：生成 base/DLC 分片、`src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css` 与 `tools/font-manifest.json`。
 6. `npm run build`：让页面产物引用最新 CSS。
 
-- `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`。
-- `font:subset` 支持 `--plan-only` 与 `--from-result`，后者复用上次分片结果，只重建 CSS、清单与戳记。
+- `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`、`--force`。
+- `font:subset` 支持 `--plan-only`、`--from-result`（复用上次分片结果，只重建 CSS、清单与戳记）、`--force`（强制完整重建）与 `--preflight-only`（只做 Python 预检与诊断，不删不写）。
+- 增量短路（0.2.3）：启动先做输入哈希（`manifest.inputs` vs `collectInputHashes()`）、116 面文件清单（size/sha256/文件名哈希/无孤儿）与派生文件（两份 generated CSS + `charset-common.sha256`）三层判定；全一致则零写入、不删 `public/fonts`、不启动 `font_ops.py`；任一层不符退回 repair/rebuild。完整重建前先做 Python 预检，找不到 `fontTools`/`brotli` 时不会先删产物。
 - `font:fetch` 命中缓存时不联网，`--offline` 强制离线，`--force` 重新下载；下载后校验 SHA-256 并写 `tools/font-sources.lock.json`。
 
 ### 分片设计
@@ -175,12 +183,13 @@
 
 - 每个分片还要带 GSUB/GPOS 等表开销；DLC 单块实测 177–312 KB，验收上限 330 KB。
 - 当前清单（面数、字节数与 `generatedAt`）只在 [facts.md](../agents/facts.md#字体清单) 记一份，`npm test` 的 `tests/docs-facts.test.ts` 拿它对着 `tools/font-manifest.json` 的 `summary` 逐项校验；本篇不重复记录会随重建变化的数字，重建后先跑该测试再更新 facts.md。
-- CI 不运行 `font:build`，`verify` 只校验已提交的资产与当前 `dist` 是否一致。
+- 常规 CI 不运行 `font:build`（`verify` 只校验已提交资产与当前 `dist`）；字体可重建性由 `.github/workflows/font.yml` 承担：`workflow_dispatch` 或 PR 打 `font-rebuild` label 触发，重建后对 6 条产物路径做 `git diff --exit-code`，清单一致性交给 `font:check`。**`tools/font-manifest.json` 刻意不参与 diff**：每次重建都会改写 `generatedAt`（首次还会写入 `pythonToolchain`），否则门禁永远红。跨平台 WOFF2 字节等价尚未在 Linux CI 实测，首跑若红按已知限制处理。
 
 ### 重建代价
 
 - 需要 Python 3 与 `fonttools`、`brotli`；`FONT_PYTHON` 可指定解释器路径。
-- `font:subset` 是耗时主体，当前内容约 7 分钟，CPU 占用高；`--from-result` 可复用上次分片结果，只重建 CSS 与清单。
+- `font:subset` 是耗时主体：完整重建约 227s（本机基线，CPU 占用高）；输入未变时增量短路 <1s。`--from-result` 可复用上次分片结果，只重建 CSS 与清单；`--force` 忽略短路强制完整重建。
+- 并行化（多进程 subset）做过字节等价实验，但受内存放大与工具链版本漂移影响实测更慢，已回退；后续若重启需空载机器 + 基准工具链 + 116 面 sha256 不变的前提。
 - 生成物约 23 MB 需要提交；内容变化会改变分片哈希，访客侧出现一次性重新下载。
 - CI 不运行 `font:build`，`verify` 只校验已提交的资产与当前 `dist` 是否一致。
 

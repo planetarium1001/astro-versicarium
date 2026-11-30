@@ -1,7 +1,10 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
+  createAdminJsonResponse,
+  createAdminJsonSuccess,
+  createAdminMethodNotAllowedRoute,
   validateAdminFormDataWriteRequest,
+  withAdminDevOnly,
   withAdminSettingsWriteLock
 } from '../../../../lib/admin-console/admin-api';
 import {
@@ -11,21 +14,8 @@ import {
 } from '../../../../lib/admin-console/site-assets';
 import { getThemeSettings, resetThemeSettingsCache } from '../../../../lib/theme-settings';
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const METHOD_NOT_ALLOWED_RESPONSE = new Response('Method Not Allowed', {
-  status: 405,
-  headers: {
-    allow: 'POST',
-    'cache-control': 'no-store'
-  }
-});
-
 const createJsonResponse = (status: number, payload: unknown): Response =>
-  new Response(JSON.stringify(payload, null, 2), {
-    status,
-    headers: JSON_HEADERS
-  });
+  createAdminJsonResponse(payload, { status });
 
 const getRequiredText = (formData: FormData, key: string): string => {
   const value = formData.get(key);
@@ -39,19 +29,9 @@ const getRequiredFile = (formData: FormData, key: string): File | null => {
 
 const withAdminSiteAssetUploadLock = withAdminSettingsWriteLock;
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
+export const GET: APIRoute = createAdminMethodNotAllowedRoute();
 
-  return METHOD_NOT_ALLOWED_RESPONSE.clone();
-};
-
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminFormDataWriteRequest(request, url, 'Admin site asset upload');
   if (requestError) {
     return createJsonResponse(requestError.status, {
@@ -98,10 +78,7 @@ export const POST: APIRoute = async ({ request, url }) => {
         file,
         referencedPaths: [currentFavicon.svg, currentFavicon.png, currentFavicon.appleTouchIcon]
       });
-      return createJsonResponse(200, {
-        ok: true,
-        result
-      });
+      return createAdminJsonSuccess(result);
     } catch (error) {
       if (error instanceof AdminSiteAssetUploadError) {
         return createJsonResponse(error.status, {
@@ -118,3 +95,5 @@ export const POST: APIRoute = async ({ request, url }) => {
     }
   });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

@@ -1,11 +1,18 @@
-import type { HomeIntroLinkKey } from '@/lib/theme-settings';
+import type { HomeIntroLinkKey } from '../../../lib/theme-settings';
 import {
   ADMIN_HOME_INTRO_LINK_DEFAULT,
   ADMIN_HOME_INTRO_LINK_OPTIONS,
   isAdminHomeIntroLinkKey,
   normalizeMultiline
-} from '@/lib/admin-console/theme-shared';
-import type { FormCodecContext } from './context';
+} from '../../../lib/admin-console/theme-shared';
+import type { FormCodecFields } from './context';
+
+/** home-intro.ts 的真实依赖面：只声明它读写的字段，而不是整份上下文。 */
+export type HomeIntroCodecFields = Pick<FormCodecFields,
+  | 'inputHomeIntroMoreLinkPrimary' | 'inputHomeIntroMoreLinkSecondary'
+  | 'inputHomeIntroMoreLinkSecondaryEnabled' | 'inputHomeIntroMore' | 'inputHomeShowIntroMore'
+  | 'homeIntroMorePreviewEl' | 'homeIntroMoreLinkSecondaryGroupEl'
+>;
 
 export type HomeIntroCodec = {
   defaultPrimaryHomeIntroLink: HomeIntroLinkKey;
@@ -15,7 +22,7 @@ export type HomeIntroCodec = {
   syncHomeIntroLinkControls: () => void;
 };
 
-export const createHomeIntroCodec = (context: FormCodecContext): HomeIntroCodec => {
+export const createHomeIntroCodec = (context: HomeIntroCodecFields): HomeIntroCodec => {
   const {
     inputHomeIntroMoreLinkPrimary,
     inputHomeIntroMoreLinkSecondary,

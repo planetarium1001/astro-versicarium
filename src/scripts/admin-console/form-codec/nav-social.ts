@@ -1,4 +1,4 @@
-import type { SidebarNavId } from '@/lib/theme-settings';
+import type { SidebarNavId } from '../../../lib/theme-settings';
 import {
   ADMIN_NAV_IDS,
   ADMIN_NAV_ORNAMENT_DEFAULT,
@@ -6,8 +6,14 @@ import {
   normalizeAdminSocialIconKey,
   normalizeOptionalSingleLine,
   parseOrder
-} from '@/lib/admin-console/theme-shared';
-import type { EditableCustomSocialItem, EditableNavItem, FormCodecContext } from './context';
+} from '../../../lib/admin-console/theme-shared';
+import type { EditableCustomSocialItem, EditableNavItem, FormCodecFields } from './context';
+
+/** nav-social.ts 的真实依赖面：只声明它读写的字段，而不是整份上下文。 */
+export type NavSocialCodecFields = Pick<FormCodecFields,
+  | 'defaultCustomSocialIconKey' | 'getCustomRowLabelInput' | 'getCustomRows' | 'getNavRows'
+  | 'normalizeCustomSocialLabel' | 'query'
+>;
 
 export type NavSocialCodec = {
   collectNavItems: () => EditableNavItem[];
@@ -15,7 +21,7 @@ export type NavSocialCodec = {
   applyNavRows: (nav: EditableNavItem[]) => void;
 };
 
-export const createNavSocialCodec = (context: FormCodecContext): NavSocialCodec => {
+export const createNavSocialCodec = (context: NavSocialCodecFields): NavSocialCodec => {
   const {
     defaultCustomSocialIconKey,
     getCustomRowLabelInput,

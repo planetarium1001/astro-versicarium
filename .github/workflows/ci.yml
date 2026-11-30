@@ -11,16 +11,35 @@ name: ci
 #   2. check:subpath 以子路径再构建一次。根路径构建抓不到只在子目录部署时
 #      才出现的重复 base，这一步专门拦它。
 #
+# 只跑 main：demo 分支的发布由 pages.yml 负责（原先两边都触发，推一次 demo 会
+# npm ci 两遍、完整构建三遍）。docs/** 与仓库根目录的说明文档不会进站点产物，
+# 只改它们时跳过整条 CI；但 content/** 里的 markdown 是站点内容（会进字符集与
+# 字体分片、也进构建产物），所以 paths-ignore 不能用 **/*.md 一刀切。
+#
+# 注意：如果仓库把 verify 设成 required status check，paths-ignore 命中的 PR 不会
+# 上报该检查、PR 会永远 pending；这种仓库请删掉下面的 paths-ignore。
+#
 # Node 版本优先读 .nvmrc；没有时退回 package.json 的 engines，再退回 24。
 
 on:
   push:
-    branches: [main, demo]
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
   pull_request:
-    branches: [main, demo]
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
 
 permissions:
   contents: read
+
+# 同一 ref 的新推送取消未完成的旧任务：连推时不再排队叠加。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   # 只写协议与域名，不带路径；子路径由构建时的 base 决定。

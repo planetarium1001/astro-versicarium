@@ -11,7 +11,11 @@
 #      npm run font:check 比对不一致时直接失败并提示重跑 font:build；
 #   3) 升级任何一个版本都必须重跑 npm run font:build 并提交全部字体产物。
 #
+# 版本对齐说明（0.2.3）：已提交的 116 面产物是在 fonttools 4.67.0 / brotli 1.2.0 下生成的
+# （本机 .venv 实测），旧锁 4.59.0/1.1.0 与产物不同源，会让 CI 重建与提交字节不一致；
+# 故将锁定版本对齐到生成产物所用版本。升级前请先用新版本重建并确认 116 面 sha256 不变。
+#
 # 不用 fonttools[woff] extra：该 extra 会额外拉入 zopfli（只影响 WOFF 压缩，本项目只产出 WOFF2），
 # 多一个未锁定版本会让可复现性重新变差；WOFF2 的 brotli 依赖在这里显式锁定。
-fonttools==4.59.0
-brotli==1.1.0
+fonttools==4.67.0
+brotli==1.2.0

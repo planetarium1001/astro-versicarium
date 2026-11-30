@@ -1,11 +1,15 @@
 import { access } from 'node:fs/promises';
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
+  createAdminEntryResolutionErrorResponse,
+  createAdminJsonErrorResponse,
+  createAdminJsonSuccess,
+  createAdminMethodNotAllowedRoute,
   isAdminDryRunRequest,
   persistAdminFileTransaction,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest
+  validateAdminJsonWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import {
   ADMIN_CONTENT_COLLECTION_KEYS,
@@ -35,39 +39,8 @@ type CreateInput = {
   issues: AdminContentValidationIssue[];
 };
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const METHOD_NOT_ALLOWED_RESPONSE = new Response('Method Not Allowed', {
-  status: 405,
-  headers: {
-    allow: 'POST',
-    'cache-control': 'no-store'
-  }
-});
-
 const hasOwn = (value: Record<string, unknown>, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
-
-const createJsonErrorResponse = (
-  status: number,
-  errors: readonly string[],
-  issues: readonly AdminContentValidationIssue[] = []
-): Response =>
-  new Response(
-    JSON.stringify(
-      {
-        ok: false,
-        errors,
-        ...(issues.length > 0 ? { issues } : {})
-      },
-      null,
-      2
-    ),
-    {
-      status,
-      headers: JSON_HEADERS
-    }
-  );
 
 const extractCreateInput = (body: unknown): CreateInput => {
   if (!isRecord(body)) {
@@ -130,16 +103,6 @@ const extractCreateInput = (body: unknown): CreateInput => {
   };
 };
 
-const createEntryResolutionErrorResponse = (error: unknown): Response | null => {
-  if (!(error instanceof AdminContentEntryResolutionError)) return null;
-
-  return createJsonErrorResponse(
-    400,
-    [error.message],
-    [{ path: 'entryId', message: error.message }]
-  );
-};
-
 const fileExists = async (filePath: string): Promise<boolean> => {
   try {
     await access(filePath);
@@ -149,34 +112,24 @@ const fileExists = async (filePath: string): Promise<boolean> => {
   }
 };
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
+export const GET: APIRoute = createAdminMethodNotAllowedRoute();
 
-  return METHOD_NOT_ALLOWED_RESPONSE.clone();
-};
-
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminJsonWriteRequest(request, url, 'Content Console create', '新增');
   if (requestError) {
-    return createJsonErrorResponse(requestError.status, [requestError.error]);
+    return createAdminJsonErrorResponse(requestError.status, [requestError.error]);
   }
 
   const bodyResult = await readAdminJsonRequestBody(request, {
     emptyBodyError: '请求体为空，请确认已发送 JSON 字符串'
   });
   if (!bodyResult.ok) {
-    return createJsonErrorResponse(bodyResult.status, [bodyResult.error]);
+    return createAdminJsonErrorResponse(bodyResult.status, [bodyResult.error]);
   }
 
   const { collection, entryId, frontmatter, errors, issues } = extractCreateInput(bodyResult.body);
   if (errors.length > 0 || !collection) {
-    return createJsonErrorResponse(400, errors, issues);
+    return createAdminJsonErrorResponse(400, errors, issues);
   }
 
   const isDryRun = isAdminDryRunRequest(url);
@@ -188,13 +141,13 @@ export const POST: APIRoute = async ({ request, url }) => {
         ? await buildAdminContentCreatePlan({ collection, frontmatter })
         : await buildAdminContentCreatePlan({ collection, entryId: entryId ?? '', frontmatter });
     } catch (error) {
-      const errorResponse = createEntryResolutionErrorResponse(error);
+      const errorResponse = createAdminEntryResolutionErrorResponse(error);
       if (errorResponse) return errorResponse;
       throw error;
     }
 
     if (plan.issues.length > 0) {
-      return createJsonErrorResponse(400, Array.from(new Set(plan.issues.map((issue) => issue.message))), plan.issues);
+      return createAdminJsonErrorResponse(400, Array.from(new Set(plan.issues.map((issue) => issue.message))), plan.issues);
     }
 
     const result = {
@@ -206,9 +159,7 @@ export const POST: APIRoute = async ({ request, url }) => {
     };
 
     if (isDryRun) {
-      return new Response(JSON.stringify({ ok: true, dryRun: true, result }, null, 2), {
-        headers: JSON_HEADERS
-      });
+      return createAdminJsonSuccess(result, { extra: { dryRun: true } });
     }
 
     try {
@@ -246,30 +197,23 @@ export const POST: APIRoute = async ({ request, url }) => {
         );
       }
 
-      return new Response(
-        JSON.stringify(
-          {
-            ok: true,
-            result: {
-              ...result,
-              written: true,
-              ...(orderPosition ? { orderPosition } : {}),
-              ...(orderWarning ? { orderWarning } : {})
-            },
-            payload: created.payload,
-            editHref: created.editHref
-          },
-          null,
-          2
-        ),
-        { headers: JSON_HEADERS }
+      return createAdminJsonSuccess(
+        {
+          ...result,
+          written: true,
+          ...(orderPosition ? { orderPosition } : {}),
+          ...(orderWarning ? { orderWarning } : {})
+        },
+        { extra: { payload: created.payload, editHref: created.editHref } }
       );
     } catch (error) {
-      const errorResponse = createEntryResolutionErrorResponse(error);
+      const errorResponse = createAdminEntryResolutionErrorResponse(error);
       if (errorResponse) return errorResponse;
 
       console.error('[astro-whono] Failed to create admin content entry:', error);
-      return createJsonErrorResponse(500, ['新增内容文件失败，请检查本地文件权限或日志']);
+      return createAdminJsonErrorResponse(500, ['新增内容文件失败，请检查本地文件权限或日志']);
     }
   });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

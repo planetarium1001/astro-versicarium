@@ -8,9 +8,9 @@ import {
   computeAdminContentFlipDeltas,
   getAdminContentOrderGripLabel,
   getAdminContentOrderMotionDuration,
-  initAdminContentOrderMode,
   resolveAdminContentOrderActionsScope
-} from '../src/scripts/admin-content/order-mode';
+} from '../src/scripts/admin-content/order-mode-geometry';
+import { initAdminContentOrderMode } from '../src/scripts/admin-content/order-mode';
 
 /**
  * ac-28 / ac-29：拖拽不是「行在指针下瞬移」，而是
@@ -25,7 +25,6 @@ import {
  * DOM 层只断言契约（ghost 挂在 body、数量恒为 1、占位标记、松手必清理）。
  */
 
-const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
 const ORDER_MODE_CSS_PATH = path.resolve('src/styles/components/admin/content/order-mode.css');
 
 type Row = { key: string; title: string };
@@ -76,6 +75,33 @@ const getGhosts = (): HTMLElement[] =>
   Array.from(document.querySelectorAll('[data-admin-drag-ghost]')) as HTMLElement[];
 
 /** 给行定义稳定 rect：按行高 40 竖排，ghost 与落点判定都依赖它。 */
+/**
+ * 与 `mockRowRects` 不同：rect 的 top 按**当前 DOM 次序**算，重排后行会换位。
+ * FLIP 要靠「重排前后同一行的 top 变化」才有位移可播，固定 rect 只能测到同步落位路径。
+ */
+const mockFlowRects = (height = 40, width = 600): void => {
+  getRows().forEach((row) => {
+    Object.defineProperty(row, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => {
+        const index = Array.from(row.parentElement?.children ?? []).indexOf(row);
+        const top = index * height;
+        return {
+          left: 0,
+          top,
+          width,
+          height,
+          right: width,
+          bottom: top + height,
+          x: 0,
+          y: top,
+          toJSON: () => ({ top, left: 0, width, height })
+        };
+      }
+    });
+  });
+};
+
 const mockRowRects = (height = 40, width = 600): void => {
   getRows().forEach((row, index) => {
     const top = index * height;
@@ -97,7 +123,7 @@ const mockRowRects = (height = 40, width = 600): void => {
 };
 
 const dispatchPointer = (
-  target: Element,
+  target: EventTarget,
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
   init: {
     clientX?: number;
@@ -124,6 +150,17 @@ const dispatchPointer = (
 };
 
 describe('admin content drag motion: 纯函数（ac-28 / ac-29）', () => {
+  let teardown: (() => void) | null = null;
+
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    // 假 WAAPI 不归 vi.restoreAllMocks 管：无论用例成败都清掉，避免污染后面的同步落位路径。
+    Reflect.deleteProperty(Element.prototype, 'animate');
+    vi.restoreAllMocks();
+  });
+
   it('ghost 跟手：纵向 1:1，横向按行宽阻尼，非有限数归零', () => {
     // 无布局（jsdom）：横向不阻尼，纵向严格跟手。
     expect(computeAdminContentDragGhostOffset({
@@ -212,33 +249,87 @@ describe('admin content drag motion: 纯函数（ac-28 / ac-29）', () => {
     expect(resolveAdminContentOrderActionsScope(unitA, 'series-b')?.id).toBe('actions-a');
   });
 
-  it('源码契约：按下即清选区、ghost 用 animate 收拢、reduced-motion 有判据、插入线已删除', async () => {
-    const [source, css] = await Promise.all([
-      readFile(ORDER_MODE_PATH, 'utf8'),
-      readFile(ORDER_MODE_CSS_PATH, 'utf8')
-    ]);
+  it('FLIP 与 ghost 收拢都走 animate，时长受 prefers-reduced-motion 控制', async () => {
+    buildFixture();
+    mockFlowRects(40, 600);
+    // jsdom 没有 WAAPI：装一个可观测的假实现，断言 FLIP（180ms）与收拢（160ms）真的被调用。
+    const animateCalls: Array<{ keyframes: unknown; duration: number | undefined }> = [];
+    const animateStub = vi.fn(function (
+      this: Element,
+      keyframes: unknown,
+      options?: { duration?: number }
+    ) {
+      animateCalls.push({ keyframes, duration: options?.duration });
+      return { finished: Promise.resolve(), cancel: (): void => {} } as unknown as Animation;
+    });
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      writable: true,
+      value: animateStub
+    });
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: vi.fn() as unknown as typeof fetch
+    });
 
-    // armed：preventDefault + removeAllRanges 必须成对出现（D1 的根因就是只有一半）。
-    expect(source).toContain('event.preventDefault()');
-    expect(source).toContain('removeAllRanges');
-    expect(source).toContain('data-admin-order-armed');
-    // 动效：FLIP / 收拢都走 element.animate，且时长受 prefers-reduced-motion 控制。
-    expect(source).toContain('element.animate');
-    expect(source).toContain('prefers-reduced-motion');
-    expect(source).toContain('translate3d');
-    expect(source).toContain('data-admin-drag-ghost');
-    // 浮层挂在**后台容器内部**（不是 body）：字体/字号/自定义属性要跟列表同一套；
-    // 占位沿用 data-admin-order-dragging。
-    expect(source).toContain('doc.createElement(\'div\')');
-    expect(source).toContain('host.appendChild(wrapper)');
-    expect(source).not.toContain('body.appendChild(wrapper)');
+    const grip = getGrip(0);
+    dispatchPointer(grip, 'pointerdown', { clientY: 10 });
+    dispatchPointer(grip, 'pointermove', { clientY: 60 });
+    // 兄弟行 FLIP：Alpha 落到 Beta 下方（b, a, c），三行都有位移可播。
+    expect(Array.from(getUnit().children).map((row) => row.getAttribute('data-order-id')))
+      .toEqual(['slug:b', 'slug:a', 'slug:c']);
+    const moveCalls = animateCalls.filter(
+      (call) => call.duration === ADMIN_CONTENT_ORDER_MOTION_MS.move
+    );
+    // 被拖行自己就是占位（不参与 FLIP），其余发生位移的兄弟行各播一条。
+    expect(moveCalls.length).toBeGreaterThanOrEqual(1);
+    const moveFrames = moveCalls[0]?.keyframes as Array<{ transform?: string }>;
+    expect(moveFrames[0]?.transform).toBe('translateY(-40px)');
+
+    // 松手：ghost 用 160ms 收拢（opacity → 0.4）后移除。
+    dispatchPointer(grip, 'pointerup', { clientY: 60 });
+    await vi.waitFor(() => expect(getGhosts()).toHaveLength(0));
+    const settle = animateCalls.find(
+      (call) => call.duration === ADMIN_CONTENT_ORDER_MOTION_MS.settle
+    );
+    expect(settle).toBeDefined();
+    const settleFrames = settle?.keyframes as Array<{ opacity?: string }>;
+    expect(settleFrames.at(-1)?.opacity).toBe('0.4');
+
+    // reduced-motion：FLIP 与收拢全部同步落位，一次 animate 都不调。
+    teardown();
+    teardown = null;
+    animateStub.mockClear();
+    // jsdom 没有 matchMedia：装一个「命中 reduced-motion」的实现（生产代码按 matches 判）。
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({ matches: true, media: query } as unknown as MediaQueryList)
+    });
+    buildFixture();
+    mockFlowRects(40, 600);
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: vi.fn() as unknown as typeof fetch
+    });
+    const reducedGrip = getGrip(0);
+    dispatchPointer(reducedGrip, 'pointerdown', { clientY: 10 });
+    dispatchPointer(reducedGrip, 'pointermove', { clientY: 60 });
+    expect(animateStub).not.toHaveBeenCalled();
+    expect(getGhosts()).toHaveLength(1);
+    dispatchPointer(reducedGrip, 'pointerup', { clientY: 60 });
+    expect(getGhosts()).toHaveLength(0);
+    // 旧实现的邻行插入线彻底消失：整个拖拽过程都没有 `data-admin-order-over`。
+    expect(document.querySelector('[data-admin-order-over]')).toBeNull();
+    Reflect.deleteProperty(window, 'matchMedia');
+  });
+
+  it('CSS 契约：armed / dragging 两个入口都禁选，浮层与系列控件各有专属样式', async () => {
+    const css = await readFile(ORDER_MODE_CSS_PATH, 'utf8');
     // 浮层行有自己的一套列宽（位次与动作列已移除，沿用列表 5 列会让日期与标题重叠）。
     expect(css).toContain('.admin-content-drag-ghost .admin-content-item');
     // 旧实现的邻行插入线必须彻底消失（占位本身即落点）。
-    expect(source).not.toContain('data-admin-order-over');
     expect(css).not.toContain('data-admin-order-over');
-
-    // CSS：armed / dragging 两个入口都禁选，行操作在拖动期间不可点。
     expect(css).toContain('html[data-admin-order-armed="true"]');
     expect(css).toContain('html[data-admin-order-dragging="true"]');
     expect(css).toContain('user-select: none');
@@ -422,25 +513,62 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
 });
 
 describe('拖拽的跨浏览器安全性（Safari / WebKit 回归）', () => {
-  const loadSource = async (): Promise<string> => readFile(
-    path.join(process.cwd(), 'src', 'scripts', 'admin-content', 'order-mode.ts'),
-    'utf8'
-  );
+  let teardown: (() => void) | null = null;
 
-  it('不使用 pointer capture：capture 与 DOM 重排叠加会让 WebKit 渲染进程崩溃', async () => {
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const init = (): void => {
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: vi.fn() as unknown as typeof fetch
+    });
+  };
+
+  it('不使用 pointer capture：整条拖拽链路不调用 setPointerCapture', () => {
     // 实测记录（2026-11-28，Playwright WebKit 27.2）：pointerdown 里 setPointerCapture +
     // pointermove 里 insertBefore 重排 + lostpointercapture 回调里再捕获 → WebKit 直接 PAGE CRASH
     // （Safari 表现为「重复出现问题 / 重新载入网页」）。改为 window 级 pointermove 后消失。
-    const source = await loadSource();
-    expect(source).not.toContain('setPointerCapture');
-    expect(source).not.toContain('lostpointercapture');
+    buildFixture();
+    mockRowRects(40, 600);
+    // jsdom 没有实现 pointer capture：先装一个可观测的空实现，再断言链路从不调用它。
+    const setCapture = vi.fn();
+    Object.defineProperty(Element.prototype, 'setPointerCapture', {
+      configurable: true,
+      writable: true,
+      value: setCapture
+    });
+    init();
+    const grip = getGrip(0);
+    dispatchPointer(grip, 'pointerdown', { clientY: 20 });
+    dispatchPointer(window, 'pointermove', { clientY: 120 });
+    dispatchPointer(window, 'pointerup', { clientY: 120 });
+    expect(setCapture).not.toHaveBeenCalled();
+    Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
   });
 
-  it('指针移动挂在 window 上，且以 passive:false 注册（要能 preventDefault）', async () => {
-    const source = await loadSource();
-    expect(source).toContain("win?.addEventListener('pointermove', pointerHandlers.move, { passive: false });");
-    const teardownStart = source.indexOf('  return () => {');
-    const teardown = source.slice(teardownStart);
-    expect(teardown).toContain("removeEventListener('pointermove', pointerHandlers.move)");
+  it('指针移动挂在 window 上且以 passive:false 注册：preventDefault 生效，teardown 后解绑', () => {
+    buildFixture();
+    mockRowRects(40, 600);
+    init();
+    const grip = getGrip(0);
+    dispatchPointer(grip, 'pointerdown', { clientY: 20 });
+
+    // passive:false 才允许 preventDefault（jsdom 会忽略 passive 监听里的 preventDefault，
+    // 于是 dispatchEvent 返回 true）——这里返回 false 就证明注册时确实带了 passive:false。
+    expect(dispatchPointer(window, 'pointermove', { clientY: 120 })).toBe(false);
+    expect(document.documentElement.hasAttribute('data-admin-order-dragging')).toBe(true);
+
+    dispatchPointer(grip, 'pointerup', { clientY: 120 });
+    expect(document.documentElement.hasAttribute('data-admin-order-dragging')).toBe(false);
+
+    // teardown 之后 window 上的监听全部解绑：同样的 pointermove 不再被阻止默认行为。
+    teardown?.();
+    teardown = null;
+    expect(dispatchPointer(window, 'pointermove', { clientY: 160 })).toBe(true);
   });
 });

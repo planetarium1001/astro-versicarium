@@ -12,9 +12,11 @@
 | `src/content.config.ts` | 五个集合的 schema 与加载器声明 |
 | `src/pages/` | 页面、JSON、RSS、robots 与后台接口 |
 | `src/layouts/` | `BaseLayout` 负责壳层、head、字体与浏览数据槽位；`ArticleLayout` 负责文章页 |
-| `src/components/` | 展示组件；`components/admin/` 只被后台页面引用 |
+| `src/components/` | 展示组件；`components/admin/` 主要供后台页面使用，公开侧栏只允许复用 `AdminIcon.astro`（由 `check:import-boundary` 守） |
 | `src/lib/` | 内容读取、路由模型、归档、设置解析、Markdown 辅助与后台逻辑 |
-| `src/lib/admin-console/` | 后台读写、内容与图片索引、设置校验、写队列与文件事务 |
+| `src/lib/public-chrome/` | 公开端借用的常量/存储键/导航助手（首页导语链接、导航装饰默认值、UI 偏好存储键）；零 `node:*`、零 `theme-settings`、零后台依赖 |
+| `src/lib/settings/` | 设置分层：`schema`（类型/默认值）、`read`（唯一 IO/缓存/revision）、`public`（公开派生）、`editor`（后台 canonicalize 入口） |
+| `src/lib/admin-console/` | 后台读写、内容与图片索引、设置校验、写队列与文件事务；公开端不得 import，唯一例外是 `routes.ts`/`admin-icon-names.ts` 的导航与图标表 |
 | `src/lib/fonts/` | 字体注册表与 Astro Fonts API 选择 |
 | `src/plugins/` | Markdown 处理、HTML 白名单与关于页指令 |
 | `src/integrations/` | 构建期复制内容附件、接管根路径图标 |
@@ -34,7 +36,7 @@
 | `site.config.mjs` | `SITE_URL`、`CONTENT_ROOT`、`DEFAULT_SITE_TIMEZONE` 与每页条数 |
 | `src/content.config.ts` | 五个集合的 schema 与加载器声明 |
 | `src/lib/content.ts` | 公开内容查询：`getPublished()`、列表与弹窗数据 |
-| `src/lib/theme-settings.ts` | 设置读取、诊断、`revision` 与缓存 |
+| `src/lib/theme-settings.ts` | 设置读取的兼容 barrel：同名 re-export `src/lib/settings/` 的公开导出，57 个既有导入点路径不变；新代码按用途直接 import `settings/read`、`settings/public` 或 `settings/schema` |
 | `src/pages/` | 路由层：页面、`index.json`、RSS、robots 与后台接口 |
 | `src/plugins/markdown-pipeline.mjs` | Markdown 处理器组装 |
 | `src/scripts/` | 浏览器端入口，由布局与页面按需加载 |
@@ -47,6 +49,10 @@
 - 路由层：`src/pages/**` 生成静态路径；`src/lib/blog-routing.ts` 与 `src/lib/project-routing.ts` 是不依赖 `astro:content` 的纯函数模型。版本组的路由只在 `blog-routing.ts` 里判定，内容系列不参与任何路由判定，由 `src/lib/blog-series.ts` 单独组织分组、次序与序号。
 - 动态模块分三块：`src/lib/bits-public-routing.ts` 管 `/bits/` 路径与 `#bit-<id>` 锚点，`src/lib/bits-card-view-model.ts` 管卡片视图模型，`src/lib/bits.ts` 管查询与索引。
 - 后台：页面在 `src/pages/admin/`，接口在 `src/pages/api/admin/`；能力表在 `src/lib/admin-console/content-collections.ts`，条目契约在 `src/lib/admin-console/content-entry-contract.ts`。
+- 公开/后台分层（ARCH-01）：公开入口（`src/pages/index.astro`、`src/pages/blog/[slug].astro`、`src/pages/archive/index.astro`、`BaseLayout`、`Sidebar`、`SidebarPublicNav`）只从 `src/lib/public-chrome/` 与 `src/lib/settings/public` 取常量/助手（`settings` 门面内部的 `read.ts` 与允许清单内的 `AdminIcon`/`routes`/`admin-icon-names` 除外），不再从后台主题控制台 barrel 直接取。`node scripts/check-import-boundary.mjs` 用 import 图（TypeScript AST 解析 astro frontmatter 与 `<script>`，不是源码 grep）断言两层指标：
+  - **Layer 1 公开 UI 闭包**：从三个公开页出发、把 `src/lib/settings/**` 与 `src/lib/theme-settings.ts` 视为 settings 门面边界不再下钻，admin 模块（`src/lib/admin-console/**` + `src/components/admin/**`）行数 ≤300（审计基线 2,609 → 291）。只允许 `components/admin/AdminIcon.astro`、`admin-console/routes.ts`、`admin-icon-names.ts` 三个图标/导航表模块，任何新增后台依赖直接红。
+  - **完整闭包**（含 settings 门面内部）：迁移前 2,631 行 → 当前 2,499 行，门禁上限 2,600（高于当前、低于迁移前，超过即失败）；脚本同时打印当前值与上限。`src/lib/public-chrome/**` 另有硬规则：不得 import `node:*`、`theme-settings.ts`、theme-shared 校验栈或任何后台模块。
+  - 门禁自带负向样例自检（Layer 1 超 300、full closure 被抬高、theme-shared barrel、`node:*`、theme-settings、校验栈），自检不过则脚本自身失败；`package.json` 注册由 unit 07 负责。
 - 浏览数据只给槽位与写入 API：槽位组件是 `src/components/ViewStats.astro`，写入函数在 `src/lib/view-stats.ts`，接入点 `src/scripts/view-stats.ts` 当前只有 `export {}`，仓库内没有统计实现。
 - 浏览器端入口按页面加载，不按 `src/scripts/` 目录全量罗列。以下是页面实际加载的入口，入口按路径 grep 定位。
 
@@ -77,7 +83,7 @@
 - 页面：`src/pages/**` 在构建期调用 `src/lib/content.ts` 的查询函数，渲染完整列表与正文。
 - 浏览器：页面输出 `index.json`、`data-*` 属性与内联 JSON，脚本据此做筛选、搜索、分页与弹窗，不请求后台。
 - `/blog/index.json`、`/bits/index.json`、`/archive/index.json` 为浏览器端提供筛选、搜索与计数数据；分页由 `data-page-size` 与已渲染条目计算。`/blog/index.json` 额外输出 `series` 与 `seriesKeys`（`series:<slug>`），`entry-search` 把系列键并进同一套标签键。
-- 设置：`src/data/settings/*.json` → `src/lib/theme-settings.ts` 解析 → 页面与后台共用同一份快照。
+- 设置：`src/data/settings/*.json` → `src/lib/settings/`（`read.ts` 读盘/缓存 + `resolve*.ts` 纯解析，`theme-settings.ts` 为兼容 barrel）→ 页面与后台共用同一份快照。
 - 浏览数据：`ViewStats.astro` 输出 `[data-view-stats]` 与 `[data-view-stat-value]`，站点在 `src/scripts/view-stats.ts` 取数后调用 `setViewStatValue()`。
 - 附件：`src/integrations/content-assets.mjs` 在 `astro:build:done` 复制被引用的附件到 `dist/content-assets/`。
 
@@ -108,11 +114,13 @@
 ## 设置解析
 
 - 设置是 `src/data/settings/` 下的五个 JSON：`site.json`、`shell.json`、`home.json`、`page.json`、`ui.json`。
-- 文件组与相对路径在 `src/lib/theme-settings.ts` 的 `SETTINGS_FILE_GROUPS` 与 `SETTINGS_RELATIVE_PATHS`，`getThemeSettingsFilePath()` 负责定位。
+- 设置实现分层在 `src/lib/settings/`：`schema.ts`（类型/形状常量/默认值，零 node）、`defaults.ts`、`coerce.ts`/`normalize.ts`/`resolve.ts`（纯解析）、`read.ts`（唯一 IO：读盘/缓存/revision/读取诊断）、`public.ts`（公开派生：favicon/备案图标/侧栏 href/文章元信息标签，零 node）、`editor.ts`（后台 canonicalize 入口，依赖 theme-shared 校验/兼容/变更预览）；`src/lib/theme-settings.ts` 保留为同名 re-export barrel，57 个既有导入点路径不变。
+- 文件组与相对路径在 `src/lib/settings/schema.ts` 的 `SETTINGS_FILE_GROUPS` 与 `SETTINGS_RELATIVE_PATHS`，`getThemeSettingsFilePath()`（`settings/read.ts`）负责定位。
 - `getThemeSettings()` 逐字段用 `resolveValue(newValue, legacyValue, defaultValue)` 解析，来源记为 `new`、`legacy` 或 `default`。
 - 读取诊断由 `getThemeSettingsReadDiagnostics()` 产生：`invalid-json`、`invalid-root`、`read-failed`、`schema-mismatch`；`schema-mismatch` 表示字段会在读取时被静默修补。
 - 开发环境不缓存（`shouldCacheThemeSettings = import.meta.env.PROD`），改 JSON 后刷新即可；生产构建缓存解析结果。
-- 可编辑快照带 `revision`，由 `getThemeSettingsRevision()` 对规范化快照做 SHA-1 得到；有诊断时 `getEditableThemeSettingsState()` 返回 `{ ok: false }`，后台禁用保存。
+- 可编辑快照带 `revision`，由 `getThemeSettingsRevision(resolved)` 对规范化快照做 SHA-1 得到：unit 02 起不再有默认参数、也不做 IO，调用方显式传已解析的 `resolved`；有诊断时 `getEditableThemeSettingsState()` 返回 `{ ok: false }`，后台禁用保存。
+- ARCH-02 范围（后续 P2）：settings 门面内部仍有后台依赖——`settings/read.ts` 为组文件名 import `theme-shared/change-preview`，`settings/editor.ts` 又经 `theme-settings.ts` barrel 被公开页求值，完整闭包因此带 theme-shared 校验栈（2,499 行，见上文门禁口径 B）。收口手法：把 `getEditableThemeSettingsPayload` / `getEditableThemeSettingsState` 从 `settings/read.ts` 移到 admin-only 入口（公开页不再经 barrel 求值 editor），并同步 4 个 admin 消费点 `src/pages/admin/theme/index.astro`、`src/pages/admin/data/index.astro`、`src/pages/api/admin/settings.ts`、`src/pages/api/admin/data/settings.ts`；完成后再让 full closure 也降到 ≤300。
 - 字体选择在 Astro 配置期读取：`resolveTypographyFromRawUiSettings()` 与 `getSelectedAstroApiFonts()`（`src/lib/fonts/registry.ts`）注册选中的字体；改 `ui.json` 的字体后要重启开发服务器。
 - 保存、`revision` 冲突与 `?dryRun=1` 的行为见 [admin.md](admin.md#检查保存与冲突)。
 - 条目标题行上的版本名与系列呈现由 `ui.entryVersionName`、`ui.entrySeriesMode`、`ui.entrySeriesOrder` 控制；四档解析（`hidden` / `meta` / `pill` / `prefix`）与标题片段组装在 `src/lib/entry-display.ts`。
@@ -124,14 +132,15 @@
 - 桌面壳层是三列栅格 `var(--sidebar) 1px 1fr`，`--sidebar: 224px`；`900px` 及以下切单列，桌面规则从 `901px` 起（`src/styles/global.css`、`src/styles/components/layout.css`）。
 - 页面外缘间隙由 `site.pageGapPx` 控制（32–160，默认 32），`BaseLayout` 把 `--page-gap-inline`、`--page-inline` 与 `--scrollbar-gutter-inline` 写到 `<html>` 内联样式。`--scrollbar-gutter-inline` 是 head 内联探针的唯一取值来源：探针在样式表之前执行，只能读 `<html>` 内联属性，这样槽宽在 TS 里只定义一次。
 - 窄屏浮动列右缘距离由 `site.railOffsetPx` 控制（0–32，默认 6），写入 `--rail-action-offset-narrow`。
-- 首页 critical CSS 是 `src/pages/index.astro` 的 `homeHeadCriticalCss` 快照，由 `BaseLayout` 的 `head` 插槽输出在 `global.css` 之后。
+- 首页 critical CSS 外移到 `src/styles/home-critical.css`，`src/pages/index.astro` 用 `?raw` 取回后经 `BaseLayout` 的 `head` 插槽内联在 `global.css` 之后；快照声明集与源样式的同形关系由 `npm run check:home-critical-css` 守。
 - 字体 CSS 由 `npm run font:build` 生成；`ui.fontCoverage = 'full'` 时 `BaseLayout` 会在**构建期按内容字符集判断**是否需要 DLC 字体：内容里没有只用 DLC 分片才能显示的字时不输出 `fonts.dlc.generated.css`，需要时才输出且不加 `rel=preload`（低优先级加载）。
 - 站点图标由 `scripts/favicon.mjs` 在 `predev`、`prebuild` 生成，分享图与首页 hero 由 `scripts/brand-images.mjs` 生成，细节见 [favicon.md](favicon.md)。
 - 布局相关的产物检查：
 
 | 命令 | 检查对象 |
 | --- | --- |
-| `npm run check:home-critical-css` | 快照与 `global.css`、`components/layout.css` 的声明是否漂移 |
+| `npm run check:home-critical-css` | `src/styles/home-critical.css` 与 `global.css`、`components/layout.css` 的声明是否漂移 |
+| `node scripts/check-import-boundary.mjs` | 公开三页闭包的 admin 模块行数：Layer 1 ≤300、完整闭包 ≤2,600（`package.json` 注册由 unit 07 负责） |
 | `npm run check:layout-geometry` | 产物 CSS 与 `<html>` 内联变量中的间距、热区净空与浮动列偏移 |
 | `npm run check:touch-targets` | 交互元素的最终热区不小于 44px |
 | `npm run check:viewport-overflow` | 滚动条槽、`overflow: clip` 回退与窄屏悬停提示的溢出约束 |

@@ -50,7 +50,7 @@
 | 后台接口 | `src/pages/api/admin/` |
 | 集合声明 | `src/content.config.ts` |
 | 条目加载 | `src/lib/content-loader.ts`、`src/lib/content-entry-files.ts` |
-| 设置解析 | `src/lib/theme-settings.ts` |
+| 设置解析 | `src/lib/settings/`（schema/read/public/editor；`theme-settings.ts` 为兼容 barrel） |
 | 浏览数据槽位 | `src/components/ViewStats.astro`、`src/lib/view-stats.ts`、`src/scripts/view-stats.ts` |
 | 构建配置 | `astro.config.mjs`、`site.config.mjs` |
 | 主题同步 | `scripts/theme-update.mjs` |

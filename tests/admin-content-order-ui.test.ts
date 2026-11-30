@@ -1,24 +1,27 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN_CONTENT_SERIES_ORDER_COPY } from '../src/lib/admin-console/content-copy';
 import {
+  getAdminContentOrderDragThreshold,
+  getAdminContentOrderGripLabel,
+  resolveAdminContentOrderDropIndex,
+  resolveAdminContentOrderKeyAction
+} from '../src/scripts/admin-content/order-mode-geometry';
+import {
+  ADMIN_CONTENT_ORDER_STATUS_STORAGE_PREFIX,
+  ADMIN_CONTENT_ORDER_STATUS_VISIBLE_MS,
+  ADMIN_CONTENT_SERIES_OPEN_STORAGE_KEY,
   applyAdminContentSeriesOpenState,
   buildAdminContentOrderStatusStorageKey,
   collectAdminContentSeriesOpenState,
-  getAdminContentOrderDragThreshold,
-  getAdminContentOrderGripLabel,
-  initAdminContentOrderMode,
   readAdminContentOrderStatusRecord,
   readAdminContentSeriesOpenState,
-  resolveAdminContentOrderDropIndex,
-  resolveAdminContentOrderKeyAction,
   writeAdminContentOrderStatusRecord,
   writeAdminContentSeriesOpenState,
   type AdminContentOrderStorage,
   type AdminContentSeriesOpenGroup
-} from '../src/scripts/admin-content/order-mode';
+} from '../src/scripts/admin-content/order-mode-status';
+import { initAdminContentOrderMode } from '../src/scripts/admin-content/order-mode';
 
 /**
  * ac-15：键盘完成一次排序（Space 拾起 / ↑↓ / Home / End / Space 放下 / Esc 取消），
@@ -113,7 +116,7 @@ const pressKey = (target: Element, key: string): void => {
 };
 
 const dispatchPointer = (
-  target: Element,
+  target: EventTarget,
   type: 'pointerdown' | 'pointermove' | 'pointerup',
   init: { clientY?: number; pointerType?: string; pointerId?: number } = {}
 ): void => {
@@ -1049,61 +1052,275 @@ describe('admin content order mode: 重载后 UI 状态不丢（ac-31）', () =>
   });
 });
 
-describe('admin content order mode: 跨重载状态的源码契约（ac-31）', () => {
-  const source = readFileSync(
-    path.join(process.cwd(), 'src', 'scripts', 'admin-content', 'order-mode.ts'),
-    'utf8'
-  );
+describe('admin content order mode: 跨重载状态的行为契约（ac-31）', () => {
+  let teardown: (() => void) | null = null;
 
-  it('实现里出现 sessionStorage 与展开态 / 回执两个键', () => {
-    expect(source).toContain('sessionStorage');
-    expect(source).toContain('admin-content-series-open');
-    expect(source).toContain('admin-order-status:');
+  const RELOAD_SERIES: SeriesDragContainer = {
+    slug: 'series-a',
+    rows: [
+      { key: 'slug:a-one', entryId: 'a-one', seriesOrder: 10, title: 'A One' },
+      { key: 'slug:a-two', entryId: 'a-two', seriesOrder: 20, title: 'A Two' }
+    ]
+  };
+
+  const detailsOf = (slug: string): HTMLDetailsElement =>
+    document.querySelector(`[data-admin-content-series-group="${slug}"] details`) as HTMLDetailsElement;
+
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    window.sessionStorage.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('teardown 里解绑 toggle 监听，并清掉回执计时器', () => {
-    const teardownStart = source.indexOf('  return () => {');
-    expect(teardownStart).toBeGreaterThan(0);
-    const teardownSource = source.slice(teardownStart);
-    expect(teardownSource).toContain("removeEventListener('toggle'");
-    expect(teardownSource).toContain('clearTimeout');
+  it('展开态与保存回执都落在导出的 sessionStorage 键上（键名即跨重载契约）', async () => {
+    // 改前这里是对 order-mode.ts 的源码文本断言；改成「用导出的键常量 + init 后的真实写入」验证行为。
+    expect(ADMIN_CONTENT_SERIES_OPEN_STORAGE_KEY).toBe('admin-content-series-open');
+    expect(ADMIN_CONTENT_ORDER_STATUS_STORAGE_PREFIX).toBe('admin-order-status:');
+    const recorder = createSeriesSaveRecorder();
+    buildSeriesContainersFixture([RELOAD_SERIES]);
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: recorder.fetchMock as unknown as typeof fetch
+    });
+
+    // 首次加载没有记录：init 先把组收起来；作者手动展开后立刻写回存储。
+    expect(detailsOf('series-a').open).toBe(false);
+    detailsOf('series-a').open = true;
+    await vi.waitFor(() => {
+      expect(JSON.parse(window.sessionStorage.getItem(ADMIN_CONTENT_SERIES_OPEN_STORAGE_KEY) ?? '[]'))
+        .toEqual(['series-a']);
+    });
+
+    // 保存成功：回执按 admin-order-status:<collection>:<scope> 落盘（重载后回放）。
+    const grip = getSeriesGrip('series-a', 0);
+    pressKey(grip, ' ');
+    pressKey(grip, 'End');
+    pressKey(grip, ' ');
+    getSeriesSaveButton('series-a').click();
+    const statusKey = buildAdminContentOrderStatusStorageKey('blog', 'series-a');
+    expect(statusKey).toBe(`${ADMIN_CONTENT_ORDER_STATUS_STORAGE_PREFIX}blog:series-a`);
+    await vi.waitFor(() => expect(window.sessionStorage.getItem(statusKey)).not.toBeNull());
+    expect(JSON.parse(window.sessionStorage.getItem(statusKey) ?? '{}')).toMatchObject({
+      scope: 'series-a',
+      kind: 'success',
+      message: ADMIN_CONTENT_SERIES_ORDER_COPY.saved
+    });
+  });
+
+  it('teardown 解绑 toggle 监听并清掉回执计时器', () => {
+    vi.useFakeTimers();
+    const statusKey = buildAdminContentOrderStatusStorageKey('blog', 'series-a');
+    window.sessionStorage.setItem(statusKey, JSON.stringify({
+      scope: 'series-a',
+      kind: 'success',
+      message: ADMIN_CONTENT_SERIES_ORDER_COPY.saved,
+      at: Date.now()
+    }));
+    buildSeriesContainersFixture([RELOAD_SERIES]);
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: vi.fn() as unknown as typeof fetch
+    });
+    // 回执回放：状态条可见，并排了一个「8 秒后收起 + 清存储」的计时器。
+    const status = getSeriesActions('series-a')
+      .querySelector('[data-admin-order-status]') as HTMLElement;
+    expect(status.textContent).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.saved);
+    expect(status.hasAttribute('hidden')).toBe(false);
+
+    const details = detailsOf('series-a');
+    teardown();
+    teardown = null;
+
+    // toggle 监听已解绑：作者再展开不会写存储。
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    expect(window.sessionStorage.getItem(ADMIN_CONTENT_SERIES_OPEN_STORAGE_KEY)).toBeNull();
+    // 回执计时器已清：8 秒过去存储仍留着记录（没有被孤儿计时器清掉）。
+    vi.advanceTimersByTime(ADMIN_CONTENT_ORDER_STATUS_VISIBLE_MS + 1_000);
+    expect(window.sessionStorage.getItem(statusKey)).not.toBeNull();
   });
 });
 
 describe('admin content order mode: 置顶与拖拽基线的隔离（ac-31 回归）', () => {
-  const source = readFileSync(
-    path.join(process.cwd(), 'src', 'scripts', 'admin-content', 'order-mode.ts'),
-    'utf8'
-  );
+  let teardown: (() => void) | null = null;
 
-  it('applyServerState 只重取 _order.json 单元的基线，不覆盖系列容器的未保存拖拽', () => {
-    // 普通列表点一次置顶也会走 applyServerState；若无条件 captureBaseline()，
-    // 各系列容器「拖动完还没保存」的基线会被刷成当前 DOM，保存/撤销按钮随即禁用。
-    expect(source).toContain('captureBaseline(orderUnits())');
-    const applyStart = source.indexOf('const applyServerState = (next: {');
-    const applyEnd = source.indexOf('const saveOrder = async', applyStart);
-    const body = source.slice(applyStart, applyEnd);
-    expect(body).toContain('captureBaseline(orderUnits())');
-    // 只匹配真实调用行，别被代码注释里的「captureBaseline()」文案误伤。
-    expect(body).not.toMatch(/\n\s*captureBaseline\(\);/);
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
   });
 
-  it('回写权威顺序时同步行内「置顶」chip（排序模式没有行内开关按钮）', () => {
-    const applyStart = source.indexOf('const applyServerState = (next: {');
-    const applyEnd = source.indexOf('const saveOrder = async', applyStart);
-    const body = source.slice(applyStart, applyEnd);
-    expect(body).toContain('SELECTORS.pinBadge');
-    expect(body).toContain('chip.hidden = !shouldPin');
+  const PIN_SERIES: SeriesDragContainer = {
+    slug: 'series-a',
+    rows: [
+      { key: 'slug:a-one', entryId: 'a-one', seriesOrder: 10, title: 'A One' },
+      { key: 'slug:a-two', entryId: 'a-two', seriesOrder: 20, title: 'A Two' },
+      { key: 'slug:a-three', entryId: 'a-three', seriesOrder: 30, title: 'A Three' }
+    ]
+  };
+
+  /**
+   * 列表页最小夹具：`ol.admin-content-list` 里一行带行内置顶开关（`_order.json` 的展示单元），
+   * 旁边是一个系列折叠带（独立 order unit）。普通列表点一次置顶会走 `applyServerState`，
+   * 改前它会无条件重取全部基线，把系列容器「拖完还没保存」的基线刷成当前 DOM。
+   */
+  const buildPinListFixture = (): void => {
+    document.body.innerHTML = `
+      <section
+        id="root"
+        data-admin-content-root
+        data-admin-content-collection="blog"
+        data-admin-order-collection="blog"
+        data-admin-order-endpoint="/api/admin/content/order/"
+        data-admin-entry-endpoint="/api/admin/content/entry/"
+        data-admin-order-state='{"revision":"rev-1","pinned":[],"order":["slug:pin"],"dates":{"slug:pin":10}}'
+        data-admin-content-inline-series
+      >
+        <div class="admin-content-console">
+          <ol class="admin-content-list">
+            <li class="admin-content-item" data-admin-content-item>
+              <span class="admin-content-row-title" data-admin-content-row-title>Pin</span>
+              <button
+                type="button"
+                class="admin-content-pin-toggle"
+                data-admin-content-pin
+                data-order-key="slug:pin"
+                data-order-title="Pin"
+                aria-pressed="false"
+              >置顶</button>
+            </li>
+          </ol>
+          <li class="admin-content-series" data-admin-content-series-group="series-a">
+            <details class="admin-content-series-details" open>
+              <summary class="admin-content-series-head">
+                <strong class="admin-content-series-head__name">series-a</strong>
+                <span class="admin-content-series-head__dirty" data-admin-order-dirty hidden>未保存</span>
+              </summary>
+              <ol
+                class="admin-content-series-versions"
+                data-admin-order-unit="blog"
+                data-admin-order-series-list="series-a"
+              >${renderSeriesDragRows(PIN_SERIES.rows)}</ol>
+              ${renderSeriesActions('series-a')}
+            </details>
+          </li>
+        </div>
+        <p role="status" aria-live="polite" aria-atomic="true" data-admin-order-announcer></p>
+      </section>`;
+  };
+
+  it('置顶回写不覆盖系列容器的未保存基线：拖过的系列仍是「待保存」', async () => {
+    buildPinListFixture();
+    const fetchMock = vi.fn(async () =>
+      jsonOk({
+        ok: true,
+        result: { revision: 'rev-2', pinned: ['slug:pin'], order: ['slug:pin'], changed: true }
+      })
+    );
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: fetchMock as unknown as typeof fetch
+    });
+
+    // 先拖脏系列带（键盘与指针等价）：A Three → 首位。
+    const grip = getSeriesGrip('series-a', 2);
+    pressKey(grip, ' ');
+    pressKey(grip, 'Home');
+    pressKey(grip, ' ');
+    expect(getSeriesEntryIds('series-a')).toEqual(['a-three', 'a-one', 'a-two']);
+    expect(getSeriesCountText('series-a')).toBe('待保存 3 行');
+    expect(getSeriesSaveButton('series-a').disabled).toBe(false);
+
+    // 点行内置顶：走 applyServerState（revision / pinned 回写），只重取 `_order.json` 单元的基线。
+    const pinButton = document.querySelector('[data-admin-content-pin]') as HTMLButtonElement;
+    pinButton.click();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(pinButton.getAttribute('aria-pressed')).toBe('true'));
+
+    // 系列容器的脏态与次序不被置顶回写刷掉。
+    expect(getSeriesCountText('series-a')).toBe('待保存 3 行');
+    expect(getSeriesSaveButton('series-a').disabled).toBe(false);
+    expect(getSeriesUndoButton('series-a').disabled).toBe(false);
+    expect(getSeriesDirtyBadge('series-a').hidden).toBe(false);
+    expect(getSeriesEntryIds('series-a')).toEqual(['a-three', 'a-one', 'a-two']);
+  });
+
+  it('回写权威顺序时同步行内「置顶」chip（排序模式没有行内开关按钮）', async () => {
+    buildFixture();
+    // 行内「置顶」视觉标记：排序模式的 SSR 与客户端都写同一个属性 / 同一枚 chip。
+    for (const row of Array.from(document.querySelectorAll('[data-admin-order-item]'))) {
+      const chip = document.createElement('span');
+      chip.setAttribute('data-admin-content-row-pin', '');
+      chip.hidden = true;
+      row.appendChild(chip);
+    }
+    const fetchMock = vi.fn(async () =>
+      jsonOk({
+        ok: true,
+        result: { revision: 'rev-2', pinned: ['slug:b'], order: ['slug:a', 'slug:c'] }
+      })
+    );
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: fetchMock as unknown as typeof fetch
+    });
+
+    const grip = getGrip(1);
+    pressKey(grip, ' ');
+    pressKey(grip, 'ArrowUp');
+    pressKey(grip, ' ');
+    const saveButton = document.querySelector('[data-admin-order-save]') as HTMLButtonElement;
+    saveButton.click();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const chipOf = (key: string): HTMLElement => document.querySelector(
+      `[data-order-id="${key}"] [data-admin-content-row-pin]`
+    ) as HTMLElement;
+    await vi.waitFor(() => expect(chipOf('slug:b').hidden).toBe(false));
+    expect(document.querySelector('[data-order-id="slug:b"]')?.getAttribute('data-order-pinned')).toBe('true');
+    expect(chipOf('slug:a').hidden).toBe(true);
+    expect(chipOf('slug:c').hidden).toBe(true);
   });
 
   it('指针拖拽中按 Esc 可取消，失焦 / 切走标签页有兜底', () => {
-    expect(source).toContain("pointerState?.dragging && event.key === 'Escape'");
-    expect(source).toContain("win?.addEventListener('blur', onDragContextLost)");
-    expect(source).toContain("doc.addEventListener('visibilitychange', onDragContextLost)");
-    const teardownStart = source.indexOf('  return () => {');
-    const teardownSource = source.slice(teardownStart);
-    expect(teardownSource).toContain("removeEventListener('blur', onDragContextLost)");
-    expect(teardownSource).toContain("removeEventListener('visibilitychange', onDragContextLost)");
+    buildFixture();
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: vi.fn() as unknown as typeof fetch
+    });
+    const unit = getUnit();
+    const isDragging = (): boolean => document.documentElement.hasAttribute('data-admin-order-dragging');
+    const ghost = (): Element | null => document.querySelector('[data-admin-drag-ghost]');
+    /** 按下把手 + 过 6px 阈值：进入 dragging（ghost 存在、原行占位）。 */
+    const startDrag = (): void => {
+      dispatchPointer(getGrip(0), 'pointerdown');
+      dispatchPointer(window, 'pointermove', { clientY: 80 });
+      expect(isDragging()).toBe(true);
+      expect(ghost()).not.toBeNull();
+    };
+
+    // Esc：拖动中取消（否则 ghost / 占位 / 全局禁选会一直挂到下一次点击）。
+    startDrag();
+    pressKey(unit, 'Escape');
+    expect(isDragging()).toBe(false);
+    expect(ghost()).toBeNull();
+
+    // window blur：拖拽中失去焦点时 pointerup 可能永远不回来。
+    startDrag();
+    window.dispatchEvent(new Event('blur'));
+    expect(isDragging()).toBe(false);
+    expect(ghost()).toBeNull();
+
+    // visibilitychange：切走标签页同样兜底取消。
+    startDrag();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(isDragging()).toBe(false);
+    expect(ghost()).toBeNull();
   });
 });
 
@@ -1199,44 +1416,150 @@ describe('admin content order mode: 3 个系列带逐个保存 / 撤销（ac-12 
 
 /**
  * 组件 ↔ 引擎的锚点契约：`AdminSeriesBand.astro` 产出的 DOM 必须正好是
- * `order-mode.ts` 读取的那几个属性名。改名（任一方向）都会让「展开区能拖但保存不可达」静默回归，
- * 所以这里逐字对齐常量定义。
+ * `order-mode.ts` 读取的那几个属性名。改名（任一方向）都会让「展开区能拖但保存不可达」静默回归。
+ *
+ * 改前这里逐字读取两个源文件；改成「与 Band 模板同构的行为夹具」：夹具复刻组件模板的
+ * 全部锚点（一个系列一个 order unit、actions 在 `</details>` 之外、脏徽标在组头），
+ * 再断言引擎只按这些锚点工作（按 scope 命中控件、只保存本组、基线按 unit 分桶）。
  */
-describe('admin content order mode: 折叠带 DOM 与引擎锚点逐字对齐（ac-12 / ac-13）', () => {
-  const BAND_SOURCE = readFileSync(
-    path.resolve('src/components/admin/content/AdminSeriesBand.astro'),
-    'utf8'
-  );
-  const ORDER_SOURCE = readFileSync(
-    path.resolve('src/scripts/admin-content/order-mode.ts'),
-    'utf8'
-  );
-  const stripComments = (source: string): string => source
-    .replace(/\{\/\*[\s\S]*?\*\/\}/gu, '')
-    .replace(/\/\*[\s\S]*?\*\//gu, '')
-    .replace(/<!--[\s\S]*?-->/gu, '');
+describe('admin content order mode: 折叠带 DOM 与引擎锚点（ac-12 / ac-13）', () => {
+  let teardown: (() => void) | null = null;
 
-  it('每个系列带恰好一个 order unit，属性名与引擎常量一致', () => {
-    const bandMarkup = stripComments(BAND_SOURCE);
-    expect((bandMarkup.match(/data-admin-order-unit=/g) ?? [])).toHaveLength(1);
-    expect(bandMarkup).toContain('data-admin-order-series-list={group.slug}');
-    expect(bandMarkup).toContain('data-admin-content-series-group={group.slug}');
-    expect(bandMarkup).toContain('data-admin-order-actions-scope={group.slug}');
-    expect(bandMarkup).toContain('data-admin-order-dirty');
-    expect(ORDER_SOURCE).toContain("const ORDER_SERIES_LIST_ATTR = 'data-admin-order-series-list'");
-    expect(ORDER_SOURCE).toContain("const ORDER_SERIES_GROUP_ATTR = 'data-admin-content-series-group'");
-    expect(ORDER_SOURCE).toContain("const ORDER_ACTIONS_SCOPE_ATTR = 'data-admin-order-actions-scope'");
-    expect(ORDER_SOURCE).toContain("const SELECTORS = {\n  root: '[data-admin-content-root]'");
-    expect(ORDER_SOURCE).toContain("dirty: '[data-admin-order-dirty]'");
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
   });
 
-  it('基线按 unit key 分桶：系列容器之间互不覆盖', () => {
-    expect(ORDER_SOURCE).toContain('if (seriesSlug) return `series:${seriesSlug}`;');
-    expect(ORDER_SOURCE).toContain('for (const unit of units()) refreshUnitActions(unit);');
-    expect(ORDER_SOURCE).toContain('const captureBaseline = (targets: readonly HTMLElement[] = units()): void => {');
-    // 保存成功后只重取本组基线（不是整页）。
-    expect(ORDER_SOURCE).toContain('captureBaseline([unit]);');
-    // 脏徽标定位：先在本组外壳里找（列表里的系列带每带一枚）。
-    expect(ORDER_SOURCE).toContain("const group = unit.closest('[data-admin-content-series-group]');");
+  const BAND_SET: SeriesDragContainer[] = [
+    {
+      slug: 'admin-ux-demo',
+      rows: [
+        { key: 'slug:demo-3', entryId: 'demo-3', seriesOrder: 10, title: 'Demo 3' },
+        { key: 'slug:demo-2', entryId: 'demo-2', seriesOrder: 20, title: 'Demo 2' },
+        { key: 'slug:demo-1', entryId: 'demo-1', seriesOrder: 30, title: 'Demo 1' }
+      ]
+    },
+    {
+      slug: 'performance',
+      rows: [
+        { key: 'slug:perf-1', entryId: 'perf-1', seriesOrder: 10, title: 'Perf 1' },
+        { key: 'slug:perf-2', entryId: 'perf-2', seriesOrder: 20, title: 'Perf 2' }
+      ]
+    }
+  ];
+
+  /** 与 `AdminSeriesBand.astro` 同构：actions 块是 `</details>` 之后的兄弟节点。 */
+  const buildBandFixture = (): void => {
+    document.body.innerHTML = `
+      <section
+        id="root"
+        data-admin-content-root
+        data-admin-content-collection="blog"
+        data-admin-order-collection="blog"
+        data-admin-entry-endpoint="/api/admin/content/entry/"
+        data-admin-order-state='{"revision":"rev-1","pinned":[],"order":[],"dates":{}}'
+        data-admin-content-inline-series
+      >
+        <div class="admin-content-console">
+          ${BAND_SET.map(({ slug, rows }) => `
+            <li class="admin-content-series admin-content-series--band" data-admin-content-series-group="${slug}">
+              <details class="admin-content-series-details">
+                <summary class="admin-content-series-head admin-content-series-head--band">
+                  <strong class="admin-content-series-head__name">${slug}</strong>
+                  <span class="admin-content-series-head__dirty" data-admin-order-dirty hidden>未保存</span>
+                </summary>
+                <ol
+                  class="admin-content-series-versions admin-content-order-list"
+                  data-admin-order-unit="series:${slug}"
+                  data-admin-order-series-list="${slug}"
+                >${renderSeriesDragRows(rows)}</ol>
+              </details>
+              <div
+                class="admin-content-series-actions"
+                hidden
+                data-admin-order-actions="series"
+                data-admin-order-actions-scope="${slug}"
+              >
+                <p class="admin-content-series-actions__status" data-admin-order-status data-state="idle" hidden></p>
+                <span class="admin-content-series-actions__count" data-admin-order-count></span>
+                <button type="button" class="admin-btn" data-admin-order-undo disabled>撤销</button>
+                <button type="button" class="admin-btn" data-admin-order-save disabled>保存次序</button>
+              </div>
+            </li>`).join('')}
+        </div>
+        <p role="status" aria-live="polite" aria-atomic="true" data-admin-order-announcer></p>
+      </section>`;
+  };
+
+  it('每个系列带恰好一个 order unit，actions 在折叠壳外也按 scope 命中本组', async () => {
+    const recorder = createSeriesSaveRecorder();
+    buildBandFixture();
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: recorder.fetchMock as unknown as typeof fetch
+    });
+
+    // 一个系列带 = 一个 order unit；行数就是本组成员数（不多渲染一份）。
+    expect(document.querySelectorAll('[data-admin-order-unit]')).toHaveLength(2);
+    expect(getSeriesRows('admin-ux-demo')).toHaveLength(3);
+    expect(getSeriesRows('performance')).toHaveLength(2);
+    // 组头脏徽标在同一组容器里，初始隐藏。
+    expect(getSeriesDirtyBadge('admin-ux-demo').hidden).toBe(true);
+
+    // 拖 A 组首行到末位：只改 A 的 DOM 与脏态，B 组纹丝不动。
+    const gripA = getSeriesGrip('admin-ux-demo', 0);
+    pressKey(gripA, ' ');
+    pressKey(gripA, 'End');
+    pressKey(gripA, ' ');
+    expect(getSeriesEntryIds('admin-ux-demo')).toEqual(['demo-2', 'demo-1', 'demo-3']);
+    expect(getSeriesDirtyBadge('admin-ux-demo').hidden).toBe(false);
+    expect(getSeriesDirtyBadge('performance').hidden).toBe(true);
+    expect(recorder.fetchMock).not.toHaveBeenCalled();
+
+    // actions 在 `<details>` 之外：仍按 scope 命中本组（不会串到隔壁组）。
+    getSeriesSaveButton('admin-ux-demo').click();
+    await vi.waitFor(() => expect(recorder.patches).toHaveLength(3));
+    expect(recorder.patches.map((patch) => patch.entryId).sort()).toEqual(['demo-1', 'demo-2', 'demo-3']);
+    expect(getSeriesCountText('admin-ux-demo')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.clean);
+    expect(getSeriesDirtyBadge('admin-ux-demo').hidden).toBe(true);
+  });
+
+  it('基线按 unit key 分桶：保存一组只重取该组基线，另一组的未保存调整保留', async () => {
+    const recorder = createSeriesSaveRecorder();
+    buildBandFixture();
+    teardown = initAdminContentOrderMode({
+      root: document,
+      fetchImpl: recorder.fetchMock as unknown as typeof fetch
+    });
+
+    // 两组都拖脏（各拖一步）。
+    const gripA = getSeriesGrip('admin-ux-demo', 0);
+    pressKey(gripA, ' ');
+    pressKey(gripA, 'ArrowDown');
+    pressKey(gripA, ' ');
+    const gripB = getSeriesGrip('performance', 0);
+    pressKey(gripB, ' ');
+    pressKey(gripB, 'ArrowDown');
+    pressKey(gripB, ' ');
+    expect(getSeriesCountText('admin-ux-demo')).toBe('待保存 2 行');
+    expect(getSeriesCountText('performance')).toBe('待保存 2 行');
+
+    // 保存 A：只 PATCH A 里目标值真的变了的成员（首行下移一位 = 2 个成员换值），
+    // A 归零、B 仍然「待保存」且次序不变。
+    getSeriesSaveButton('admin-ux-demo').click();
+    await vi.waitFor(() => expect(recorder.patches).toHaveLength(2));
+    expect(getSeriesCountText('admin-ux-demo')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.clean);
+    expect(getSeriesSaveButton('admin-ux-demo').disabled).toBe(true);
+    expect(getSeriesCountText('performance')).toBe('待保存 2 行');
+    expect(getSeriesSaveButton('performance').disabled).toBe(false);
+    expect(getSeriesEntryIds('performance')).toEqual(['perf-2', 'perf-1']);
+
+    // 撤销 B 只回自己的基线（不连带 A 的已保存状态）。
+    getSeriesUndoButton('performance').click();
+    expect(getSeriesEntryIds('performance')).toEqual(['perf-1', 'perf-2']);
+    expect(getSeriesCountText('performance')).toBe(ADMIN_CONTENT_SERIES_ORDER_COPY.clean);
+    expect(recorder.patches).toHaveLength(2);
   });
 });

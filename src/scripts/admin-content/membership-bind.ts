@@ -47,7 +47,7 @@ import {
 } from '../../scripts/admin-content/entry-transport';
 import { dispatchAdminContentStatus } from '../../components/admin/editor/list-actions/content-action-status-events';
 import { createWithBase } from '../../utils/format';
-import type { AdminContentOrderState } from '../../scripts/admin-content/order-mode';
+import type { AdminContentOrderState } from './order-mode-status';
 import AdminMembershipDialog from '../../components/admin/editor/list-actions/AdminMembershipDialog.svelte';
 
 const SELECTORS = {

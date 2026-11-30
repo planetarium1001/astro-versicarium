@@ -2,10 +2,23 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_HOME_INTRO_LINK_DEFAULT,
   ADMIN_HOME_INTRO_LINK_KEY_SET,
+  ADMIN_HOME_INTRO_LINK_LIMIT,
   ADMIN_HOME_INTRO_LINK_OPTIONS,
+  ADMIN_NAV_ORNAMENT_DEFAULT,
   getAdminHomeIntroLinkOption
 } from '../src/lib/admin-console/theme-shared';
+import {
+  ADMIN_HOME_INTRO_LINK_DEFAULT as PUBLIC_COMPAT_HOME_INTRO_LINK_DEFAULT,
+  HOME_INTRO_LINK_DEFAULT,
+  HOME_INTRO_LINK_KEY_SET,
+  HOME_INTRO_LINK_LIMIT,
+  HOME_INTRO_LINK_OPTIONS,
+  getAdminHomeIntroLinkOption as getPublicCompatHomeIntroLinkOption,
+  getHomeIntroLinkOption
+} from '../src/lib/public-chrome/home-intro-links';
+import { NAV_ORNAMENT_DEFAULT } from '../src/lib/public-chrome/nav-ornament';
 
 const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
 
@@ -43,6 +56,42 @@ describe('首页导语 tag 入口的选项表', () => {
     expect(getAdminHomeIntroLinkOption('blogTag').id).toBe('blogTag');
     // 兜底：未知键回落到第一项，且不会抛
     expect(getAdminHomeIntroLinkOption('tag').href).not.toBe('');
+  });
+});
+
+describe('ARCH-01：首页常量搬到公开中性层', () => {
+  it('中性层副本与后台 theme-shared 的定义逐项一致（漂移即红）', () => {
+    // 公开端不再 import 后台 barrel；两份定义必须同值，否则公开首页与后台预览会分叉。
+    expect([...HOME_INTRO_LINK_DEFAULT]).toEqual([...ADMIN_HOME_INTRO_LINK_DEFAULT]);
+    expect([...HOME_INTRO_LINK_OPTIONS]).toEqual([...ADMIN_HOME_INTRO_LINK_OPTIONS]);
+    expect(HOME_INTRO_LINK_LIMIT).toBe(ADMIN_HOME_INTRO_LINK_LIMIT);
+    expect([...HOME_INTRO_LINK_KEY_SET].sort()).toEqual([...ADMIN_HOME_INTRO_LINK_KEY_SET].sort());
+    for (const key of ADMIN_HOME_INTRO_LINK_KEY_SET) {
+      expect(getHomeIntroLinkOption(key), `键 ${key} 的选项必须两边一致`).toEqual(
+        getAdminHomeIntroLinkOption(key)
+      );
+    }
+    // 兜底语义（未知键取第一项）也是公开契约
+    const unknownKey = 'not-a-home-intro-key' as unknown as Parameters<typeof getHomeIntroLinkOption>[0];
+    expect(getHomeIntroLinkOption(unknownKey)).toEqual(getAdminHomeIntroLinkOption(unknownKey));
+    // 兼容别名：index.astro 只改 import 路径、调用点名不变的契约
+    expect([...PUBLIC_COMPAT_HOME_INTRO_LINK_DEFAULT]).toEqual([...HOME_INTRO_LINK_DEFAULT]);
+    expect(getPublicCompatHomeIntroLinkOption).toBe(getHomeIntroLinkOption);
+  });
+
+  it('首页与公开导航改引中性层，不再 import 后台 theme-shared barrel', async () => {
+    const [page, nav] = await Promise.all([
+      read('src/pages/index.astro'),
+      read('src/components/sidebar/SidebarPublicNav.astro')
+    ]);
+
+    expect(page).toContain("from '../lib/public-chrome/home-intro-links'");
+    expect(page).not.toContain('admin-console/theme-shared');
+    expect(nav).toContain("from '../../lib/public-chrome/nav-ornament'");
+    expect(nav).not.toContain('admin-console/theme-shared');
+    expect(nav).toContain('NAV_ORNAMENT_DEFAULT');
+    // 中性层装饰点默认值与后台常量同值
+    expect(NAV_ORNAMENT_DEFAULT).toBe(ADMIN_NAV_ORNAMENT_DEFAULT);
   });
 });
 

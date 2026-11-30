@@ -1,4 +1,4 @@
-import type { EditableThemeSettings, SiteSocialIconKey } from '../../theme-settings';
+import type { EditableThemeSettings, SiteSocialIconKey } from '../../settings/schema';
 import { asThemeFontIdForRole } from '../../fonts/registry';
 import {
   normalizeEntrySeriesMode,

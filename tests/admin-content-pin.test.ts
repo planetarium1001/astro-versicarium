@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { applyContentOrder, createEmptyContentOrderDoc } from '../src/lib/content-order';
 import { ADMIN_CONTENT_ACTION_COPY, ADMIN_CONTENT_ORDER_COPY } from '../src/lib/admin-console/content-copy';
 import {
+  computeAdminContentPinToggle,
+  computeAdminContentUnpinAll
+} from '../src/scripts/admin-content/order-mode-geometry';
+import {
   buildAdminContentOrderApplyRequest,
   buildAdminContentPinRequest,
-  buildAdminContentUnpinAllRequest,
-  computeAdminContentPinToggle,
-  computeAdminContentUnpinAll,
-  initAdminContentOrderMode
-} from '../src/scripts/admin-content/order-mode';
+  buildAdminContentUnpinAllRequest
+} from '../src/scripts/admin-content/order-mode-requests';
+import { initAdminContentOrderMode } from '../src/scripts/admin-content/order-mode';
 
 /**
  * ac-10：行内「置顶 / 取消置顶」开关写 `_order.json.pinned`。
@@ -26,11 +28,23 @@ import {
  */
 
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
-const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
 const ORDER_MODE_CSS_PATH = path.resolve('src/styles/components/admin/content/order-mode.css');
 const MEMBERSHIP_BIND_PATH = path.resolve('src/scripts/admin-content/membership-bind.ts');
 const PIN_TITLE_UNPIN = '取消置顶，按日期插回';
 const PIN_TITLE_PIN = '置顶到列表最前';
+
+/**
+ * 拆分后的引擎是同目录的一组模块：源码级契约（端点边界 / 负向断言）按目录拼接读取，
+ * 覆盖与原单文件等价且更宽（任一子模块出现禁止片段都会让断言失败）。
+ */
+const readOrderModeSources = async (): Promise<string> => {
+  const dir = path.resolve('src/scripts/admin-content');
+  const names = (await readdir(dir))
+    .filter((name) => /^order-mode.*\.ts$/u.test(name))
+    .sort();
+  const parts = await Promise.all(names.map((name) => readFile(path.join(dir, name), 'utf8')));
+  return parts.join('\n');
+};
 
 const PIN_STATE = {
   revision: 'rev-pin-1',
@@ -281,7 +295,7 @@ describe('admin content pin: DOM 与源码契约（ac-10）', () => {
   it('取消置顶 title 与实际行为一致：三个写 title 的地方同一措辞（按日期插回）', async () => {
     const [contentRowSource, orderModeSource, membershipSource] = await Promise.all([
       readFile(CONTENT_ROW_PATH, 'utf8'),
-      readFile(ORDER_MODE_PATH, 'utf8'),
+      readOrderModeSources(),
       readFile(MEMBERSHIP_BIND_PATH, 'utf8')
     ]);
     const expected = `isPinned ? '${PIN_TITLE_UNPIN}' : '${PIN_TITLE_PIN}'`;
@@ -733,7 +747,7 @@ describe('admin content pin: 图标同步与命中区（ac-28 / ac-29）', () =>
   it('图形与 aria-pressed 同源：CSS 双向覆盖 SSR 呈现属性，JS 不碰 fill', async () => {
     const [css, source] = await Promise.all([
       readFile(ORDER_MODE_CSS_PATH, 'utf8'),
-      readFile(ORDER_MODE_PATH, 'utf8')
+      readOrderModeSources()
     ]);
     // ac-28：改前 14 枚图钉全是 svgFill:none，而同屏 4 枚 aria-pressed=true（空心钉 + 已置顶）。
     expect(css).toMatch(/\.admin-content-pin-toggle\[aria-pressed="true"\] path \{\s*fill: currentColor;/u);
@@ -971,15 +985,16 @@ describe('admin content pin: 列表里的系列折叠带不关闭置顶区（ac-
   });
 
   it('源码契约：isListPinMode 的判据是「是否单系列视图」，不是「页面上有没有系列 unit」', async () => {
-    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const source = await readOrderModeSources();
 
     // 列表模板挂的根标记 + 单系列视图判据。
-    expect(source).toContain("const ORDER_INLINE_SERIES_ATTR = 'data-admin-content-inline-series'");
+    // 属性名常量集中在 `order-mode-dom.ts` 的 ORDER_ATTRS（拆分后不再是一条 const 语句）。
+    expect(source).toContain("ORDER_INLINE_SERIES_ATTR: 'data-admin-content-inline-series'");
     expect(source).toContain('const isInlineSeriesList = root.hasAttribute(ORDER_INLINE_SERIES_ATTR)');
     expect(source).toContain('const isSeriesViewMode = !isManualMode && !isInlineSeriesList && Boolean(rootSeriesSlug)');
     expect(source).toContain('const isSeriesMode = isSeriesViewMode && seriesUnits().length > 0');
     expect(source).toContain('const isListPinMode = !isManualMode && !isSeriesMode');
     // `_order.json` 的保存只属于排序模式：列表页现在也有系列 unit，守卫必须显式写 isManualMode。
-    expect(source).toContain('if (busy || !isManualMode) return;');
+    expect(source).toContain('if (flags.busy || !isManualMode) return;');
   });
 });

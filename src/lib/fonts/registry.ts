@@ -1,4 +1,4 @@
-import type { TypographyRole, TypographySettings } from '../theme-settings';
+import type { TypographyRole } from '../settings/typography-role';
 import { isRecord } from '../is-record';
 
 /* 字体注册表：ui.typography 设置的唯一可选值来源（受控枚举，不接受自由 font-family 字符串）。
@@ -230,6 +230,19 @@ export const THEME_FONT_REGISTRY = [
 ] as const satisfies readonly ThemeFontRegistryEntry[];
 
 export type ThemeFontId = (typeof THEME_FONT_REGISTRY)[number]['id'];
+
+/**
+ * 四个排版角色 → 字体 id 的设置形状。
+ *
+ * 定义在注册表侧（`ThemeFontId` 的所有者），`settings/schema` 反向 re-export：
+ * 反过来放会让 schema 与 registry 互相 import 成环。
+ */
+export interface TypographySettings {
+  readable: ThemeFontId;
+  copy: ThemeFontId;
+  mono: ThemeFontId;
+  brand: ThemeFontId;
+}
 
 /* 四角色的唯一枚举来源：新增 role 时只改这里与 TypographyRole 类型，消费方一律循环本常量。 */
 export const TYPOGRAPHY_ROLES = ['readable', 'copy', 'mono', 'brand'] as const satisfies readonly TypographyRole[];

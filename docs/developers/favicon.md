@@ -24,7 +24,7 @@
 - 拒绝带协议的 URL、`//` 开头、包含 `..`、`?` 或 `#` 的路径；
 - 接受 `/` 或 `public/` 开头的路径并统一成 `/...`，扩展名必须与字段匹配；非法值返回 `undefined`，空串返回 `null`。
 
-`src/lib/theme-settings.ts` 用 `resolveValue` 读取：合法值优先，缺失或非法时回退 `DEFAULT_SITE_FAVICON`（`src/utils/favicon-defaults.ts`）。合法路径即使文件不存在也会保留，渲染时跳过。
+`src/lib/settings/`（`resolve*.ts` + `read.ts`）用 `resolveValue` 读取：合法值优先，缺失或非法时回退 `DEFAULT_SITE_FAVICON`（`src/utils/favicon-defaults.ts`）。合法路径即使文件不存在也会保留，渲染时跳过。
 
 后台保存时，`src/lib/admin-console/theme-shared/canonicalize.ts` 的 `canonicalFaviconSlot` 把非法值原样保留，再由 `validateAdminThemeSettings` 报错，并用 `localFileExists` 检查文件是否存在。
 
@@ -37,7 +37,7 @@
 | `src/data/settings/site.json` | `favicon` 字段的配置文件 |
 | `src/utils/favicon-defaults.ts` | `DEFAULT_SITE_FAVICON` 与 `GENERATED_SITE_FAVICON` 常量 |
 | `src/utils/format.ts` | `normalizeSiteFaviconPath`、`getSiteFaviconLocalFilePath`、`getSiteFaviconSizesFromPath` |
-| `src/lib/theme-settings.ts` | favicon 值解析与 `getSiteFaviconLinks` |
+| `src/lib/settings/`（`read.ts`/`public.ts`） | favicon 值解析与 `getSiteFaviconLinks`（barrel 在 `theme-settings.ts`） |
 | `src/layouts/BaseLayout.astro` | 渲染 `<link>`，给链接补部署 base |
 | `scripts/favicon.mjs` | 生成器，`predev` 与 `prebuild` 自动执行 |
 | `scripts/favicon-shared.mjs` | 共享模块：默认路径、设置读取、源图解析、根 ICO 判断与根路径图标计划 |

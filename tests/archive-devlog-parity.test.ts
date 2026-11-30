@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
 
 vi.mock('astro:content', () => ({
   getCollection: vi.fn()
@@ -13,6 +12,8 @@ import { getArchiveRows } from '../src/lib/archive';
 import { getVisibleDevlogs } from '../src/lib/content';
 import { flattenEntryIdToSlug } from '../src/utils/slug-rules';
 import { deriveEntryDescription } from '../src/lib/entry-body';
+import { ADMIN_PAGINATION_DEFAULTS } from '../src/lib/admin-console/theme-shared';
+import { getThemeSettings } from '../src/lib/theme-settings';
 
 
 const getCollectionMock = vi.mocked(getCollection);
@@ -85,14 +86,16 @@ describe('归档更新行与 /devlog/ 数据一致', () => {
 
   it('归档默认不分页，避免较早的 devlog 被藏到第二页', async () => {
     const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
-    const [pageJson, shared, archivePage] = await Promise.all([
+    const [pageJson, archivePage] = await Promise.all([
       read('src/data/settings/page.json'),
-      readModuleDir(process.cwd(), 'src/lib/admin-console/theme-shared'),
       read('src/pages/archive/index.astro')
     ]);
 
     expect(JSON.parse(pageJson).pagination.archive.enabled).toBe(false);
-    expect(shared).toMatch(/archive: \{ enabled: false, pageSize: 20 \}/);
+    // 后台默认常量与读取端是同一份事实：归档一次展示全部条目（REUSE-02）。
+    expect(ADMIN_PAGINATION_DEFAULTS.archive).toEqual({ enabled: false, pageSize: 20 });
+    expect(getThemeSettings().settings.page.pagination.archive).toEqual({ enabled: false, pageSize: 20 });
+    // 归档页在没有 page.json 兜底时也按同一份默认值渲染。
     expect(archivePage).toContain('enabled: false, pageSize: 20');
   });
 

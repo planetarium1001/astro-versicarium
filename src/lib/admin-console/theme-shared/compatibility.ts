@@ -1,4 +1,4 @@
-import type { EditableThemeSettings, ThemeSettingsFileGroup } from '../../theme-settings';
+import type { EditableThemeSettings, ThemeSettingsFileGroup } from '../../settings/schema';
 import { isRecord, type LooseRecord } from '../../is-record';
 import { ADMIN_PAGINATION_SCOPES, ADMIN_SITE_FAVICON_SLOTS } from './constants';
 

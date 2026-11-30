@@ -278,13 +278,23 @@ const failMissingPython = (attempts) => {
 };
 
 /**
+ * 预检解释器：解析失败时打印可执行的 HINT 并退出。
+ * 调用方必须在「删除已提交的分片」之前调用它——环境缺失时把 116 面删掉再失败会毁掉工作树。
+ * @returns {string} 可用的解释器命令
+ */
+export const requireFontPython = () => {
+  const { python, attempts } = resolveFontPythonDetailed();
+  if (!python) failMissingPython(attempts);
+  return python;
+};
+
+/**
  * 运行 scripts/font/font_ops.py。
  * @param {{ fontOpsPath: string, planPath: string, resultPath: string, cwd: string }} options
  * @returns {{ elapsedMs: number, python: string, toolchain: object|null }}
  */
 export const runFontOps = ({ fontOpsPath, planPath, resultPath, cwd }) => {
-  const { python, attempts } = resolveFontPythonDetailed();
-  if (!python) failMissingPython(attempts);
+  const python = requireFontPython();
   if (!existsSync(fontOpsPath)) {
     console.error(`[font] 缺少 Python 助手: ${fontOpsPath}`);
     process.exit(1);

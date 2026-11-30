@@ -223,10 +223,11 @@ describe('A11Y-01 颜色 token 的对比度', () => {
 
 describe('首页首屏内联的 token 快照', () => {
   it('--faint / --bg / --text / --muted / --border / --accent 与 global.css 逐条一致', async () => {
-    const [globalCss, indexPage] = await Promise.all([read('src/styles/global.css'), read('src/pages/index.astro')]);
-    const snapshotMatch = /String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(indexPage);
-    const snapshot = snapshotMatch?.[1];
-    if (!snapshot) throw new Error('未能在 index.astro 定位 homeHeadCriticalCss 的 String.raw 快照');
+    // 快照已外移到 src/styles/home-critical.css（index.astro 用 ?raw 内联），直接读该文件的声明。
+    const [globalCss, snapshot] = await Promise.all([
+      read('src/styles/global.css'),
+      read('src/styles/home-critical.css')
+    ]);
 
     // 两份文件都按「亮色 :root → 暗色 → 窄屏暗色」重复定义同一组 token；顺序与取值都必须一致，
     // 否则首页（快照在 global.css 之后输出）会单独读出旧值。

@@ -12,12 +12,9 @@ import {
 } from '../lib/admin-console/routes';
 import { createWithBase } from '../utils/format';
 import { renderSettingHtml, toSettingPlainText } from '../lib/setting-html';
-import {
-  getSidebarHref,
-  getSiteFaviconLinks,
-  getThemeSettings,
-  type SidebarNavId
-} from '../lib/theme-settings';
+import { getSiteFaviconLinks, getThemeSettings } from '../lib/theme-settings';
+import { getSidebarHref } from '../lib/settings/public';
+import type { SidebarNavId } from '../lib/settings/schema';
 
 const {
   siteTitle = 'Versicarium',

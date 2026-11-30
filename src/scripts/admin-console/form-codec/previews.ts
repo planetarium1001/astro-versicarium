@@ -2,14 +2,30 @@ import {
   normalizeEntrySeriesMode,
   normalizeEntrySeriesOrder,
   normalizeEntryVersionNameMode
-} from '@/lib/entry-display';
-import { normalizeSiteFilingIconPath } from '@/utils/format';
+} from '../../../lib/entry-display';
+import { normalizeSiteFilingIconPath } from '../../../utils/format';
 import {
   ADMIN_VIEW_STATS_PV_LABEL_DEFAULT,
   ADMIN_VIEW_STATS_UV_LABEL_DEFAULT,
   parseInteger
-} from '@/lib/admin-console/theme-shared';
-import { normalizeSingleLine, withBase, type FormCodecContext } from './context';
+} from '../../../lib/admin-console/theme-shared';
+import { normalizeSingleLine, withBase, type FormCodecFields } from './context';
+
+/** previews.ts 的真实依赖面：只声明它读写的字段，而不是整份上下文。 */
+export type PreviewCodecFields = Pick<FormCodecFields,
+  | 'articleMetaPreviewValueEl' | 'footerPreviewValueEl' | 'filingsIconPreviewEl' | 'filingsPreviewValueEl'
+  | 'footerStartYearMax' | 'inputArticleMetaDateLabel' | 'inputArticleMetaShowDate'
+  | 'inputArticleMetaShowReadingTime' | 'inputArticleMetaShowTags' | 'inputArticleMetaShowWordCount'
+  | 'inputEntryVersionName' | 'inputEntrySeriesMode' | 'inputEntrySeriesOrder' | 'inputHeroImageAlt'
+  | 'inputHeroImageSrc' | 'inputHomeShowHero' | 'inputPageListRssArchive' | 'inputPageListRssBits'
+  | 'inputPageListRssBlog' | 'inputPageListRssEnabled' | 'inputSidebarActionsShowAdminEntry'
+  | 'inputSiteAdminOverviewHiddenMessage' | 'inputSiteAdminOverviewPublicVisible' | 'inputSiteFilingsIcpNumber'
+  | 'inputSiteFilingsPoliceIcon' | 'inputSiteFilingsPoliceNumber' | 'inputSiteFooterCopyright'
+  | 'inputSiteFooterShowCurrentYear' | 'inputSiteFooterStartYear' | 'inputUiArticleDateDisplay'
+  | 'inputUiArticleDateGranularity' | 'inputViewStatsOnArticleMeta' | 'inputViewStatsOnIndexPages'
+  | 'inputViewStatsPvLabel' | 'inputViewStatsShowPv' | 'inputViewStatsShowUv' | 'inputViewStatsUvLabel'
+  | 'pageListRssGroupEl' | 'sidebarAdminEntryRowEl' | 'viewStatsPreviewFooterEl' | 'viewStatsPreviewMetaEl'
+>;
 
 export type PreviewCodec = {
   refreshArticleMetaPreview: () => void;
@@ -25,7 +41,7 @@ export type PreviewCodec = {
   syncFooterYearControls: () => void;
 };
 
-export const createPreviewCodec = (context: FormCodecContext): PreviewCodec => {
+export const createPreviewCodec = (context: PreviewCodecFields): PreviewCodec => {
   const {
     articleMetaPreviewValueEl,
     footerPreviewValueEl,

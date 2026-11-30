@@ -22,7 +22,7 @@ import type {
   AdminContentSeriesOption,
   AdminVersionGroupOption
 } from '../src/lib/admin-console/content-series-options';
-import type { AdminContentOrderState } from '../src/scripts/admin-content/order-mode';
+import type { AdminContentOrderState } from '../src/scripts/admin-content/order-mode-status';
 import { setupAdminContentWriteFixture } from './admin-content-write-fixture';
 
 /**

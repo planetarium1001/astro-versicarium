@@ -33,10 +33,14 @@ describe('条目胶囊与标题第一行垂直对齐', () => {
   });
 
   it('首页 critical CSS 同步同一套对齐公式', async () => {
-    const index = await read('src/pages/index.astro');
+    // 快照已外移：断言读 src/styles/home-critical.css 的声明，同时保留 index.astro 的旧类名负向检查。
+    const [criticalCss, index] = await Promise.all([
+      read('src/styles/home-critical.css'),
+      read('src/pages/index.astro')
+    ]);
 
-    expect(index).toMatch(/\.entry-title \{[^}]*--entry-pill-height:\s*24px/);
-    expect(index).toMatch(
+    expect(criticalCss).toMatch(/\.entry-title \{[^}]*--entry-pill-height:\s*24px/);
+    expect(criticalCss).toMatch(
       /margin-top:\s*calc\(\s*\(var\(--entry-title-font-size\) \* var\(--entry-title-line-height\) - var\(--entry-pill-height\)\) \/ 2\s*\)/
     );
     expect(index).not.toContain('entry-format');

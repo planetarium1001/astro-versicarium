@@ -7,6 +7,13 @@ import path from 'node:path';
 
 export const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
+/* 字体清单路径：默认 tools/font-manifest.json。
+   FONT_MANIFEST_PATH 只用于「拿另一份清单做 dry-run / 单测」（例如验证清单记录了
+   pythonToolchain 时的增量行为），不改变默认产物位置，也不影响 font:check 的默认目标。 */
+const FONT_MANIFEST_PATH = process.env.FONT_MANIFEST_PATH
+  ? path.resolve(process.env.FONT_MANIFEST_PATH)
+  : path.join(PROJECT_ROOT, 'tools', 'font-manifest.json');
+
 export const PATHS = {
   charsetBase: path.join(PROJECT_ROOT, 'tools', 'charset-base.txt'),
   charsetCommon: path.join(PROJECT_ROOT, 'tools', 'charset-common.txt'),
@@ -15,7 +22,7 @@ export const PATHS = {
   charsetRoles: path.join(PROJECT_ROOT, 'tools', 'charset-roles.json'),
   fontSources: path.join(PROJECT_ROOT, 'tools', 'font-sources.json'),
   fontSourcesLock: path.join(PROJECT_ROOT, 'tools', 'font-sources.lock.json'),
-  fontManifest: path.join(PROJECT_ROOT, 'tools', 'font-manifest.json'),
+  fontManifest: FONT_MANIFEST_PATH,
   fontsSrc: path.join(PROJECT_ROOT, 'tools', 'fonts-src'),
   fontsSrcCache: path.join(PROJECT_ROOT, 'tools', 'fonts-src', '.cache'),
   publicFonts: path.join(PROJECT_ROOT, 'public', 'fonts'),

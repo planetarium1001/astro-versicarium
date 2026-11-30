@@ -9,6 +9,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [architecture.md](architecture.md) | 目录分层、模块边界、数据流、路由模型、运行模式、设置解析、布局与样式、Markdown 管线、构建流程 |
+| [依赖与工具链基线](dependencies.md) | 依赖升级、override 治理、审计豁免与复测流程 |
 | [development.md](development.md) | 环境与 Node 解析、全部命令、`check` 与 `verify` 链路、源码与产物守卫、字体管线、测试组织、浏览器约定、CI |
 | [content.md](content.md) | 五个集合与条目加载、日期解析与显示、各集合字段、版本组路由与内容系列、图片与附件、Markdown 插件、末尾链接组、关于页指令 |
 | [admin.md](admin.md) | 五个后台页面、八组设置、保存与冲突、写作、资源、快照、API 分组、生产边界 |

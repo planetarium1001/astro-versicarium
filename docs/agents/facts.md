@@ -8,9 +8,9 @@
 
 | 项 | 值 | 来源 |
 |---|---|---|
-| 主题版本 | `0.2.2` | `package.json` |
-| 版本清单 | `{".": "0.2.2"}` | `.release-please-manifest.json` |
-| 最新变更记录 | `[0.2.2] - 2026-11-30` | `CHANGELOG.md` |
+| 主题版本 | `0.2.3` | `package.json` |
+| 版本清单 | `{".": "0.2.3"}` | `.release-please-manifest.json` |
+| 最新变更记录 | `[0.2.3] - 2026-12-01` | `CHANGELOG.md` |
 | 标签 | 旧版本线 `v1.0.0-rc.1`、`v1.0.0-rc.2`；0.x 版本线发布后再创建 `v0.1.0-rc.x` | `git tag` |
 | Node 要求 | `>=22.12.0` | `package.json` 的 `engines` |
 | `.nvmrc` | `24.22.1` | `.nvmrc` |
@@ -21,7 +21,7 @@
 
 ## 命令全表
 
-`package.json` 共 37 个 script。
+`package.json` 共 41 个 script。
 
 开发与构建：
 
@@ -40,11 +40,11 @@
 
 | 命令 | 作用 |
 |---|---|
-| `npm run check` | `astro check` 与 8 个守卫脚本 |
+| `npm run check` | `astro check` 与 12 个守卫脚本 |
 | `npm test` | Vitest 全量用例 |
 | `npm run verify` | 九步完整检查 |
 | `npm run ci` | 等同 `npm run verify` |
-| `npm run audit:prod` | 生产依赖高危漏洞审计，手动运行 |
+| `npm run audit:prod` | 生产依赖高危漏洞审计（`.github/workflows/security.yml` 每周一 + 手动） |
 | `npm run test:fixtures` | 刷新 `tests/fixtures/` 快照 |
 | `npm run smoke:cloud-images` | 对象存储上传冒烟，需 `ASTRO_WHONO_CLOUD_SMOKE=1` |
 
@@ -59,6 +59,10 @@
 | `npm run check:image-references` | 图片引用存在性 |
 | `npm run check:font-charset` | 字符集基线 |
 | `npm run check:doc-contracts` | 文档行为契约 |
+| `npm run check:import-boundary` | 公开/后台 import 边界（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:ci-contract` | 字体/安全 CI 工作流契约（离线断言） |
+| `npm run check:font-incremental` | 字体增量短路（热跑 <10s、116 面不变、不启动 font_ops） |
+| `npm run check:release-version` | 版本 0.2.3 在 5 处事实来源（package/manifest/CHANGELOG/facts/content）一致 |
 
 产物守卫：
 
@@ -85,9 +89,9 @@
 | `npm run font:coverage` | 覆盖率报告，`--strict` 校验角色字符集新鲜度 |
 | `npm run font:report` | 字体体积报告，调试用 |
 
-- `npm run check` 链：`astro check`、`check:svelte`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:doc-contracts`。
+- `npm run check` 链：`astro check`、`check:svelte`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:doc-contracts`、`check:import-boundary`、`check:ci-contract`、`check:font-incremental`、`check:release-version`。
 - `theme:update` 支持 `--check` 与 `--include-fonts`；`font:coverage` 支持 `--strict`。
-- `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`；`font:subset` 支持 `--plan-only`、`--from-result`。
+- `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`；`font:subset` 支持 `--plan-only`、`--from-result`、`--force`、`--preflight-only`（只读诊断，不删不写）。
 - 0.2.2 起另有 `npm run check:perf-budget`（`scripts/check-perf-budget.mjs`）：只读 `dist/` 做体积与资源预算断言，需先 `SITE_URL=<SITE-URL> npm run build`，`dist` 缺失或陈旧时以非 0 退出，不在 `verify` 链内。
 - 脚本定义与门禁说明见[开发文档](../developers/development.md)。
 
@@ -157,7 +161,7 @@
 | `src/data/settings/ui.json` | 条目版本、条目系列、代码显示、排版字体 |
 
 - 八组依次为：站点设置、侧栏设置、首页设置、内页设置、条目版本、条目系列、代码显示、排版字体。
-- 解析与默认值在 `src/lib/theme-settings.ts`；字段说明见[主题设置](../settings.md)。
+- 解析与默认值在 `src/lib/settings/`（`schema.ts`/`defaults.ts`/`resolve*.ts`；`src/lib/theme-settings.ts` 是兼容 barrel）；字段说明见[主题设置](../settings.md)。
 
 ## 字体清单
 
@@ -170,7 +174,7 @@
 | 合计 | 116 个 WOFF2，23,435,708 字节 |
 | 常用页估算 | 347.7 KB（356,000 字节，`font:check` 输出） |
 | 单个 DLC 分片上限 | 319,716 字节 |
-| 生成时间 | 2026-11-30T14:15:38.656Z |
+| 生成时间 | 2026-11-30T19:51:05.108Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。

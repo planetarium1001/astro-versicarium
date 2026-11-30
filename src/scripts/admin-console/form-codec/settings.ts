@@ -6,12 +6,12 @@ import type {
   ThemeFontId,
   TypographyRole,
   TypographySettings
-} from '@/lib/theme-settings';
+} from '../../../lib/theme-settings';
 import {
   normalizeEntrySeriesMode,
   normalizeEntrySeriesOrder,
   normalizeEntryVersionNameMode
-} from '@/lib/entry-display';
+} from '../../../lib/entry-display';
 import {
   ADMIN_ARTICLE_DATE_GRANULARITY_DEFAULT,
   ADMIN_ARTICLE_META_DATE_LABEL_DEFAULT,
@@ -40,7 +40,7 @@ import {
   normalizeMultiline,
   normalizeOptionalSingleLine,
   parseInteger
-} from '@/lib/admin-console/theme-shared';
+} from '../../../lib/admin-console/theme-shared';
 import {
   normalizeHeroImageAlt,
   normalizeHeroImageInput,
@@ -49,11 +49,43 @@ import {
   paginationInput,
   readPaginationSettings,
   type EditableSettings,
-  type FormCodecContext
+  type FormCodecFields
 } from './context';
 import type { HomeIntroCodec } from './home-intro';
 import type { NavSocialCodec } from './nav-social';
 import type { PreviewCodec } from './previews';
+
+/** settings.ts 的真实依赖面：只声明它读写的字段，而不是整份上下文。 */
+export type SettingsCodecFields = Pick<FormCodecFields,
+  | 'footerStartYearMax' | 'query' | 'defaultCustomSocialIconKey' | 'normalizeCustomSocialLabel'
+  | 'replaceCustomRows' | 'normalizeSocialOrders' | 'getPresetSocialOrder' | 'inputSiteTitle'
+  | 'inputShellTitleNarrow' | 'inputSiteDescription' | 'inputSiteDefaultLocale' | 'inputSiteTimezone'
+  | 'inputSiteTitleMaxPercent' | 'inputSitePageGapPx' | 'inputSiteRailOffsetPx' | 'inputPageListRssEnabled'
+  | 'inputPageListRssBlog' | 'inputPageListRssBits' | 'inputPageListRssArchive' | 'inputPageArchiveVersionMode'
+  | 'inputUiArticleDateDisplay' | 'inputUiCardDateDisplay' | 'inputSiteFooterStartYear'
+  | 'inputSiteFooterShowCurrentYear' | 'inputSiteFooterCopyright' | 'inputSiteFilingsIcpNumber'
+  | 'inputSiteFilingsIcpLink' | 'inputSiteFilingsPoliceNumber' | 'inputSiteFilingsPoliceLink'
+  | 'inputSiteFilingsPoliceIcon' | 'inputSiteFilingsScope' | 'inputSiteAdminOverviewPublicVisible'
+  | 'inputSiteAdminOverviewHiddenMessage' | 'inputSiteFaviconSvg' | 'inputSiteFaviconPng'
+  | 'inputSiteFaviconAppleTouchIcon' | 'inputSiteSocialGithubOrder' | 'inputSiteSocialGithub'
+  | 'inputSiteSocialXOrder' | 'inputSiteSocialX' | 'inputSiteSocialEmailOrder' | 'inputSiteSocialEmail'
+  | 'inputShellBrandTitle' | 'inputShellQuote' | 'inputHomeShowIntroLead' | 'inputHomeShowIntroMore'
+  | 'inputHomeIntroLead' | 'inputHomeIntroMore' | 'inputHomeIntroMoreLinkPrimary'
+  | 'inputHomeIntroMoreLinkSecondaryEnabled' | 'inputHomeIntroMoreLinkSecondary' | 'inputPageBlogTitle'
+  | 'inputPageBlogSubtitle' | 'inputPageProjectsTitle' | 'inputPageProjectsSubtitle' | 'inputPageArchiveTitle'
+  | 'inputPageArchiveSubtitle' | 'inputPageBitsTitle' | 'inputPageBitsSubtitle' | 'inputPageDevlogTitle'
+  | 'inputPageDevlogSubtitle' | 'inputPageAboutTitle' | 'inputPageAboutSubtitle' | 'inputArticleMetaShowDate'
+  | 'inputArticleMetaDateLabel' | 'inputArticleMetaShowTags' | 'inputArticleMetaShowWordCount'
+  | 'inputArticleMetaShowReadingTime' | 'inputPageBitsAuthorName' | 'inputPageBitsAuthorAvatar'
+  | 'inputHomeShowHero' | 'inputHeroImageSrc' | 'inputHeroImageAlt' | 'inputCodeLineNumbers'
+  | 'inputReadingEntry' | 'inputFloatStackShowResumeReading' | 'inputFloatStackShowScrollTop'
+  | 'inputViewStatsShowPv' | 'inputViewStatsPvLabel' | 'inputViewStatsShowUv' | 'inputViewStatsUvLabel'
+  | 'inputViewStatsOnArticleMeta' | 'inputViewStatsOnIndexPages' | 'inputSidebarActionsShowRssLink'
+  | 'inputSidebarActionsShowThemeToggle' | 'inputSidebarActionsShowAdminEntry' | 'inputEntryVersionName'
+  | 'inputEntrySeriesMode' | 'inputEntrySeriesOrder' | 'inputFontCoverage' | 'inputSidebarDividerDefault'
+  | 'inputSidebarDividerNone' | 'inputSidebarDividerSubtle' | 'inputTypographyBrand' | 'inputTypographyCopy'
+  | 'inputTypographyMono' | 'inputTypographyReadable' | 'inputUiArticleDateGranularity'
+>;
 
 export type SettingsCodec = {
   canonicalize: (settings: unknown) => EditableSettings;
@@ -69,7 +101,7 @@ export type SettingsCodecDeps = {
 };
 
 export const createSettingsCodec = (
-  context: FormCodecContext,
+  context: SettingsCodecFields,
   deps: SettingsCodecDeps
 ): SettingsCodec => {
   const { homeIntro, navSocial, previews } = deps;

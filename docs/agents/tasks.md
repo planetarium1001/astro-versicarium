@@ -48,10 +48,10 @@
   - `src/styles/global.css`：全局入口
   - `src/styles/` 下的页面样式：`home.css`、`article.css`、`bits-page.css` 等
   - `src/styles/components/`：组件样式，后台样式在其下的 `admin/`
-  - `src/pages/index.astro`：首页 critical CSS 快照
+  - `src/styles/home-critical.css`：首页 critical CSS 快照（`index.astro` 用 `?raw` 引入后仍内联）
 - 注意
   - 不改 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
-  - 改首页布局要同步 critical CSS 快照。
+  - 改首页布局要同步 `src/styles/home-critical.css` 的 critical CSS 快照。
   - 窄屏规则从 `900px` 及以下生效，桌面规则从 `901px` 起。
 - 验证
   - `npm run check:home-critical-css`

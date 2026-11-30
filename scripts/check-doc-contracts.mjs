@@ -64,10 +64,10 @@ const CONTRACTS = [
   {
     file: 'CHANGELOG.md',
     section: 'newest',
-    // 本批（0.2.2）记录的三条主线索：后台排序三态、子路径部署守卫、性能预算门禁。
+    // 本批（0.2.3）记录的三条主线索：结构拆分、字体增量、依赖升级。
     // 换批时替换这三条，并同步 docs/developers/development.md 的 `check:doc-contracts` 行。
     question: '最新一段记录了本批行为线索（换批时同步替换 needle）',
-    needles: ['三态', '缺部署 base', 'check-perf-budget']
+    needles: ['结构拆分', '字体增量', '依赖升级']
   }
 ];
 

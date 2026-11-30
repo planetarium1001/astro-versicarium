@@ -3,8 +3,9 @@ import path from 'node:path';
 import { FONT_FAMILIES, PATHS } from './font/config.mjs';
 import { parseCharsetText, toCodePoints as charsToCodePoints } from './font/characters.mjs';
 import { buildFontCss, parseCssFontFaces } from './font/css.mjs';
+import { collectFaceFilesProblems } from './font/face-files.mjs';
 import { collectInputHashes, diffInputs } from './font/inputs.mjs';
-import { exists, formatBytes, readJson, readText, sha256File } from './font/io.mjs';
+import { formatBytes, readJson, readText } from './font/io.mjs';
 import { MANIFEST_SCHEMA_VERSION, baseRangesForWeight, isFullyCovered } from './font/manifest.mjs';
 import {
   TOOLCHAIN_INPUT_KEY,
@@ -40,36 +41,10 @@ const readRequired = async (filePath, label) => {
   }
 };
 
+/* 面文件核验与 font:subset 的增量短路共用 scripts/font/face-files.mjs：
+   同一份「文件存在 + 字节数 + SHA-256 + 文件名哈希 + URL 目录」判据，避免两处漂移。 */
 const checkFaceFiles = async (faces) => {
-  for (const face of faces) {
-    const filePath = path.join(process.cwd(), face.filePath);
-    if (!exists(filePath)) {
-      addError(`face 文件缺失: ${face.filePath}`);
-      continue;
-    }
-    const stats = await import('node:fs').then(({ promises }) => promises.stat(filePath));
-    if (stats.size !== face.bytes) {
-      addError(`face 字节数不一致: ${face.filePath} manifest=${face.bytes} 实际=${stats.size}`);
-    }
-    const digest = await sha256File(filePath);
-    if (digest !== face.sha256) {
-      addError(`face SHA-256 不一致: ${face.filePath}`);
-    }
-    const basename = path.basename(face.filePath);
-    if (!basename.includes(`.${face.hash8}.woff2`)) {
-      addError(`face 文件名缺少内容哈希: ${basename}（期望 .${face.hash8}.woff2）`);
-    }
-    const expectedPrefix = `/fonts/${face.dlc ? 'dlc' : 'base'}/`;
-    if (!face.file.startsWith(expectedPrefix)) {
-      addError(`face URL 目录错误: ${face.file}（期望 ${expectedPrefix}...）`);
-    }
-    if (face.file !== `${expectedPrefix}${basename}`) {
-      addError(`face URL 与文件不一致: ${face.file} vs ${basename}`);
-    }
-    if (!face.unicodeRange) {
-      addError(`face 缺少 unicode-range: ${face.id}`);
-    }
-  }
+  for (const problem of await collectFaceFilesProblems(faces)) addError(problem);
 };
 
 const checkCssConsistency = async (manifest) => {

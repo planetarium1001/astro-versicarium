@@ -10,12 +10,17 @@ import {
 } from '../../../../lib/admin-console/ui-prefs-keys';
 import { closeClosestAdminDetailsMenu } from '../../../../scripts/admin-content/details-menu';
 import {
-  renderContentPreview,
   saveContentEntry,
-  type AdminContentPreviewResult,
-  type AdminContentIssue,
-  type AdminContentWriteResult
+  type AdminContentPreviewResult
 } from '../shared/content-editor-client';
+import {
+  clearEditorWriteFeedback,
+  markEditorDirty,
+  runEditorSave,
+  setEditorStatus,
+  type EditorFeedbackState
+} from '../shared/editor-write-controller';
+import { createAboutEditorPreviewController } from './about-editor-preview';
 import { getContentEditorAdapter } from '../shared/content-editor-adapters';
 import EditorFooterActions from '../shared/EditorFooterActions.svelte';
 import EditorTopControls from '../shared/EditorTopControls.svelte';
@@ -27,9 +32,7 @@ import {
   EDITOR_OUTLINE_TARGET_SCROLL_OFFSET_RATIO,
   getEditorBodyCharCount,
   getEditorScrollSyncToggleLabel,
-  getPreviewDebounceMs,
-  normalizeEditorBodyValue,
-  type StatusState
+  normalizeEditorBodyValue
 } from '../shared/editor-shell-helpers';
 import {
   createEditorShellController,
@@ -43,9 +46,9 @@ import {
 import type { MarkdownToolbarCommand } from '../markdown/markdown-tools';
 import { createEditorScrollBinding } from '../shared/editor-scroll-binding.svelte';
 import { attachEditorScrollListeners } from '../shared/editor-scroll-listeners';
+import { createEditorOutlineActions } from '../shared/editor-outline-actions';
 import { buildEditorTopControlsProps } from '../shared/editor-top-controls-props';
 import { createMarkdownCommandDispatcher } from '../markdown/editor-markdown-command-dispatcher';
-import { createEditorPreviewRequestGuard } from '../shared/editor-preview-request-guard';
 import { FIXED_PAGE_EDITOR_COPY } from './fixed-page-editor-copy';
 import type { AboutEditorIslandProps } from './about-editor-island-props';
 
@@ -68,28 +71,31 @@ const editorAdapter = getContentEditorAdapter('about');
 const collection = 'about' as const;
 const exportHref = $derived(buildContentExportHref(exportEndpoint, collection, entryId));
 
-const createInitialSnapshot = () => ({
+const initialSnapshot = {
   revision,
   body: normalizeEditorBodyValue(initialBody)
+};
+
+const state = $state<EditorFeedbackState & {
+  previewBusy: boolean;
+  previewError: string;
+  previewWarnings: string[];
+}>({
+  busy: false,
+  statusState: 'idle',
+  statusText: '',
+  errors: [],
+  issues: [],
+  writeResult: null,
+  previewBusy: false,
+  previewError: '',
+  previewWarnings: []
 });
-
-const initialSnapshot = createInitialSnapshot();
-
-let topActionsEl = $state<HTMLDivElement | null>(null);
 let currentRevision = $state(initialSnapshot.revision);
 let baselineBody = $state(initialSnapshot.body);
 let body = $state(initialSnapshot.body);
-let busy = $state(false);
-let statusState = $state<StatusState>('idle');
-let statusText = $state('');
-let errors = $state<string[]>([]);
-let issues = $state<AdminContentIssue[]>([]);
-let writeResult = $state<AdminContentWriteResult | null>(null);
 let previewResult = $state<AdminContentPreviewResult | null>(null);
-let previewBusy = $state(false);
-let previewError = $state('');
-let previewWarnings = $state<string[]>([]);
-const previewRequestGuard = createEditorPreviewRequestGuard();
+let topActionsEl = $state<HTMLDivElement | null>(null);
 const readDevAdminEditorDefaults = () =>
   import.meta.env.DEV ? readStoredAdminEditorDefaults(ADMIN_EDITOR_DEFAULTS_STORAGE_KEY) : null;
 const shell = createEditorShellController({
@@ -103,7 +109,6 @@ let toolbarCommand = $state<MarkdownToolbarCommand | null>(null);
 let outlineJumpCommand = $state<MarkdownOutlineJumpCommand | null>(null);
 let editorShellEl = $state<HTMLElement | null>(null);
 let syncScrollEnabled = $state(true);
-let outlineJumpCommandId = 0;
 
 const scrollBinding = createEditorScrollBinding({
   getEffectiveViewMode: () => shell.effectiveViewMode,
@@ -115,15 +120,25 @@ const scrollBinding = createEditorScrollBinding({
 });
 
 const markdownCommandDispatcher = createMarkdownCommandDispatcher({
-  isBusy: () => busy,
+  isBusy: () => state.busy,
   onCommand: (command) => {
     toolbarCommand = command;
   }
 });
 
+const previewController = createAboutEditorPreviewController({
+  state,
+  endpoint: previewEndpoint,
+  entryId,
+  getSource: () => body,
+  onPreviewResult: (result) => {
+    previewResult = result;
+  }
+});
+
 const bodyDirty = $derived(body !== baselineBody);
 const dirty = $derived(bodyDirty);
-const canWriteContent = $derived(!busy && dirty);
+const canWriteContent = $derived(!state.busy && dirty);
 const bodyLineCount = $derived(body.length === 0 ? 1 : body.split(/\r\n|\r|\n/).length);
 const bodyCharCount = $derived(getEditorBodyCharCount(body));
 const markdownOutlineItems = $derived(
@@ -133,7 +148,6 @@ const markdownOutlineItems = $derived(
 );
 const outlineListItems = $derived([]);
 const previewHtml = $derived(previewResult?.html ?? '');
-const previewSnapshotKey = $derived(body);
 const scrollSyncAvailable = $derived(
   shell.effectiveViewMode === 'both'
     && Boolean(scrollBinding.bodyScrollElement && scrollBinding.previewScrollElement)
@@ -147,21 +161,12 @@ const scrollTopControlDisabled = $derived(
   !scrollBinding.bodyScrollElement && !scrollBinding.previewScrollElement
 );
 
-const setStatus = (state: StatusState, text: string) => {
-  statusState = state;
-  statusText = text;
-};
-
-const clearWriteFeedback = () => {
-  errors = [];
-  issues = [];
-  writeResult = null;
+const setStatus = (statusState: EditorFeedbackState['statusState'], statusText: string) => {
+  setEditorStatus(state, statusState, statusText);
 };
 
 const markDirty = () => {
-  clearWriteFeedback();
-  if (statusState === 'error' || statusState === 'warn') return;
-  if (dirty) setStatus('idle', '');
+  markEditorDirty(state, dirty);
 };
 
 const handleImageToolRequest = () => {
@@ -176,40 +181,18 @@ const handleGalleryEditRequest = () => {
   setStatus('warn', FIXED_PAGE_EDITOR_COPY.unsupportedGalleryInsert);
 };
 
-const scrollBodyToOutlineTarget = (item: MarkdownOutlineItem): boolean => {
-  if (!scrollBinding.bodyScrollElement) return false;
-
-  outlineJumpCommandId += 1;
-  outlineJumpCommand = {
-    id: outlineJumpCommandId,
-    item,
-    targetOffsetRatio: EDITOR_OUTLINE_TARGET_SCROLL_OFFSET_RATIO
-  };
-  return true;
-};
-
-const handleBodyOutlineJump = (element: HTMLElement) => {
-  scrollBinding.controller.markElementScrolling(element);
-};
-
-const handleOutlineHeadingSelect = (item: MarkdownOutlineItem) => {
-  if (shell.effectiveViewMode === 'preview') return;
-
-  scrollBinding.controller.cancelQueued();
-  const bodyScrolled = scrollBodyToOutlineTarget(item);
-  if (bodyScrolled) {
-    scrollBinding.controller.setLastSource('body');
+const outlineActions = createEditorOutlineActions({
+  getBodyScrollElement: () => scrollBinding.bodyScrollElement,
+  getEffectiveViewMode: () => shell.effectiveViewMode,
+  controller: scrollBinding.controller,
+  setOutlineJumpCommand: (command) => {
+    outlineJumpCommand = command;
   }
-};
-
-const abortActivePreviewRequest = (invalidate = false) => {
-  previewRequestGuard.abortActiveRequest({ invalidate });
-  if (invalidate) previewBusy = false;
-};
+});
 
 const resetToBaseline = () => {
   body = baselineBody;
-  clearWriteFeedback();
+  clearEditorWriteFeedback(state);
   setStatus('idle', '');
 };
 
@@ -228,110 +211,47 @@ const handleActionMenuDownload = (event: MouseEvent) => {
   closeActionMenu(event.currentTarget);
 };
 
-const commitLatestBody = (latestBody: string | null) => {
-  const nextBody = latestBody === null ? body : normalizeEditorBodyValue(latestBody);
-  body = nextBody;
-  baselineBody = nextBody;
-};
-
-const applyLatestBodyBaseline = (latestBody: string | null) => {
-  if (latestBody === null) return false;
-
-  baselineBody = normalizeEditorBodyValue(latestBody);
-  return true;
-};
-
-const requestContentWrite = async () => {
-  busy = true;
-  clearWriteFeedback();
-  setStatus('loading', FIXED_PAGE_EDITOR_COPY.saving);
-
-  try {
-    const saveOutcome = await saveContentEntry({
+const requestContentWrite = async (): Promise<void> => {
+  await runEditorSave({
+    state,
+    copy: {
+      saving: FIXED_PAGE_EDITOR_COPY.saving,
+      saved: FIXED_PAGE_EDITOR_COPY.saved,
+      noChange: '当前没有变更',
+      saveFallbackError: FIXED_PAGE_EDITOR_COPY.saveFallbackError,
+      conflictHint: '已载入磁盘最新版本作为冲突基线，当前编辑内容仍保留。请核对后再次保存，或通过“还原更改”载入磁盘版本。',
+      conflictStatusText: '检测到外部更新，草稿已保留',
+      conflictState: 'warn',
+      conflictResolvedStatusText: '检测到外部更新',
+      conflictResolvedState: 'warn',
+      saveFailedStatusText: '保存失败',
+      missingResultError: '响应体缺少 result 字段，请检查开发日志',
+      writeResponseStatusText: '写入响应异常',
+      requestFailedError: '保存请求失败，请稍后重试',
+      requestFailedStatusText: '保存请求失败'
+    },
+    save: () => saveContentEntry({
       endpoint,
       collection,
       entryId,
       revision: currentRevision,
       body
-    });
-
-    if (saveOutcome.revision && saveOutcome.responseOk) currentRevision = saveOutcome.revision;
-
-    if (!saveOutcome.responseOk || !saveOutcome.payloadOk) {
-      issues = saveOutcome.issues;
-      const nextErrors = saveOutcome.errors.length > 0
-        ? saveOutcome.errors
-        : [FIXED_PAGE_EDITOR_COPY.saveFallbackError];
-      if (saveOutcome.status === 409 && applyLatestBodyBaseline(saveOutcome.latestBody)) {
-        if (saveOutcome.revision) currentRevision = saveOutcome.revision;
-        errors = [
-          ...nextErrors,
-          '已载入磁盘最新版本作为冲突基线，当前编辑内容仍保留。请核对后再次保存，或通过“还原更改”载入磁盘版本。'
-        ];
-        setStatus('warn', '检测到外部更新，草稿已保留');
-        return;
-      }
-
-      errors = nextErrors;
-      setStatus(saveOutcome.status === 409 ? 'warn' : 'error', saveOutcome.status === 409 ? '检测到外部更新' : '保存失败');
-      return;
+    }),
+    getRevision: () => currentRevision,
+    setRevision: (next) => {
+      currentRevision = next;
+    },
+    applyConflictBaseline: (saveOutcome) => {
+      if (saveOutcome.latestBody === null) return false;
+      baselineBody = normalizeEditorBodyValue(saveOutcome.latestBody);
+      return true;
+    },
+    commitSuccess: (saveOutcome) => {
+      const nextBody = saveOutcome.latestBody === null ? body : normalizeEditorBodyValue(saveOutcome.latestBody);
+      body = nextBody;
+      baselineBody = nextBody;
     }
-
-    const result = saveOutcome.result;
-    if (!result) {
-      errors = ['响应体缺少 result 字段，请检查开发日志'];
-      setStatus('error', '写入响应异常');
-      return;
-    }
-
-    writeResult = result;
-    commitLatestBody(saveOutcome.latestBody);
-    setStatus(result.changed ? 'ok' : 'ready', result.changed ? FIXED_PAGE_EDITOR_COPY.saved : '当前没有变更');
-  } catch {
-    errors = ['保存请求失败，请稍后重试'];
-    setStatus('error', '保存请求失败');
-  } finally {
-    busy = false;
-  }
-};
-
-const requestPreview = async (snapshotKey: string) => {
-  const previewRequest = previewRequestGuard.beginRequest(snapshotKey);
-
-  previewBusy = true;
-  previewError = '';
-  previewWarnings = [];
-
-  try {
-    const previewOutcome = await renderContentPreview({
-      endpoint: previewEndpoint,
-      collection,
-      entryId,
-      source: snapshotKey,
-      signal: previewRequest.signal
-    });
-
-    if (!previewRequest.isCurrentForSource(previewSnapshotKey)) return;
-
-    const nextPreviewResult = previewOutcome.result;
-    if (!previewOutcome.responseOk || !previewOutcome.payloadOk || !nextPreviewResult) {
-      issues = previewOutcome.issues;
-      previewError = previewOutcome.errors[0] ?? '预览生成失败，请检查响应与控制台日志';
-      return;
-    }
-
-    issues = [];
-    previewResult = nextPreviewResult;
-    previewWarnings = nextPreviewResult.warnings;
-  } catch {
-    if (previewRequest.signal.aborted || !previewRequest.isCurrent()) return;
-    previewError = '预览请求失败，请稍后重试';
-  } finally {
-    if (previewRequest.isCurrent()) {
-      previewBusy = false;
-      previewRequestGuard.finishRequest(previewRequest);
-    }
-  }
+  });
 };
 
 $effect(() => {
@@ -379,29 +299,11 @@ $effect(() => {
 $effect(() => {
   return () => {
     scrollBinding.destroy();
-    previewRequestGuard.destroy();
+    previewController.destroy();
   };
 });
 
-$effect(() => {
-  const snapshotKey = previewSnapshotKey;
-  if (previewRequestGuard.consumeInitialRequest()) {
-    void requestPreview(snapshotKey);
-    return;
-  }
-
-  if (snapshotKey === previewRequestGuard.getLatestSource()) {
-    previewRequestGuard.clearScheduledRequest();
-    return;
-  }
-
-  abortActivePreviewRequest(true);
-  return previewRequestGuard.scheduleRequest(
-    snapshotKey,
-    Math.max(320, getPreviewDebounceMs(body)),
-    requestPreview
-  );
-});
+$effect(() => previewController.sync());
 
 </script>
 
@@ -420,8 +322,8 @@ $effect(() => {
       shell,
       dispatcher: markdownCommandDispatcher,
       onOpenGallery: openGalleryInsert,
-      statusText,
-      statusState,
+      statusText: state.statusText,
+      statusState: state.statusState,
       canWriteContent,
       dirty,
       returnHref,
@@ -429,7 +331,7 @@ $effect(() => {
     })}
     outlinePanelId={OUTLINE_PANEL_ID}
     syntaxPanelId={SYNTAX_PANEL_ID}
-    {busy}
+    busy={state.busy}
     toolbarPreset="full"
     imageToolEnabled={editorAdapter.capabilities.bodyImageInsert}
     galleryToolEnabled={editorAdapter.capabilities.bodyGalleryInsert}
@@ -446,7 +348,7 @@ $effect(() => {
 
   <EditorWorkspace
     bind:value={body}
-    disabled={busy}
+    disabled={state.busy}
     {toolbarCommand}
     {outlineJumpCommand}
     lineNumbersEnabled={shell.lineNumbers}
@@ -454,10 +356,10 @@ $effect(() => {
     effectiveViewMode={shell.effectiveViewMode}
     {bodyLineCount}
     {bodyCharCount}
-    {errors}
-    {issues}
-    {previewError}
-    {previewWarnings}
+    errors={state.errors}
+    issues={state.issues}
+    previewError={state.previewError}
+    previewWarnings={state.previewWarnings}
     {syncScrollEnabled}
     {scrollSyncToggleLabel}
     {scrollSyncControlDisabled}
@@ -467,7 +369,7 @@ $effect(() => {
     galleryEditEnabled={editorAdapter.capabilities.bodyGalleryInsert}
     aboutDirectiveHighlightEnabled
     {previewHtml}
-    {previewBusy}
+    previewBusy={state.previewBusy}
     previewArticleClass="about-body"
     sidePanelsVisible={shell.sidePanelsVisible}
     sidePanelLayout={shell.sidePanelLayout}
@@ -482,7 +384,7 @@ $effect(() => {
     outlineHeadingsEmptyText="暂无 H2/H3 标题"
     outlinePanelLabel={FIXED_PAGE_EDITOR_COPY.outlinePanelLabel}
     onBodyScrollElementChange={scrollBinding.setBodyScrollElement}
-    onBodyOutlineJump={handleBodyOutlineJump}
+    onBodyOutlineJump={outlineActions.handleBodyOutlineJump}
     onImageToolRequest={handleImageToolRequest}
     onGalleryEditRequest={handleGalleryEditRequest}
     onBodyChange={markDirty}
@@ -491,12 +393,12 @@ $effect(() => {
     onToggleScrollSync={scrollBinding.toggleSync}
     onScrollToTop={scrollBinding.scrollToTop}
     onOutlineTabChange={shell.setOutlineTab}
-    onOutlineHeadingSelect={handleOutlineHeadingSelect}
+    onOutlineHeadingSelect={outlineActions.handleOutlineHeadingSelect}
     onSyntaxMaximizeToggle={shell.toggleSyntaxMaximize}
   />
 
   <EditorFooterActions
-    {busy}
+    busy={state.busy}
     {dirty}
     {canWriteContent}
     saveLabel={FIXED_PAGE_EDITOR_COPY.saveLabel}

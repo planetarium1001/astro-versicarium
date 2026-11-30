@@ -1,8 +1,19 @@
+// @vitest-environment jsdom
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
+import { createFormCodec } from '../src/scripts/admin-console/form-codec';
+import {
+  normalizeSingleLine as normalizeSingleLineInput
+} from '../src/scripts/admin-console/form-codec/context';
+import { createValidation } from '../src/scripts/admin-console/validation';
+import {
+  ADMIN_THEME_CONTROL_IDS,
+  queryAdminThemeControls,
+  type AdminThemeControls
+} from '../src/scripts/admin-console/controls';
+import { normalizeMultiline, normalizeSingleLine as normalizeSingleLineValue } from '../src/lib/admin-console/theme-shared';
 import {
   canonicalizeAdminThemeSettings,
   createAdminThemeSettingsCanonicalMismatchIssues,
@@ -818,38 +829,126 @@ describe('字体覆盖策略设置', () => {
   });
 });
 
-/** 后台「主题 → 站点设置」的窄屏浮动列右侧距离：输入框、表单往返、校验映射与构建输出必须齐全。 */
-describe('admin-console/theme-shared：窄屏浮动列右侧距离的后台接线', () => {
-  const SRC = process.cwd();
-  const read = (relative: string) => readFile(path.join(SRC, relative), 'utf8');
+/**
+ * 后台「主题 → 站点设置」的窄屏浮动列右侧距离：输入框、表单往返、校验映射必须接上。
+ * 旧用例读 controls.ts / index.ts / form-codec / validation.ts 的源码字符串，
+ * 拆分后必然先红；这里只从公开入口构造假 DOM 做行为断言。
+ */
+describe('admin-console：窄屏浮动列右侧距离的表单往返与聚焦映射', () => {
+  const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
 
-  it('站点设置组件提供数字输入，控件与表单往返都接上', async () => {
-    const [section, controls, index, formCodec, validation] = await Promise.all([
-      read('src/components/admin/AdminSiteSection.astro'),
-      read('src/scripts/admin-console/controls.ts'),
-      read('src/scripts/admin-console/index.ts'),
-      readModuleDir(SRC, 'src/scripts/admin-console/form-codec'),
-      read('src/scripts/admin-console/validation.ts')
-    ]);
+  /** Proxy 兜底：未显式注入的控件按 input 元素生成，避免为 111 个控件手写假字面量。 */
+  const createFakeControls = (overrides: Record<string, HTMLElement> = {}): AdminThemeControls => {
+    const cache = new Map<string, HTMLElement>(Object.entries(overrides));
+    return new Proxy({} as Record<string, HTMLElement>, {
+      get(_target, property) {
+        if (typeof property !== 'string') return undefined;
+        const cached = cache.get(property);
+        if (cached) return cached;
+        const element = document.createElement('input');
+        cache.set(property, element);
+        return element;
+      }
+    }) as unknown as AdminThemeControls;
+  };
 
+  const createSocialDeps = () => ({
+    getCustomRows: () => [] as HTMLElement[],
+    getCustomRowLabelInput: () => null,
+    defaultCustomSocialIconKey: 'website' as const,
+    normalizeCustomSocialLabel: (value: unknown) => String(value ?? '').trim(),
+    replaceCustomRows: () => {},
+    normalizeSocialOrders: () => {},
+    getPresetSocialOrder: () => ({ github: 1, x: 2, email: 3 })
+  });
+
+  it('站点设置组件提供数字输入，控件 id 与取值范围保持不变', async () => {
+    const section = await read('src/components/admin/AdminSiteSection.astro');
     expect(section).toContain('id="site-rail-offset-px"');
     expect(section).toContain('窄屏浮动列右侧距离');
-    expect(section).toContain('ADMIN_SITE_RAIL_OFFSET_HINT');
     expect(section).toMatch(/min=\{ADMIN_SITE_RAIL_OFFSET_MIN\}/);
     expect(section).toMatch(/max=\{ADMIN_SITE_RAIL_OFFSET_MAX\}/);
-    expect(controls).toContain(
-      "inputSiteRailOffsetPx: byId<HTMLInputElement>('site-rail-offset-px')"
-    );
-    // index 把同一个控件同时传给表单编解码与校验映射（两处），漏一处就会读/写不到
-    expect(index.match(/inputSiteRailOffsetPx: controls\.inputSiteRailOffsetPx/g)).toHaveLength(2);
-    expect(formCodec).toContain(
-      'railOffsetPx: parseInteger(inputSiteRailOffsetPx.value) ?? ADMIN_SITE_RAIL_OFFSET_DEFAULT'
-    );
-    expect(formCodec).toContain(
-      'inputSiteRailOffsetPx.value = String(settings.site.railOffsetPx ?? ADMIN_SITE_RAIL_OFFSET_DEFAULT)'
-    );
-    expect(validation).toContain("case 'site.railOffsetPx':");
-    expect(validation).toContain('return () => inputSiteRailOffsetPx;');
+  });
+
+  it('控件 id 单一来源：inputSiteRailOffsetPx 仍映射到 site-rail-offset-px', () => {
+    document.body.innerHTML = '';
+    for (const id of Object.values(ADMIN_THEME_CONTROL_IDS)) {
+      const element = document.createElement('input');
+      element.id = id;
+      document.body.append(element);
+    }
+    const railInput = document.getElementById('site-rail-offset-px') as HTMLInputElement;
+    expect(railInput).not.toBeNull();
+
+    const controls = queryAdminThemeControls();
+    expect(controls).not.toBeNull();
+    // 映射表本身与 DOM 实际 id 都钉死字面量：改 id 或改 byId 接线都会红。
+    expect(ADMIN_THEME_CONTROL_IDS.inputSiteRailOffsetPx).toBe('site-rail-offset-px');
+    expect(controls?.inputSiteRailOffsetPx.id).toBe('site-rail-offset-px');
+    expect(controls?.inputSiteRailOffsetPx).toBe(railInput);
+    expect(controls?.inputSiteTitle.id).toBe('site-title');
+  });
+
+  it('表单编解码从控件读值，并把设置写回同一个控件', () => {
+    const railInput = document.createElement('input');
+    railInput.id = 'site-rail-offset-px';
+    const codec = createFormCodec({
+      footerStartYearMax: 2030,
+      query: () => null,
+      getNavRows: () => [],
+      controls: createFakeControls({ inputSiteRailOffsetPx: railInput }),
+      social: createSocialDeps()
+    });
+
+    railInput.value = '48';
+    expect(codec.collectSettings().site.railOffsetPx).toBe(48);
+
+    const settings = structuredClone(canonicalizeAdminThemeSettings(baseSettings()));
+    settings.site.railOffsetPx = 18;
+    codec.applySettings(settings);
+    expect(railInput.value).toBe('18');
+  });
+
+  it('共享校验把 site.railOffsetPx 聚焦到对应控件，分页与 favicon 路径走映射表', () => {
+    const railInput = document.createElement('input');
+    const paginationInputEl = document.createElement('input');
+    const appleTouchButton = document.createElement('button');
+    appleTouchButton.setAttribute('data-favicon-clear', 'appleTouchIcon');
+    const form = document.createElement('form');
+    form.append(appleTouchButton);
+    const paginationCalls: Array<[string, string]> = [];
+
+    const validation = createValidation({
+      form,
+      queryAll: (parent, selector) => Array.from(parent.querySelectorAll(selector)),
+      footerStartYearMax: 2030,
+      socialCustomAddBtn: document.createElement('button'),
+      controls: createFakeControls({ inputSiteRailOffsetPx: railInput }),
+      social: {
+        getPresetFieldTarget: () => () => null,
+        getCustomFieldTarget: () => () => null,
+        getCustomVisibilityTarget: () => () => null
+      },
+      nav: { getNavFieldTarget: () => () => null, getFirstNavLabelTarget: () => null },
+      paginationInput: (scope, field) => {
+        paginationCalls.push([scope, field]);
+        return paginationInputEl;
+      }
+    });
+
+    const broken = structuredClone(canonicalizeAdminThemeSettings(baseSettings()));
+    broken.site.railOffsetPx = -1;
+    broken.page.pagination.devlog.pageSize = 101;
+    broken.site.favicon.appleTouchIcon = 'https://example.com/apple-touch-icon.png';
+
+    const fields = validation
+      .validateSettings(broken)
+      .map((issue) => validation.resolveIssueField(issue));
+
+    expect(fields).toContain(railInput);
+    expect(fields).toContain(appleTouchButton);
+    expect(paginationCalls).toContainEqual(['devlog', 'size']);
+    expect(fields.filter((field) => field === paginationInputEl)).toHaveLength(1);
   });
 
   it('构建期把设置写成 <html> 内联变量，窄屏 CSS 只引用它', async () => {
@@ -873,19 +972,19 @@ describe('admin-console/theme-shared：窄屏浮动列右侧距离的后台接�
  * 表单编解码与共享设置层必须用同一套换行归一化：只处理 CRLF 会漏掉孤立回车符，
  * 粘贴自其他系统的多行文本会带着 \r 写进设置，与共享层读回的值不一致。
  */
-describe('admin-console/form-codec：多行文本换行归一化', () => {
+describe('admin-console/form-codec：多行文本换行归一化（行为等价）', () => {
+  it('CRLF 与孤立回车都归一化为换行，表单层复用共享实现', () => {
+    for (const sample of ['a\r\nb', 'a\rb', 'a\nb']) {
+      expect(normalizeMultiline(sample)).toBe('a\nb');
+      expect(normalizeSingleLineInput(sample, 'fallback')).toBe(
+        normalizeSingleLineValue(sample, 'fallback', { rejectMultiline: true })
+      );
+    }
+  });
 
-  it('孤立回车符与 CRLF 都归一化为换行，与 theme-shared 保持一致', async () => {
-    const [formCodec, themeShared] = await Promise.all([
-      readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec'),
-      readModuleDir(process.cwd(), 'src/lib/admin-console/theme-shared')
-    ]);
-    const normalizeChain = "value.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n')";
-
-    // 唯一实现在 theme-shared；form-codec 只 import，不再保留第二份替换链。
-    expect(themeShared).toContain(normalizeChain);
-    expect(formCodec).not.toContain(normalizeChain);
-    expect(formCodec).toContain('normalizeMultiline');
-    expect(formCodec).toMatch(/from '@\/lib\/admin-console\/theme-shared'/);
+  it('单行输入拒绝含换行的值并回退默认值，普通文本只裁剪首尾空白', () => {
+    expect(normalizeSingleLineInput('a\r\nb', 'fallback')).toBe('fallback');
+    expect(normalizeSingleLineInput('  标题  ')).toBe('标题');
+    expect(normalizeSingleLineInput('', 'fallback')).toBe('fallback');
   });
 });

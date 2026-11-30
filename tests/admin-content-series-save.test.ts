@@ -1,17 +1,31 @@
 // @vitest-environment jsdom
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN_CONTENT_SERIES_ORDER_COPY } from '../src/lib/admin-console/content-copy';
 import {
-  buildAdminContentSeriesSavePlan,
-  computeAdminContentSeriesDirty,
   getAdminContentOrderGripLabel,
-  initAdminContentOrderMode,
   resolveAdminContentOrderActionsScope
-} from '../src/scripts/admin-content/order-mode';
+} from '../src/scripts/admin-content/order-mode-geometry';
+import {
+  buildAdminContentSeriesSavePlan,
+  computeAdminContentSeriesDirty
+} from '../src/scripts/admin-content/order-mode-requests';
+import { initAdminContentOrderMode } from '../src/scripts/admin-content/order-mode';
 
-const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
+/**
+ * 拆分后的引擎是同目录的一组模块：源码级契约（端点边界 / 负向断言）按目录拼接读取，
+ * 覆盖与原单文件等价且更宽（任一子模块出现禁止片段都会让断言失败）。
+ */
+const readOrderModeSources = async (): Promise<string> => {
+  const dir = path.resolve('src/scripts/admin-content');
+  const names = (await readdir(dir))
+    .filter((name) => /^order-mode.*\.ts$/u.test(name))
+    .sort();
+  const parts = await Promise.all(names.map((name) => readFile(path.join(dir, name), 'utf8')));
+  return parts.join('\n');
+};
+
 
 /**
  * ac-30 / ac-31：内容系列的次序改**显式保存**。
@@ -596,7 +610,7 @@ describe('admin content series save: 多组同时脏与写盘边界（ac-13 / ac
   });
 
   it('源码契约：saveSeriesOrder 只用 entry 端点写 frontmatter，绝不引用 _order.json 的顺序端点 / 快照', async () => {
-    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const source = await readOrderModeSources();
     const start = source.indexOf('const saveSeriesOrder = async');
     const end = source.indexOf('/* ---- 点击委派与按钮 ---- */', start);
     expect(start).toBeGreaterThan(-1);
@@ -615,7 +629,7 @@ describe('admin content series save: 多组同时脏与写盘边界（ac-13 / ac
   });
 
   it('源码契约：保存成功回写行内 seriesOrder 并只重置本组基线（刷新后 SSR 读同一份 frontmatter）', async () => {
-    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const source = await readOrderModeSources();
     const start = source.indexOf('const saveSeriesOrder = async');
     const end = source.indexOf('/* ---- 点击委派与按钮 ---- */', start);
     const body = source.slice(start, end);

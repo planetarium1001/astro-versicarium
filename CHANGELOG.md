@@ -6,6 +6,31 @@
 
 暂无未发布变更。
 
+## [0.2.3] - 2026-12-01
+
+结构债收口：修完 0.2.2 深度审计记录的 16 项 P1（14 项结构债 + P2 提升项 REUSE-04 + P1-3 依赖安全债 SEC-02）。公开端信息架构、`--accent`、版式与既有真实契约（44px 热区、1px 线档、组头与行标题不同号不同重、三态排序、草稿可见性）均不变。
+
+### Added
+
+- **公开/后台边界门禁**：新增 `src/lib/public-chrome/` 中性层与 `npm run check:import-boundary`（TypeScript AST 解析 import 图）。Layer 1 公开 UI 闭包的 admin 模块由 2,609 行降到 291 行（≤300），完整闭包 2,631→2,499（≤2,600 防增长）；带负向样例自检。
+- **字体增量短路**：`font:subset` 输入未变时命中缓存、不重写产物、不启动 font_ops 子集管线，热跑 <1s（全量基线 226.7s）；`npm run check:font-incremental` 做机械判定，`--force` 强制重建、`--preflight-only` 只读诊断。
+- **字体 CI 可复核**：新增 `.github/workflows/font.yml`（`workflow_dispatch` + PR `font-rebuild` label）对重建产物做 `git add -N` + `git diff --exit-code`（覆盖 `public/fonts/**`、两份 generated CSS、`tools/charset-*`），清单一致性交给 `npm run font:check`；`npm run check:ci-contract` 离线断言工作流契约（13 条自检）。
+- **依赖安全门禁**：新增 `tests/dependency-baseline.test.ts`（版本下限离线基线）、`.github/workflows/security.yml`（每周一 03:30 + 手动跑 `npm run audit:prod`）与 `.github/dependabot.yml`；依赖与工具链基线见 [docs/developers/dependencies.md](docs/developers/dependencies.md)。
+
+### Changed
+
+- **结构拆分（行为等价）**：`theme-settings.ts` 2,519 行 → 69 行同名 barrel + `src/lib/settings/` 分层（schema/read/public/editor/resolve*，7 条 type 环清零）；`order-mode.ts` 2,907 行 → 12 个模块（2,011 行单闭包 → 13 行装配，57 个导出名与 `?url` 入口不变）；`admin-resources/index.ts` 1,344→117 行并导出 `initResources(root, deps)`；后台三编辑器 2,743→1,850 行共享保存/预览控制器；23 个 admin endpoint 的 404/DEV 守卫/JSON 脚手架收敛到 `src/middleware.ts` + `admin-api.ts`。
+- **主题设置单一来源**：读路径不再自建 `NAV_IDS`/`EMAIL_RE`/`GITHUB_HOSTS`/`X_HOSTS`/`SOCIAL_CUSTOM_LIMIT` 与 `as*` 模式判定，改为复用 theme-shared guards/schema；`getThemeSettings()` 拆成可注入 reader 的 IO 层与纯解析层，缓存开关作工厂参数；`getThemeSettingsRevision()` 去掉默认参数 IO。
+- **首页 critical CSS 单一来源**：745 行内联快照外移 `src/styles/home-critical.css`（`?raw` 引入后仍内联，首页内联样式 +0.62% ≤1%），守护从 13 点扩到「快照声明集 ⊆ global ∪ layout」全量（365 条声明 / 41 条白名单），`index.astro` 889→148 行。
+- **依赖升级（P1-3 / SEC-02）**：astro ^7.4.13、@lucide/astro ^1.84.0、@astrojs/sitemap ^3.7.6、@astrojs/markdown-remark ^7.3.10、@astrojs/svelte ^9.1.6、@astrojs/check ^0.9.12、sharp ^0.35.6、svelte ^5.59.2、vitest ^4.1.12；overrides 增补 undici/fast-uri/fast-xml-parser/devalue/svgo/source-map-js/smol-toml/zod/ajv 并删除死 rollup pin。生产依赖 `npm audit --omit=dev` 由 22 项（2 critical / 18 high）降到 0；全量 audit 仅 4 项 dev-only low（KaTeX 链，书面豁免）。`@lucide/astro` 1.84 的图标改名已随迁。
+- **字体工具链对齐**：`requirements.txt` 锁 fonttools 4.67.0 / brotli 1.2.0（与已提交 116 面产物的实际生成版本同源）。
+- `npm run check` 链新增 `check:import-boundary`、`check:ci-contract`、`check:font-incremental` 三段；`package.json` 脚本 37→40。
+
+### Fixed
+
+- 后台主题「条目系列/字体覆盖」等设置的校验聚焦映射改为表驱动，读路径/校验路径两套归一化合并为单一来源，新增 parity 测试。
+- 测试行为化：`readModuleDir` 用户 8→0，order-ui / admin-resource 的源码文本断言改为注入假 DOM/deps 的行为断言；`docs/**` 按新分层与新门禁同步。
+
 ## [0.2.2] - 2026-11-30
 
 一次可复核的质量收口：7 维加权审计与 12 路并行深度审计、P0/P1 修复、README 与 `docs/**` 全量重写、示例内容文案重写、历史缓存清理。没有公开端信息架构、`--accent` 与版式变化。

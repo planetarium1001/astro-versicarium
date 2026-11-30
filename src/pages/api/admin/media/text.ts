@@ -1,11 +1,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { APIRoute } from 'astro';
-import { ADMIN_JSON_HEADERS } from '../../../../lib/admin-console/admin-api';
+import {
+  createAdminJsonResponse,
+  withAdminDevOnly
+} from '../../../../lib/admin-console/admin-api';
 import { CONTENT_ROOT } from '../../../../../site.config.mjs';
 import { getProjectRoot } from '../../../../lib/project-root';
 
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
 const MAX_PREVIEW_BYTES = 256 * 1024;
 
 const TEXT_EXTENSIONS = new Set([
@@ -29,16 +31,9 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 const json = (payload: unknown, status = 200): Response =>
-  new Response(JSON.stringify(payload, null, 2), {
-    status,
-    headers: ADMIN_JSON_HEADERS
-  });
+  createAdminJsonResponse(payload, { status });
 
-export const GET: APIRoute = async ({ url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handleGet: APIRoute = async ({ url }) => {
   const relativePath = (url.searchParams.get('path') ?? '').trim();
   if (!relativePath) {
     return json({ ok: false, errors: ['缺少 path 参数'] }, 400);
@@ -89,3 +84,5 @@ export const GET: APIRoute = async ({ url }) => {
     return json({ ok: false, errors: [message] }, 404);
   }
 };
+
+export const GET: APIRoute = withAdminDevOnly(handleGet);
