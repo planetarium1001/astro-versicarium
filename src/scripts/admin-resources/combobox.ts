@@ -100,7 +100,7 @@ export class ResourceCombobox {
         label.textContent = option.label;
         const meta = document.createElement('span');
         meta.className = 'resources-combobox__option-meta';
-        meta.textContent = [option.versionGroup, option.entryId, `${option.count} 个文件`].filter(Boolean).join(' · ');
+        meta.textContent = [option.versionGroup, option.entryId, `${option.count} 个资源`].filter(Boolean).join(' · ');
         item.append(label, meta);
         item.addEventListener('mousedown', (event) => {
           event.preventDefault();

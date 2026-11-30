@@ -1,5 +1,11 @@
 import { formatSize, formatTime, getMediaFileExtension } from '../../lib/admin-console/media-file-visual';
 import { getCollectionLabel, getMarkdownReference, getPayload, readPayloadError, REFERENCE_LABELS, TEXT_PREVIEW_EXTENSIONS } from './format';
+import {
+  openResourceConfirm,
+  openResourceModal,
+  validateMediaFileName,
+  validateMediaTargetDirectory
+} from './dialogs';
 import { selectCurrentDetailItem } from './dom';
 import { createResourceThumb } from './list';
 import type { ResourcesRuntime } from './runtime';
@@ -37,9 +43,21 @@ const renderTextPreview = (runtime: ResourcesRuntime, item: MediaItem): HTMLElem
   return box;
 };
 
+const canExportItem = (item: MediaItem): boolean => Boolean(item.entryId) && item.entryExists;
+
+const syncExportAvailability = (detailDialog: HTMLDialogElement, item: MediaItem): void => {
+  const button = detailDialog.querySelector<HTMLButtonElement>('[data-resources-detail-export]');
+  if (!button) return;
+  const enabled = canExportItem(item);
+  button.disabled = !enabled;
+  button.setAttribute('aria-disabled', String(!enabled));
+  button.title = enabled ? '' : '未归属条目没有可导出的条目目录';
+};
+
 const openResourceDetail = (runtime: ResourcesRuntime, item: MediaItem): void => {
   const { detailDialog } = runtime.elements;
   detailDialog.dataset.path = item.path;
+  syncExportAvailability(detailDialog, item);
   const kindEl = detailDialog.querySelector<HTMLElement>('[data-resources-detail-kind]');
   if (kindEl) kindEl.textContent = item.kind === 'image' ? '图片' : '附件';
   const titleEl = detailDialog.querySelector<HTMLElement>('[data-resources-detail-title]');
@@ -142,30 +160,63 @@ export const bindResourceDetailActions = (runtime: ResourcesRuntime): (() => voi
   const onExport = () => {
     const item = getItem();
     if (!item) return;
+    if (!canExportItem(item)) {
+      runtime.setStatus('未归属条目没有可导出的条目目录', 'error');
+      return;
+    }
     const params = new URLSearchParams({ collection: item.collection, entryId: item.entryId, format: 'archive' });
     runtime.deps.window.location.href = `${exportEndpoint}?${params.toString()}`;
   };
-  const onRename = () => {
+  const onRename = async () => {
     const item = getItem();
     if (!item) return;
     const current = item.fileName;
-    const next = runtime.deps.prompt('输入新的文件名（扩展名保持不变）', current);
-    if (!next || next === current) return;
+    const values = await openResourceModal(runtime, {
+      title: '重命名资源',
+      description: `完整文件名（扩展名保持不变）：${current}`,
+      fields: [{ name: 'name', label: '新文件名', value: current }],
+      confirmLabel: '重命名',
+      validate: (input) => {
+        const error = validateMediaFileName(input.name ?? '', current);
+        return error ? { message: error, field: 'name' } : null;
+      }
+    });
+    if (!values) return;
+    const next = (values.name ?? '').trim();
+    if (next === current) return;
     void runDetailBatch(runtime, 'rename', { path: item.path, name: next }, '重命名失败');
   };
-  const onMove = () => {
+  const onMove = async () => {
     const item = getItem();
     if (!item) return;
-    const target = runtime.deps.prompt(
-      '目标目录（必须位于 content/ 或 public/images/）',
-      `content/${item.collection}/${item.entryId}/${item.kind === 'image' ? 'images' : 'files'}`
-    );
-    if (!target) return;
-    void runDetailBatch(runtime, 'move', { path: item.path, to: target.trim() }, '移动失败');
+    const defaultTarget = item.entryId
+      ? `content/${item.collection}/${item.entryId}/${item.kind === 'image' ? 'images' : 'files'}`
+      : `content/${item.collection}/`;
+    const values = await openResourceModal(runtime, {
+      title: '移动资源',
+      description: '目标目录必须位于 content/ 或 public/images/ 下。',
+      fields: [{ name: 'target', label: '目标目录', value: defaultTarget }],
+      confirmLabel: '移动',
+      validate: (input) => {
+        const error = validateMediaTargetDirectory(input.target ?? '');
+        return error ? { message: error, field: 'target' } : null;
+      }
+    });
+    if (!values) return;
+    const target = (values.target ?? '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    void runDetailBatch(runtime, 'move', { path: item.path, to: target }, '移动失败');
   };
-  const onDelete = () => {
+  const onDelete = async () => {
     const item = getItem();
-    if (!item || !runtime.deps.confirm(`确定删除 ${item.fileName}？此操作不可撤销。`)) return;
+    if (!item) return;
+    const confirmed = await openResourceConfirm(runtime, {
+      title: '删除资源',
+      message: `确定删除 ${item.fileName}？此操作不可撤销。`,
+      confirmLabel: '删除',
+      danger: true,
+      details: [item.path]
+    });
+    if (!confirmed) return;
     void runDetailBatch(runtime, 'delete', { path: item.path }, '删除失败');
   };
 

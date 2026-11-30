@@ -30,7 +30,8 @@ export type ResourcesElements = {
   treeEl: HTMLElement;
   breadcrumbEl: HTMLElement;
   searchEl: HTMLInputElement;
-  filterToggle: HTMLButtonElement;
+  /** 工具条里的「筛选」`<summary>`（原生 details 负责展开/收起）。 */
+  filterToggle: HTMLElement;
   filtersEl: HTMLFormElement;
   collectionEl: HTMLSelectElement;
   referenceEl: HTMLSelectElement;

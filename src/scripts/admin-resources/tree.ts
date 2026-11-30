@@ -1,4 +1,3 @@
-import { SHARED_ENTRY_ID } from './format';
 import type { ResourcesRuntime } from './runtime';
 import type { Breadcrumb, State, TreeNode } from './types';
 
@@ -6,7 +5,7 @@ import type { Breadcrumb, State, TreeNode } from './types';
 export const isTreeNodeActive = (state: State, node: TreeNode): boolean => {
   if (node.kind === 'collection') return state.collection === node.collection && !state.versionGroup && !state.entry && !state.dir;
   if (node.kind === 'versionGroup') return state.collection === node.collection && state.versionGroup === node.versionGroup && !state.entry && !state.dir;
-  if (node.kind === 'shared') return state.collection === node.collection && state.entry === SHARED_ENTRY_ID && !state.dir;
+  if (node.kind === 'shared') return state.collection === node.collection && state.entry === '_shared' && !state.dir;
   if (node.kind === 'version') return state.entry === node.entryId && state.dir === '';
   return state.entry === node.entryId && state.dir === node.directory;
 };
@@ -17,17 +16,18 @@ const hasActiveDescendant = (state: State, node: TreeNode): boolean =>
 const createToggle = (node: TreeNode, group: HTMLElement, expanded: boolean): HTMLElement => {
   if (node.children.length === 0) {
     const placeholder = document.createElement('span');
-    placeholder.className = 'resources-tree__toggle resources-tree__toggle--placeholder';
+    placeholder.className = 'admin-tree__toggle admin-tree__toggle--placeholder';
     return placeholder;
   }
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.className = 'resources-tree__toggle';
+  toggle.className = 'admin-tree__toggle';
   toggle.setAttribute('aria-expanded', String(expanded));
   toggle.setAttribute('aria-label', `${expanded ? '收起' : '展开'}${node.label}`);
   const chevron = document.createElement('span');
-  chevron.className = 'resources-tree__chevron';
+  chevron.className = 'admin-tree__chevron';
+  chevron.setAttribute('aria-hidden', 'true');
   toggle.append(chevron);
   toggle.addEventListener('click', () => {
     const next = group.dataset.collapsed !== 'true';
@@ -49,72 +49,78 @@ const selectTreeNode = (runtime: ResourcesRuntime, node: TreeNode): void => {
   });
 };
 
+const createTreeRow = (
+  label: string,
+  active: boolean,
+  attributes: Record<string, string>
+): { row: HTMLElement; node: HTMLButtonElement } => {
+  const row = document.createElement('div');
+  row.className = 'admin-tree__row';
+  const node = document.createElement('button');
+  node.type = 'button';
+  node.className = 'admin-tree__node';
+  for (const [name, value] of Object.entries(attributes)) node.dataset[name] = value;
+  node.dataset.active = String(active);
+  node.setAttribute('aria-current', active ? 'true' : 'false');
+  const labelEl = document.createElement('span');
+  labelEl.className = 'admin-tree__label';
+  labelEl.textContent = label;
+  node.append(labelEl);
+  return { row, node };
+};
+
 export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly TreeNode[]): void => {
   const { treeEl } = runtime.elements;
   const { state } = runtime.model;
   treeEl.replaceChildren();
-  const allRow = document.createElement('div');
-  allRow.className = 'resources-tree__row';
-  const allPlaceholder = document.createElement('span');
-  allPlaceholder.className = 'resources-tree__toggle resources-tree__toggle--placeholder';
-  const allButton = document.createElement('button');
-  allButton.type = 'button';
-  allButton.className = 'resources-tree__node';
-  allButton.dataset.kind = 'all';
-  allButton.dataset.active = String(!state.collection);
-  allButton.innerHTML = '<span class="resources-tree__swatch"></span><span class="resources-tree__label">全部资源</span>';
-  allButton.addEventListener('click', () => {
-    runtime.navigate({ collection: '', versionGroup: '', entry: '', dir: '', page: 1 });
-  });
-  allRow.append(allPlaceholder, allButton);
-  treeEl.append(allRow);
 
   if (nodes.length === 0) {
     const empty = document.createElement('p');
-    empty.className = 'resources-tree__empty';
+    empty.className = 'admin-tree__empty';
     empty.textContent = '还没有资源目录';
     treeEl.append(empty);
     return;
   }
 
   const renderList = (items: readonly TreeNode[], depth: number): HTMLUListElement => {
-    const list = document.createElement('ul');
-    list.className = 'resources-tree__list';
-    if (depth > 0) list.classList.add('resources-tree__children');
+    const currentList = document.createElement('ul');
+    currentList.className = depth > 0 ? 'admin-tree__list admin-tree__children' : 'admin-tree__list';
     for (const node of items) {
       const item = document.createElement('li');
-      item.className = 'resources-tree__group';
+      item.className = 'admin-tree__group';
       // 默认只展开第一级；当前筛选路径上的祖先自动展开，避免选中项被折叠隐藏。
       const expanded = depth === 0 || hasActiveDescendant(state, node);
       item.dataset.collapsed = String(node.children.length > 0 && !expanded);
-      const row = document.createElement('div');
-      row.className = 'resources-tree__row';
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'resources-tree__node';
-      button.dataset.kind = node.kind;
       const active = isTreeNodeActive(state, node);
-      button.dataset.active = String(active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      const swatch = document.createElement('span');
-      swatch.className = 'resources-tree__swatch';
-      const label = document.createElement('span');
-      label.className = 'resources-tree__label';
-      label.textContent = node.label;
+      const { row, node: button } = createTreeRow(node.label, active, { kind: node.kind });
       const count = document.createElement('span');
-      count.className = 'resources-tree__count';
+      count.className = 'admin-tree__count';
       count.textContent = String(node.count);
-      button.append(swatch, label, count);
+      button.append(count);
       button.addEventListener('click', () => selectTreeNode(runtime, node));
       row.append(createToggle(node, item, expanded), button);
       item.append(row);
       if (node.children.length > 0) item.append(renderList(node.children, depth + 1));
-      list.append(item);
+      currentList.append(item);
     }
-    return list;
+    return currentList;
   };
 
-  treeEl.append(renderList(nodes, 0));
+  const rootList = renderList(nodes, 0);
+  // 「全部资源」永远是第一行：没有选中任何目录时它就是当前目录。
+  const allActive = !state.collection && !state.versionGroup && !state.entry && !state.dir;
+  const allItem = document.createElement('li');
+  allItem.className = 'admin-tree__group';
+  const allPlaceholder = document.createElement('span');
+  allPlaceholder.className = 'admin-tree__toggle admin-tree__toggle--placeholder';
+  const { row: allRow, node: allButton } = createTreeRow('全部资源', allActive, { kind: 'all' });
+  allButton.addEventListener('click', () => {
+    runtime.navigate({ collection: '', versionGroup: '', entry: '', dir: '', page: 1 });
+  });
+  allRow.append(allPlaceholder, allButton);
+  allItem.append(allRow);
+  rootList.prepend(allItem);
+  treeEl.append(rootList);
 };
 
 export const renderResourceBreadcrumb = (runtime: ResourcesRuntime, items: readonly Breadcrumb[]): void => {
@@ -125,11 +131,13 @@ export const renderResourceBreadcrumb = (runtime: ResourcesRuntime, items: reado
       const sep = document.createElement('span');
       sep.className = 'resources-breadcrumb__sep';
       sep.textContent = '/';
+      sep.setAttribute('aria-hidden', 'true');
       breadcrumbEl.append(sep);
     }
     if (index === items.length - 1) {
       const current = document.createElement('span');
       current.className = 'resources-breadcrumb__current';
+      current.setAttribute('aria-current', 'page');
       current.textContent = item.label;
       breadcrumbEl.append(current);
       return;

@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -142,6 +144,84 @@ const EXTERNAL_MODULE_SCRIPT_PATTERN = new RegExp(
 );
 const getExternalModuleScriptSrcs = (html) =>
   Array.from(html.matchAll(EXTERNAL_MODULE_SCRIPT_PATTERN), (match) => match[1]);
+
+const LINK_STYLESHEET_PATTERN = /<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g;
+
+/**
+ * RESOURCE-B0（ac-10）：资源页的 CSS 现在走 `?url` + `stylesHref` + DEV-only 加载。
+ * 生产产物里它只能共享 global/shell，绝不能链接任何带 `.resources-*` 页面样式的 CSS；
+ * 旧写法（顶层 `import '...resources.css'`）会让 `dist/admin/resources/index.html` 多链一个
+ * 24KB 的后台 CSS 文件，这里把该行为机械拦住。
+ */
+export const assertNoAdminResourcesCssLeak = (distRoot = 'dist') => {
+  const htmlPath = path.join(distRoot, 'admin', 'resources', 'index.html');
+  expect(existsSync(htmlPath), `Expected build artifact is missing: ${htmlPath}`);
+  const html = readFileSync(htmlPath, 'utf8');
+  const stylesheets = Array.from(html.matchAll(LINK_STYLESHEET_PATTERN), (match) => match[1]);
+  expect(stylesheets.length > 0, `${htmlPath} links no stylesheet`);
+
+  let checked = 0;
+  for (const href of stylesheets) {
+    const pathname = stripBasePrefix(new URL(href, 'https://example.invalid').pathname);
+    if (!pathname.startsWith('/_astro/')) continue;
+    const cssPath = path.join(distRoot, '_astro', pathname.slice('/_astro/'.length));
+    expect(existsSync(cssPath), `${htmlPath} links a missing stylesheet: ${href}`);
+    const css = readFileSync(cssPath, 'utf8');
+    expect(
+      !/\.resources-/.test(css),
+      `${htmlPath} links page-private admin CSS ${href} (contains .resources-*); `
+      + 'resources.css must stay DEV-only via ?url + stylesHref'
+    );
+    checked += 1;
+  }
+  expect(checked > 0, `${htmlPath} links no /_astro/*.css stylesheet`);
+};
+
+/** 子进程入口：只跑「坏产物」用例（`expect()` 会直接 process.exit(1)，必须隔离进程断言）。 */
+const runLeakFixtureCase = (distRoot) => {
+  mkdirSync(path.join(distRoot, 'admin', 'resources'), { recursive: true });
+  mkdirSync(path.join(distRoot, '_astro'), { recursive: true });
+  writeFileSync(path.join(distRoot, '_astro', 'shell.ok.css'), '.admin-shell{display:grid}');
+  writeFileSync(path.join(distRoot, '_astro', 'resources.leak.css'), '.resources-tree{display:grid}');
+  writeFileSync(
+    path.join(distRoot, 'admin', 'resources', 'index.html'),
+    '<link rel="stylesheet" href="/_astro/shell.ok.css"><link rel="stylesheet" href="/_astro/resources.leak.css">'
+  );
+  assertNoAdminResourcesCssLeak(distRoot);
+  console.error('[check:prod-artifacts] 自检失败：链接 .resources-* CSS 的坏产物没有被判红');
+  process.exit(1);
+};
+
+/** 负向自检：坏产物必须判红（旧写法 = 链接了含 `.resources-` 的 CSS）。 */
+export const runResourcesCssBoundarySelfTest = () => {
+  const tempRoot = mkdtempSync(path.join(tmpdir(), 'whono-prod-artifacts-'));
+  try {
+    const goodRoot = path.join(tempRoot, 'good');
+    mkdirSync(path.join(goodRoot, 'admin', 'resources'), { recursive: true });
+    mkdirSync(path.join(goodRoot, '_astro'), { recursive: true });
+    writeFileSync(path.join(goodRoot, '_astro', 'shell.ok.css'), '.admin-shell{display:grid}');
+    writeFileSync(
+      path.join(goodRoot, 'admin', 'resources', 'index.html'),
+      '<link rel="stylesheet" href="/_astro/shell.ok.css">'
+    );
+    assertNoAdminResourcesCssLeak(goodRoot);
+
+    const leakRoot = path.join(tempRoot, 'leak');
+    const scriptPath = path.resolve(process.argv[1]);
+    const child = spawnSync(process.execPath, [scriptPath, '--self-test-case', leakRoot], {
+      encoding: 'utf8'
+    });
+    if (child.status === 0 || !`${child.stdout}${child.stderr}`.includes('page-private admin CSS')) {
+      console.error('[check:prod-artifacts] 自检失败：链接 .resources-* CSS 的坏产物没有被判红');
+      console.error(child.stdout ?? '');
+      console.error(child.stderr ?? '');
+      process.exit(1);
+    }
+    console.log('[check:prod-artifacts] 资源页 CSS 边界自检 OK（好产物通过；泄漏产物判红）');
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+};
 
 const runProductionArtifactCheck = async () => {
   const siteUrl = resolveRequiredSiteUrl();
@@ -318,6 +398,7 @@ const runProductionArtifactCheck = async () => {
       );
     }
   }
+  assertNoAdminResourcesCssLeak('dist');
   assertNoDevAdminUiPreferenceAssets();
 
   expect(
@@ -571,7 +652,14 @@ const isDirectExecution = process.argv[1]
 
 if (isDirectExecution) {
   try {
-    await runProductionArtifactCheck();
+    if (process.argv.includes('--self-test-case')) {
+      const distRoot = process.argv[process.argv.indexOf('--self-test-case') + 1];
+      runLeakFixtureCase(distRoot);
+    } else if (process.argv.includes('--self-test')) {
+      runResourcesCssBoundarySelfTest();
+    } else {
+      await runProductionArtifactCheck();
+    }
   } catch (error) {
     console.error(error instanceof Error && error.stack ? error.stack : error);
     process.exit(1);

@@ -1,4 +1,4 @@
-import type { ResourcesDeps, } from './dom';
+import type { ResourcesDeps } from './dom';
 import type { ResourcesRuntime } from './runtime';
 import type { State } from './types';
 import { ResourceCombobox } from './combobox';
@@ -50,7 +50,7 @@ const syncUrl = (runtime: ResourcesRuntime): void => {
   runtime.deps.history.replaceState(null, '', `${url.pathname}${url.search}`);
 };
 
-const syncControls = (runtime: ResourcesRuntime): void => {
+export const syncControls = (runtime: ResourcesRuntime): void => {
   const { root, elements } = runtime;
   const { state } = runtime.model;
   elements.collectionEl.value = state.collection;
@@ -99,51 +99,33 @@ export const createResourceComboboxes = (runtime: ResourcesRuntime): ResourceCom
   const { root } = runtime;
   const queryCombobox = (name: string): HTMLElement => {
     const element = root.querySelector<HTMLElement>(`[data-resources-combobox="${name}"]`);
-    if (!element) throw new Error(`资源库缺少${name}组合框`);
+    if (!element) throw new Error(`资源库缺少组合框：${name}`);
     return element;
   };
   return {
     versionGroup: new ResourceCombobox(queryCombobox('versionGroup'), '版本组', (option) => {
-      runtime.navigate({
-        collection: option?.collection ?? runtime.model.state.collection,
-        versionGroup: option?.value ?? '',
-        entry: '',
-        dir: '',
-        page: 1
-      });
+      runtime.navigate({ versionGroup: option?.value ?? '', entry: '', dir: '', page: 1 });
     }),
-    entry: new ResourceCombobox(queryCombobox('entry'), '版本', (option) => {
-      runtime.navigate({
-        collection: option?.collection ?? runtime.model.state.collection,
-        versionGroup: option?.versionGroup ?? runtime.model.state.versionGroup,
-        entry: option?.value ?? '',
-        dir: '',
-        page: 1
-      });
+    entry: new ResourceCombobox(queryCombobox('entry'), '版本 / 条目', (option) => {
+      runtime.navigate({ entry: option?.value ?? '', dir: '', page: 1 });
     }),
     directory: new ResourceCombobox(queryCombobox('dir'), '目录', (option) => {
-      runtime.navigate({
-        collection: option?.collection ?? runtime.model.state.collection,
-        versionGroup: option?.versionGroup ?? runtime.model.state.versionGroup,
-        entry: option?.entryId ?? runtime.model.state.entry,
-        dir: option?.value ?? '',
-        page: 1
-      });
+      runtime.navigate({ dir: option?.value ?? '', page: 1 });
     })
   };
 };
 
-/** 筛选/搜索/分页/视图切换的事件绑定；`syncControls` 在加载流程里调用。 */
+/** 关闭工具条里的筛选浮层（应用/重置后收起，避免遮住结果）。 */
+const closeFilterPanel = (elements: ResourcesRuntime['elements']): void => {
+  const details = elements.filtersEl.closest('details');
+  if (details instanceof HTMLDetailsElement) details.open = false;
+};
+
 export const bindResourceFilterEvents = (runtime: ResourcesRuntime): void => {
   const { root, elements } = runtime;
   const view = runtime.deps.window;
 
-  elements.filterToggle.addEventListener('click', () => {
-    const expanded = elements.filterToggle.getAttribute('aria-expanded') === 'true';
-    elements.filterToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-    elements.filtersEl.hidden = expanded;
-  });
-
+  // 筛选浮层是原生 <details>：展开/收起交给浏览器，这里只在应用/重置后收起。
   elements.collectionEl.addEventListener('change', () => {
     runtime.navigate({ collection: elements.collectionEl.value, versionGroup: '', entry: '', dir: '', page: 1 });
   });
@@ -152,10 +134,12 @@ export const bindResourceFilterEvents = (runtime: ResourcesRuntime): void => {
   });
   elements.filtersEl.addEventListener('submit', (event) => {
     event.preventDefault();
+    closeFilterPanel(elements);
     runtime.navigate({ from: elements.fromEl.value, to: elements.toEl.value, page: 1 });
   });
   root.querySelectorAll<HTMLElement>('[data-resources-reset]').forEach((button) => {
     button.addEventListener('click', () => {
+      closeFilterPanel(elements);
       runtime.navigate({
         collection: '',
         versionGroup: '',
@@ -205,4 +189,4 @@ export const bindResourceFilterEvents = (runtime: ResourcesRuntime): void => {
   });
 };
 
-export { syncControls, syncUrl };
+export { syncUrl };

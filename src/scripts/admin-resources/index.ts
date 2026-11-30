@@ -89,7 +89,7 @@ export const initResources = (root: HTMLElement, depsOverride: InitResourcesDeps
   teardowns.push(bindResourcesLayout(runtime));
   bindResourceFilterEvents(runtime);
   bindResourceBatchActions(runtime);
-  bindResourceUploadActions(runtime);
+  teardowns.push(bindResourceUploadActions(runtime));
   teardowns.push(bindResourceDetailActions(runtime));
 
   void runtime.load();

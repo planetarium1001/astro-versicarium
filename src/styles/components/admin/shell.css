@@ -1263,6 +1263,16 @@
   border-bottom: 1px solid var(--admin-row-divider);
 }
 
+.admin-modal__eyebrow {
+  margin: 0 0 2px;
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--admin-tracking-wide);
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
 .admin-modal__title {
   margin: 0;
   color: var(--text);
@@ -1332,5 +1342,484 @@
     .admin-console--shell[data-admin-header-visible='true'][data-admin-nav-visible='true']
     > .admin-shell {
     margin-top: var(--admin-shell-rail-content-gap);
+  }
+}
+
+/* ---- 共享原语（0.2.5 资源页重设计抽出；只新增，不改既有规则） ----
+   工具条 / 目录树 / 空态 / 分页 / 弹窗关闭钮：资源页先用，后续其它后台页可迁移。
+   资源页样式（resources.css）只做页面级组合，不再自己定义这些结构。 */
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding-inline: var(--admin-row-table-padding-inline);
+}
+
+.admin-toolbar__lead {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-toolbar__search {
+  display: inline-flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--admin-control-height-compact);
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--admin-control-border) 86%, transparent);
+  border-radius: var(--admin-control-radius);
+  background: transparent;
+  color: var(--faint);
+}
+
+.admin-toolbar__search:focus-within {
+  border-color: var(--admin-focus-border);
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-toolbar__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--admin-text-sm);
+  line-height: 1.4;
+}
+
+.admin-toolbar__search input::placeholder {
+  color: var(--admin-field-placeholder);
+}
+
+.admin-toolbar__segmented,
+.admin-toolbar__view {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--admin-control-border) 86%, transparent);
+  border-radius: var(--admin-control-radius);
+}
+
+.admin-toolbar__segmented-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--admin-text-xs);
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+/* 26px 视觉高 + 上下各 9px 覆盖层 = 44px 命中区（触摸端不撑高工具条）。 */
+.admin-toolbar__segmented-item::after {
+  content: '';
+  position: absolute;
+  inset-block: -9px;
+  inset-inline: 0;
+}
+
+.admin-toolbar__segmented-item:hover,
+.admin-toolbar__segmented-item:focus-visible {
+  color: var(--text);
+}
+
+.admin-toolbar__segmented-item:focus-visible {
+  outline: none;
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-toolbar__segmented-item[aria-pressed='true'] {
+  background: var(--admin-control-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.admin-toolbar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.admin-toolbar__view .admin-btn--icon {
+  width: var(--admin-control-height-compact);
+  min-width: var(--admin-control-height-compact);
+  min-height: var(--admin-control-height-compact);
+}
+
+.admin-toolbar__filter {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.admin-toolbar__filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--admin-control-height-compact);
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--admin-control-border) 72%, transparent);
+  border-radius: var(--admin-control-radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--admin-text-xs);
+  line-height: 1.25;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-toolbar__filter-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.admin-toolbar__filter-trigger:hover,
+.admin-toolbar__filter[open] > .admin-toolbar__filter-trigger {
+  border-color: var(--admin-control-border-hover);
+  background: var(--admin-row-hover-bg);
+  color: var(--text);
+}
+
+.admin-toolbar__filter-trigger:focus-visible {
+  outline: none;
+  border-color: var(--admin-focus-border);
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-tree {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-tree__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: var(--admin-row-table-padding-inline);
+}
+
+.admin-tree__title {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.admin-tree__nav,
+.admin-tree__list {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-tree__group {
+  min-width: 0;
+}
+
+.admin-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 4px var(--admin-row-table-padding-inline);
+}
+
+.admin-tree__row:hover {
+  background: var(--admin-row-hover-bg);
+}
+
+.admin-tree__node {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--admin-row-radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--admin-text-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-tree__node:hover {
+  color: var(--text);
+}
+
+.admin-tree__node:focus-visible {
+  outline: none;
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-tree__node[data-kind='collection'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.admin-tree__node[aria-current='true'] {
+  background: var(--admin-row-active-bg);
+  color: var(--text);
+}
+
+.admin-tree__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tree__count {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-tree__toggle {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+/* 24px 视觉 + 上下左右各 10px 覆盖层 = 44px 命中区。 */
+.admin-tree__toggle::before {
+  content: '';
+  position: absolute;
+  inset-block: -10px;
+  inset-inline: -10px;
+}
+
+.admin-tree__toggle:hover,
+.admin-tree__toggle:focus-visible {
+  color: var(--text);
+}
+
+.admin-tree__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-tree__chevron {
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg) translate(-1px, -1px);
+  transition: transform 150ms ease;
+}
+
+.admin-tree__toggle[aria-expanded='true'] .admin-tree__chevron {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.admin-tree__toggle--placeholder {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.admin-tree__children {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+}
+
+.admin-tree__group[data-collapsed='true'] > .admin-tree__children {
+  display: none;
+}
+
+.admin-tree__empty {
+  margin: 0;
+  padding: 12px var(--admin-row-table-padding-inline);
+  color: var(--faint);
+  font-size: var(--admin-text-sm);
+}
+
+.admin-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 32px var(--admin-row-table-padding-inline);
+  text-align: center;
+}
+
+.admin-empty__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+}
+
+.admin-empty__text {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-sm);
+  line-height: 1.65;
+}
+
+.admin-empty .admin-btn {
+  margin-top: 4px;
+}
+
+.admin-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px var(--admin-row-table-padding-inline) 0;
+}
+
+.admin-pagination__summary {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+}
+
+.admin-pagination__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.admin-pagination__status {
+  min-width: 54px;
+  color: var(--text);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.admin-modal__close {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--admin-control-height-compact);
+  height: var(--admin-control-height-compact);
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-control-radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--admin-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 30px 视觉 + 四周各 7px 覆盖层 = 44px 命中区。 */
+.admin-modal__close::before {
+  content: '';
+  position: absolute;
+  inset-block: -7px;
+  inset-inline: -7px;
+}
+
+.admin-modal__close:hover {
+  background: var(--admin-row-hover-bg);
+  color: var(--text);
+}
+
+.admin-modal__close:focus-visible {
+  outline: none;
+  border-color: var(--admin-focus-border);
+  box-shadow: var(--admin-focus-shadow);
+}
+
+/* 原生 <dialog> 复用 .admin-modal 的视觉契约：根节点铺满视口、交给 panel 承载内容。 */
+dialog.admin-modal {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--admin-modal-padding);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  pointer-events: auto;
+}
+
+/* 原生 <dialog> 未 open 时必须保持 UA 的 display:none，否则 .admin-modal 的 display:grid
+   会把三个弹窗一直铺在页面上（拦截点击）。 */
+dialog.admin-modal:not([open]) {
+  display: none;
+}
+
+dialog.admin-modal::backdrop {
+  background: color-mix(in srgb, #101418 34%, transparent);
+}
+
+@media (max-width: 900px) {
+  /* 窄屏搜索独占一行，但保持在「目录 / 面包屑」之后、「分段 / 动作」之前（不跳到工具条末尾）。 */
+  .admin-toolbar__search {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .admin-tree__row,
+  .admin-tree__node {
+    min-height: 44px;
+  }
+
+  .admin-toolbar__segmented-item {
+    min-height: 44px;
   }
 }

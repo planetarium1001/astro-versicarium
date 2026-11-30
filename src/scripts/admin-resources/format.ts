@@ -8,6 +8,21 @@ export const REFERENCE_LABELS: Record<ReferenceStatus, string> = {
   orphan: '孤儿'
 };
 
+/**
+ * 引用状态 → `.admin-badge[data-tone]` 的语义色。
+ * 「已引用」是正向状态（success），不能用主题强调色/危险色冒充：旧实现给 --ok 用 --accent，
+ * 默认主题里是红色，徽标看起来像错误。颜色交给 shell.css 的状态 token。
+ */
+export const REFERENCE_TONES: Record<ReferenceStatus, 'success' | 'neutral' | 'warning'> = {
+  referenced: 'success',
+  unreferenced: 'neutral',
+  orphan: 'warning'
+};
+
+export const getReferenceTone = (
+  status: ReferenceStatus
+): 'success' | 'neutral' | 'warning' => REFERENCE_TONES[status];
+
 export const SHARED_ENTRY_ID = '_shared';
 export const SHARED_LABEL = '共享资源';
 

@@ -20,6 +20,49 @@ import { createPreviewCodec } from '../src/scripts/admin-console/form-codec/prev
  */
 
 const SRC = process.cwd();
+/**
+ * 资源页布局契约（RESOURCE-B1 / ac-11）：样式量化门禁之外，把「列表语言」的两条硬约束
+ * 放进单位层，任何回退都会在这里先红。
+ */
+describe('资源页布局：40px 行 + 1px 虚线 + 文档流', () => {
+  const resourcesCss = 'src/styles/components/admin/resources.css';
+  const shellCss = 'src/styles/components/admin/shell.css';
+  const resourcesPage = 'src/pages/admin/resources/index.astro';
+
+  it('列表行 40px、行间 1px dashed、卡片无阴影/位移', async () => {
+    const css = await read(resourcesCss);
+    const rowBlock = /\.resources-row\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rowBlock).toMatch(/min-height:\s*40px/);
+    expect(rowBlock).toMatch(/border-bottom:\s*1px dashed/);
+    const cardBlock = /\.resources-card\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(cardBlock).not.toMatch(/box-shadow/);
+    expect(cardBlock).not.toMatch(/transform/);
+  });
+
+  it('共享原语在 shell.css，资源页不再自建工具条/树/空态/分页', async () => {
+    const shell = await read(shellCss);
+    const css = await read(resourcesCss);
+    for (const selector of ['.admin-toolbar', '.admin-tree', '.admin-empty', '.admin-pagination']) {
+      expect(shell).toContain(selector);
+      expect(new RegExp(`(?:^|\\})\\s*${selector.replace('.', '\\.')}\\s*\\{`, 'm').test(css)).toBe(false);
+    }
+  });
+
+  it('结果区不做定高嵌套滚动，页码在文档流内', async () => {
+    const css = await read(resourcesCss);
+    expect(css).not.toMatch(/\b100(?:d|s)?vh\b/);
+    expect(css).toMatch(/\.resources-main\s*\{[^}]*flex-direction:\s*column/);
+    expect(css).not.toMatch(/\.resources-results\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll)/);
+  });
+
+  it('资源页 CSS 走 ?url + stylesHref（生产不链接页面级后台 CSS）', async () => {
+    const page = await read(resourcesPage);
+    expect(page).toContain('resources.css?url');
+    expect(page).toContain('stylesHref=');
+    expect(page).not.toMatch(/import\s+['"][^'"]*resources\.css['"]/);
+  });
+});
+
 const read = (relative: string) => readFile(path.join(SRC, relative), 'utf8');
 
 /** 假 DOM 元素：表单控件预览编解码只用 value/checked/disabled/textContent/attrs 这几个面。 */

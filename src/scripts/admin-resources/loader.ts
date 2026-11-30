@@ -54,7 +54,7 @@ export const createResourceLoader = (
       runtime.renderBreadcrumb(result.breadcrumb);
       runtime.renderItems(result);
       syncComboboxes(runtime, comboboxes);
-      elements.summaryEl.textContent = `共 ${result.totalCount} 个文件 · 本页 ${result.items.length} 个 · 已选 ${model.selectedPaths.size} 个`;
+      elements.summaryEl.textContent = `共 ${result.totalCount} 个资源 · 本页 ${result.items.length} 个 · 已选 ${model.selectedPaths.size} 个`;
       elements.pageEl.textContent = `${result.page} / ${result.totalPages}`;
       elements.prevEl.disabled = result.page <= 1;
       elements.nextEl.disabled = result.page >= result.totalPages;

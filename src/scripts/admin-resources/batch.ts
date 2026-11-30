@@ -1,38 +1,107 @@
 import { getPayload, readPayloadError } from './format';
 import { isRecord } from '../../lib/is-record';
+import {
+  openResourceConfirm,
+  openResourceModal,
+  validateMediaFileName,
+  validateMediaTargetDirectory,
+  type ResourceModalValidation
+} from './dialogs';
 import type { ResourcesRuntime } from './runtime';
 
 type BatchAction = 'rename' | 'move' | 'delete';
 
-const buildBatchItems = (
+const fileNameOf = (path: string): string => path.split('/').pop() ?? path;
+
+const uniqueNameValidation = (
+  values: Record<string, string>,
+  paths: readonly string[]
+): ResourceModalValidation | null => {
+  const seen = new Map<string, string>();
+  for (const path of paths) {
+    const value = values[path] ?? '';
+    const error = validateMediaFileName(value, fileNameOf(path));
+    if (error) return { message: `${fileNameOf(path)}：${error}`, field: path };
+    const normalized = value.trim().toLowerCase();
+    const duplicate = seen.get(normalized);
+    if (duplicate) return { message: `${fileNameOf(path)} 与 ${duplicate} 重名`, field: path };
+    seen.set(normalized, fileNameOf(path));
+  }
+  return null;
+};
+
+/** 交互阶段：把所有 window.prompt/confirm 换成 .admin-modal；取消返回 null。 */
+const collectBatchItems = async (
   runtime: ResourcesRuntime,
   action: BatchAction,
   paths: string[]
-): Array<Record<string, unknown>> | null => {
-  const defaultItems = paths.map((path) => ({ path }));
+): Promise<Array<Record<string, unknown>> | null> => {
   if (action === 'rename') {
-    const prefix = runtime.deps.prompt('输入新文件名前缀（结果：前缀-原文件名，扩展名不变）');
-    const normalized = (prefix ?? '').trim();
-    if (!normalized) return null;
-    if (!runtime.deps.confirm(`确定重命名 ${paths.length} 个文件？`)) return null;
-    return paths.map((path) => ({ path, name: `${normalized}-${path.split('/').pop() ?? ''}` }));
-  }
-  if (action === 'move') {
-    const target = runtime.deps.prompt(
-      '输入目标目录（必须位于 content/ 或 public/images/）',
-      `content/${runtime.model.state.collection}/`
-    );
-    const normalized = (target ?? '').trim().replace(/\/+$/, '');
-    if (!normalized) return null;
-    if (!/^(?:content|public\/images)(?:\/|$)/.test(normalized)) {
-      runtime.setStatus('目标目录必须位于 content/ 或 public/images/ 下', 'error');
-      return null;
+    if (paths.length === 1) {
+      const path = paths[0] ?? '';
+      const current = fileNameOf(path);
+      const values = await openResourceModal(runtime, {
+        title: '重命名资源',
+        description: `完整文件名（扩展名保持不变）：${current}`,
+        fields: [{ name: 'name', label: '新文件名', value: current }],
+        confirmLabel: '重命名',
+        validate: (input) => {
+          const error = validateMediaFileName(input.name ?? '', current);
+          return error ? { message: error, field: 'name' } : null;
+        }
+      });
+      if (!values) return null;
+      return [{ path, name: (values.name ?? '').trim() }];
     }
-    if (!runtime.deps.confirm(`确定移动 ${paths.length} 个文件到 ${normalized}？`)) return null;
+    const values = await openResourceModal(runtime, {
+      title: `批量重命名（${paths.length} 个文件）`,
+      description: '逐个填写完整文件名，扩展名保持不变；与详情重命名语义一致。',
+      fields: paths.map((path) => ({ name: path, label: fileNameOf(path), value: fileNameOf(path) })),
+      confirmLabel: '重命名',
+      validate: (input) => uniqueNameValidation(input, paths)
+    });
+    if (!values) return null;
+    return paths.map((path) => ({ path, name: (values[path] ?? '').trim() }));
+  }
+
+  if (action === 'move') {
+    const { collection } = runtime.model.state;
+    const values = await openResourceModal(runtime, {
+      title: paths.length === 1 ? '移动资源' : `批量移动（${paths.length} 个文件）`,
+      description: '目标目录必须位于 content/ 或 public/images/ 下。',
+      fields: [{
+        name: 'target',
+        label: '目标目录',
+        value: collection ? `content/${collection}/` : '',
+        placeholder: 'content/projects/example/images'
+      }],
+      confirmLabel: '移动',
+      validate: (input) => {
+        const error = validateMediaTargetDirectory(input.target ?? '');
+        return error ? { message: error, field: 'target' } : null;
+      }
+    });
+    if (!values) return null;
+    const target = (values.target ?? '').trim();
+    const normalized = target.replace(/\\/g, '/').replace(/\/+$/, '');
     return paths.map((path) => ({ path, to: normalized }));
   }
-  if (!runtime.deps.confirm(`确定删除 ${paths.length} 个文件？此操作不可撤销。`)) return null;
-  return defaultItems;
+
+  const names = paths.map((path) => fileNameOf(path));
+  const details = names.length <= 8
+    ? names
+    : [...names.slice(0, 8), `…还有 ${names.length - 8} 个文件`];
+  const confirmed = await openResourceConfirm(runtime, {
+    title: paths.length === 1 ? '删除资源' : `删除 ${paths.length} 个文件`,
+    message: paths.length === 1
+      ? `确定删除 ${names[0] ?? ''}？此操作不可撤销。`
+      : `确定删除 ${paths.length} 个文件？此操作不可撤销。`,
+    confirmLabel: '删除',
+    danger: true,
+    details
+  });
+  if (!confirmed) return null;
+  return paths.map((path) => ({ path }));
 };
 
 export const runResourceBatch = async (
@@ -41,7 +110,7 @@ export const runResourceBatch = async (
 ): Promise<void> => {
   const paths = [...runtime.model.selectedPaths];
   if (paths.length === 0) return;
-  const items = buildBatchItems(runtime, action, paths);
+  const items = await collectBatchItems(runtime, action, paths);
   if (!items) return;
 
   runtime.setStatus('正在处理批量操作…', 'loading');
