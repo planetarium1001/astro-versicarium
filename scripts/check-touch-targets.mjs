@@ -128,6 +128,75 @@ const ADMIN_TARGETS = [
     base: 'inline-size',
     note: '排序拖拽把手（水平）',
     exception: '拖拽把手不是点按目标；WCAG 2.5.8 对拖拽操作有豁免，窄闸门换来 40px 行内不挤压标题列'
+  },
+  // 修改信息弹窗的小图标按钮：视觉 16px，命中覆盖层 24px（coarse 44px 由 @media 提供）。
+  {
+    selector: '.admin-editor-frontmatter__hint-trigger::before',
+    property: 'min-height',
+    note: '弹窗字段帮助按钮命中覆盖层（垂直，视觉 16px）'
+  },
+  {
+    selector: '.admin-editor-frontmatter__hint-trigger::before',
+    property: 'min-width',
+    note: '弹窗字段帮助按钮命中覆盖层（水平，视觉 16px）'
+  },
+  // 资源页：共享原语与行内控件，视觉 < 24px 的由覆盖层撑到 44px。
+  {
+    selector: '.admin-tree__toggle',
+    axis: 'block',
+    base: 'height',
+    note: '资源树展开/收起（视觉 24px，覆盖层 10px）',
+    overlay: { selector: '.admin-tree__toggle::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-tree__toggle',
+    axis: 'inline',
+    base: 'width',
+    note: '资源树展开/收起（水平，覆盖层 10px）',
+    overlay: { selector: '.admin-tree__toggle::before', inset: 'inset-inline' }
+  },
+  {
+    selector: '.admin-toolbar__segmented-item',
+    axis: 'block',
+    base: 'min-height',
+    note: '资源页类型/视图分段项（视觉 26px，覆盖层 9px）',
+    overlay: { selector: '.admin-toolbar__segmented-item::after', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-tree__node',
+    property: 'min-height',
+    note: '资源树行（40px 行高）'
+  },
+  {
+    selector: '.resources-row__open',
+    axis: 'block',
+    base: 'min-height',
+    note: '资源列表行「详情」（视觉 24px，覆盖层 10px）',
+    overlay: { selector: '.resources-row__open::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.resources-card__select-wrap',
+    property: 'width',
+    note: '资源卡片选择框命中盒'
+  },
+  {
+    selector: '.resources-card__select-wrap',
+    property: 'height',
+    note: '资源卡片选择框命中盒'
+  },
+  {
+    selector: '.admin-modal__close',
+    axis: 'block',
+    base: 'height',
+    note: '资源页弹窗关闭按钮（视觉 30px，覆盖层 7px）',
+    overlay: { selector: '.admin-modal__close::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-modal__close',
+    axis: 'inline',
+    base: 'width',
+    note: '资源页弹窗关闭按钮（水平，覆盖层 7px）',
+    overlay: { selector: '.admin-modal__close::before', inset: 'inset-inline' }
   }
 ];
 
@@ -159,6 +228,8 @@ const collectAdminStyleSources = async (root) => {
 
   await push(ADMIN_SHELL);
   const entryCss = await push(ADMIN_STYLE_ENTRY);
+  // 资源页在 dev 下额外加载 resources.css（shell.css 之后），与 index.astro 的 stylesHref 同序。
+  await push('src/styles/components/admin/resources.css');
   if (!entryCss) return sources;
 
   const baseDir = path.dirname(ADMIN_STYLE_ENTRY);

@@ -6,7 +6,7 @@ publishedAt: 2026-10-22
 tags: [主题, 介绍]
 versionGroup: theme-introduction
 slug: theme-introduction
-versionLabel: 0.2.3
+versionLabel: 0.2.5
 versionName: 当前版本
 versionSummary: 收束内容结构、版本与系列、后台写作与发布方式的当前说明。
 versionOrder: 2

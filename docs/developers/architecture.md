@@ -142,7 +142,10 @@
 | `npm run check:home-critical-css` | `src/styles/home-critical.css` 与 `global.css`、`components/layout.css` 的声明是否漂移 |
 | `node scripts/check-import-boundary.mjs` | 公开三页闭包的 admin 模块行数：Layer 1 ≤300、完整闭包 ≤2,600（`package.json` 注册由 unit 07 负责） |
 | `npm run check:layout-geometry` | 产物 CSS 与 `<html>` 内联变量中的间距、热区净空与浮动列偏移 |
-| `npm run check:touch-targets` | 交互元素的最终热区不小于 44px |
+| `npm run check:touch-targets` | 交互元素的最终热区不小于 44px；另解析后台源样式（含弹窗小图标与资源页目标）按 24px 下限/覆盖层判定 |
+| `npm run check:svelte-bindings` | `.svelte` 的「引用但未声明/导入」自由变量（编辑器岛水合回归的防复发门禁） |
+| `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
+| `npm run check:admin-console-style` | 后台控制台样式 token 化与坏样例负向自检 |
 | `npm run check:viewport-overflow` | 滚动条槽、`overflow: clip` 回退与窄屏悬停提示的溢出约束 |
 
 ## Markdown 管线

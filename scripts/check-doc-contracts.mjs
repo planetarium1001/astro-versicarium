@@ -62,12 +62,17 @@ const CONTRACTS = [
     needles: ['自动写进 `_order.json`', '知道了，打开编辑页']
   },
   {
+    file: 'docs/admin.md',
+    question: '资源页把集合根级系统元数据排除在列表/树/计数之外，批量操作也拒绝',
+    needles: ['系统元数据', '_order.json', '批量删除']
+  },
+  {
     file: 'CHANGELOG.md',
     section: 'newest',
-    // 本批（0.2.3）记录的三条主线索：结构拆分、字体增量、依赖升级。
+    // 本批（0.2.5）记录的三条主线索：编辑器水合、字体覆盖、资源页重设计。
     // 换批时替换这三条，并同步 docs/developers/development.md 的 `check:doc-contracts` 行。
     question: '最新一段记录了本批行为线索（换批时同步替换 needle）',
-    needles: ['结构拆分', '字体增量', '依赖升级']
+    needles: ['编辑器水合', '字体覆盖', '资源页重设计']
   }
 ];
 

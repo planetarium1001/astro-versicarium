@@ -42,7 +42,7 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run check` | `astro check` 与 12 个守卫脚本，顺序见下节 |
+| `npm run check` | `astro check` 与 15 个守卫脚本，顺序见下节 |
 | `npm test` | `vitest run --config ./vitest.config.ts` |
 | `npm run verify` | 完整校验，九步顺序见下节 |
 | `npm run ci` | 等同 `verify`，CI 直接调用 |
@@ -55,15 +55,18 @@
 | 命令 | 用途 |
 | --- | --- |
 | `npm run check:svelte` | 用 `svelte/compiler` 编译 `src/**/*.svelte` |
+| `npm run check:svelte-bindings` | 扫描 `.svelte` 的「引用但未声明/导入」自由变量（0.2.3 编辑器水合回归的防复发门禁） |
 | `npm run check:admin-content-source-boundary` | 检查后台内容模块不依赖公开内容模块 |
 | `npm run check:admin-editor-emoji-boundary` | 检查编辑器工具栏的 emoji 选择器边界 |
 | `npm run check:home-critical-css` | 检查首页首屏样式快照与样式源文件一致 |
 | `npm run check:image-references` | 检查 Markdown、HTML、frontmatter 与设置里的本地图片引用 |
 | `npm run check:font-charset` | 用 `font-charset.mjs --check` 检查字符集与戳记是否最新 |
+| `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
 | `npm run check:doc-contracts` | 检查用户可见行为在 `docs/admin.md` 与 `CHANGELOG.md` 里仍有说明 |
 | `npm run check:import-boundary` | 用 import 图断言公开端不依赖后台主题控制台（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:admin-console-style` | 检查后台控制台样式 token 化（字号/圆角/焦点环/线档/断点/触摸端）与坏样例负向自检 |
 | `npm run check:ci-contract` | 离线断言 `font.yml` / `ci.yml` / `pages.yml` 的触发、产物与权限契约 |
-| `npm run check:font-incremental` | 断言字体增量短路命中、116 面不变且不启动 `font_ops.py` 子集管线 |
+| `npm run check:font-incremental` | 断言字体增量短路命中、117 面不变且不启动 `font_ops.py` 子集管线 |
 | `npm run check:release-version` | 断言 `package.json` / release-please manifest / CHANGELOG 最新段 / `docs/agents/facts.md` / content 两处 `versionLabel` 五处版本一致 |
 
 产物守卫：
@@ -166,7 +169,7 @@
 
 - `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`、`--force`。
 - `font:subset` 支持 `--plan-only`、`--from-result`（复用上次分片结果，只重建 CSS、清单与戳记）、`--force`（强制完整重建）与 `--preflight-only`（只做 Python 预检与诊断，不删不写）。
-- 增量短路（0.2.3）：启动先做输入哈希（`manifest.inputs` vs `collectInputHashes()`）、116 面文件清单（size/sha256/文件名哈希/无孤儿）与派生文件（两份 generated CSS + `charset-common.sha256`）三层判定；全一致则零写入、不删 `public/fonts`、不启动 `font_ops.py`；任一层不符退回 repair/rebuild。完整重建前先做 Python 预检，找不到 `fontTools`/`brotli` 时不会先删产物。
+- 增量短路（0.2.3，0.2.5 扩到 117 面）：启动先做输入哈希（`manifest.inputs` vs `collectInputHashes()`）、117 面文件清单（size/sha256/文件名哈希/无孤儿）与派生文件（两份 generated CSS + `charset-common.sha256`）三层判定；全一致则零写入、不删 `public/fonts`、不启动 `font_ops.py`；任一层不符退回 repair/rebuild。完整重建前先做 Python 预检，找不到 `fontTools`/`brotli` 时不会先删产物。
 - `font:fetch` 命中缓存时不联网，`--offline` 强制离线，`--force` 重新下载；下载后校验 SHA-256 并写 `tools/font-sources.lock.json`。
 
 ### 分片设计
@@ -189,7 +192,7 @@
 
 - 需要 Python 3 与 `fonttools`、`brotli`；`FONT_PYTHON` 可指定解释器路径。
 - `font:subset` 是耗时主体：完整重建约 227s（本机基线，CPU 占用高）；输入未变时增量短路 <1s。`--from-result` 可复用上次分片结果，只重建 CSS 与清单；`--force` 忽略短路强制完整重建。
-- 并行化（多进程 subset）做过字节等价实验，但受内存放大与工具链版本漂移影响实测更慢，已回退；后续若重启需空载机器 + 基准工具链 + 116 面 sha256 不变的前提。
+- 并行化（多进程 subset）做过字节等价实验，但受内存放大与工具链版本漂移影响实测更慢，已回退；后续若重启需空载机器 + 基准工具链 + 117 面 sha256 不变的前提。
 - 生成物约 23 MB 需要提交；内容变化会改变分片哈希，访客侧出现一次性重新下载。
 - CI 不运行 `font:build`，`verify` 只校验已提交的资产与当前 `dist` 是否一致。
 

@@ -6,6 +6,27 @@
 
 暂无未发布变更。
 
+## [0.2.5] - 2026-12-01
+
+修复 0.2.3 本地验收发现的 5 类 UI/bug（P0 编辑器回归 + 字体/系列/弹窗/资源页），另修列表排序覆盖与字体管线字节确定性。公开端信息架构、`--accent`、版式与既有真实契约（44px 热区、1px 线档、组头与行标题不同号不同重、三态排序、草稿可见性）不变。
+
+### Fixed
+
+- **编辑器水合（P0）**：0.2.3 编辑器共享控制器重构漏改 3 个自由变量（`focusBodyEditor`、`editorAdapter`、`issues`），DEV 27 个编辑页中 25 个空白；修复后 27/27 水合、0 `ReferenceError`、`?panel=info` 深链恢复（blog 22 / projects 9 / devlog 6 字段）。「跳到正文」逻辑收敛为控制器单一实现。
+- **字体覆盖**：`display` 角色字符集并入 content 的标题/小标题/粗体（跳过代码围栏与行内代码），重建字体后 dev 预览的 600/700 字重不再回退系统 Songti SC；生产已发布页面行为不变。字体管线把 `head.modified` 固定为构建基线并在 `manifest.inputs` 记录 `fontOps`，保证输入不变时重建字节稳定（本次仅 serif-600 的 19 个分片按设计重切）。
+- **系列模块标题可点**：内容系列折叠带与 `?series=` 系列视图的成员行标题改为编辑链接（复用列表行同一枚 `<a class="admin-content-row-title">`）；`?order=manual` 排序模式保持纯文本，拖拽、位次与脏状态拦截不变。
+- **修改信息弹窗悬停闪烁**：①ⓘ 帮助按钮补 24×24/触摸端 44×44 命中覆盖层并加 240ms 驻留延迟（指针沿 16px 边缘抖动不再 146 次/2s 闪现）；②字段 label 盒宽收敛，`<label for>` 改 `<span>` + `aria-labelledby`，悬停标签文字不再点亮 29px 外控件、点 label 行尾不再打开日期浮层；③日期/时间浮层打开后跟随滚动/resize 重定位并按实测高度定位，不再悬在无关字段上；④触摸端不再常驻 hover 提示。
+- **资源页系统元数据**：集合根目录的 `_` 前缀文件（`_order.json` 等）不再出现在资源列表、目录树、筛选计数与详情；批量删除/移动/重命名接口拒绝这类文件，避免误删排序与置顶元数据。
+- **列表排序**：`?sort=title` / `?sort=recent` 不再被置顶同步改回手工顺序；非 manual 排序下置顶控件隐藏并提示先切回默认顺序，`?order=manual` 与置顶写盘语义保持。
+- **资源页弹窗**：详情/上传/导入/重命名/移动/删除确认统一为 `.admin-modal`，替换 `window.prompt/confirm`；非法文件名前端拦截、删除确认含文件名、孤儿禁用「导出条目」；修复 0.2.3 拆模块后 `dialogs.ts` 捕获 stale state 导致「已选目录仍提示请先选择」的回归。
+
+### Changed
+
+- **资源页重设计**：布局/工具条/目录树/列表/卡片/空态/分页/筛选对齐后台列表视觉规范——字号只 11/12/13、列表行 40px、行间 1px 虚线、面板/控件用共享 token、焦点环 `--admin-focus-ring`、断点 900/560/444、触摸端 44px、深色徽标对比度 ≥4.5:1；去掉定高与嵌套滚动。`resources.css` 改为 DEV-only 加载，生产 `admin/resources/index.html` 不再多链 24KB 后台 CSS。
+- **门禁**：`npm run check` 新增 `check:svelte-bindings`、`check:font-surface`、`check:admin-console-style` 三段；`npm run verify` 新增 `test:islands`（编辑器岛渲染级水合测试）；`check:touch-targets` 扩到弹窗小图标与资源页目标；`check:prod-artifacts` 增加资源页 CSS 边界断言。
+- **测试**：新增 `tests/admin-editor-island-hydration.test.ts`、`tests/vitest.islands.config.ts`、`tests/font-surface.test.ts`、`tests/date-field-position.test.ts`、`tests/admin-frontmatter-hover-contract.test.ts`、`tests/admin-media-system-files.test.ts`、`tests/admin-content-sort-pin.test.ts`、`tests/admin-resource-a11y.test.ts`、`tests/admin-resource-dialogs.test.ts` 等。
+- **文档**：`docs/admin.md`、`docs/developers/admin.md`、`docs/developers/development.md`、`docs/developers/architecture.md`、`docs/agents/facts.md` 同步资源页规范、系统元数据语义、新门禁与字体清单（117 面）。
+
 ## [0.2.3] - 2026-12-01
 
 结构债收口：修完 0.2.2 深度审计记录的 16 项 P1（14 项结构债 + P2 提升项 REUSE-04 + P1-3 依赖安全债 SEC-02）。公开端信息架构、`--accent`、版式与既有真实契约（44px 热区、1px 线档、组头与行标题不同号不同重、三态排序、草稿可见性）均不变。

@@ -8,9 +8,9 @@
 
 | 项 | 值 | 来源 |
 |---|---|---|
-| 主题版本 | `0.2.3` | `package.json` |
-| 版本清单 | `{".": "0.2.3"}` | `.release-please-manifest.json` |
-| 最新变更记录 | `[0.2.3] - 2026-12-01` | `CHANGELOG.md` |
+| 主题版本 | `0.2.5` | `package.json` |
+| 版本清单 | `{".": "0.2.5"}` | `.release-please-manifest.json` |
+| 最新变更记录 | `[0.2.5] - 2026-12-01` | `CHANGELOG.md` |
 | 标签 | 旧版本线 `v1.0.0-rc.1`、`v1.0.0-rc.2`；0.x 版本线发布后再创建 `v0.1.0-rc.x` | `git tag` |
 | Node 要求 | `>=22.12.0` | `package.json` 的 `engines` |
 | `.nvmrc` | `24.22.1` | `.nvmrc` |
@@ -40,29 +40,33 @@
 
 | 命令 | 作用 |
 |---|---|
-| `npm run check` | `astro check` 与 12 个守卫脚本 |
+| `npm run check` | `astro check` 与 15 个守卫脚本 |
 | `npm test` | Vitest 全量用例 |
-| `npm run verify` | 九步完整检查 |
+| `npm run verify` | 十步完整检查（含编辑器岛水合测试） |
 | `npm run ci` | 等同 `npm run verify` |
 | `npm run audit:prod` | 生产依赖高危漏洞审计（`.github/workflows/security.yml` 每周一 + 手动） |
 | `npm run test:fixtures` | 刷新 `tests/fixtures/` 快照 |
+| `npm run test:islands` | 编辑器 Svelte 岛渲染级水合测试（mount 三个工作区） |
 | `npm run smoke:cloud-images` | 对象存储上传冒烟，需 `ASTRO_WHONO_CLOUD_SMOKE=1` |
 
 源码守卫：
 
 | 命令 | 作用 |
 |---|---|
-| `npm run check:svelte` | Svelte 组件检查 |
+| `npm run check:svelte` | Svelte 组件编译检查 |
+| `npm run check:svelte-bindings` | Svelte 引用但未声明/导入的自由变量扫描 |
 | `npm run check:admin-content-source-boundary` | 后台内容源码边界 |
 | `npm run check:admin-editor-emoji-boundary` | 编辑器 emoji 边界 |
 | `npm run check:home-critical-css` | 首页 critical CSS 与样式漂移 |
 | `npm run check:image-references` | 图片引用存在性 |
 | `npm run check:font-charset` | 字符集基线 |
+| `npm run check:font-surface` | 角色字符集 × family/weight 段覆盖断言 |
 | `npm run check:doc-contracts` | 文档行为契约 |
 | `npm run check:import-boundary` | 公开/后台 import 边界（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:admin-console-style` | 后台控制台样式 token 化与负向自检 |
 | `npm run check:ci-contract` | 字体/安全 CI 工作流契约（离线断言） |
 | `npm run check:font-incremental` | 字体增量短路（热跑 <10s、117 面不变、不启动 font_ops） |
-| `npm run check:release-version` | 版本 0.2.3 在 5 处事实来源（package/manifest/CHANGELOG/facts/content）一致 |
+| `npm run check:release-version` | 版本 0.2.5 在 5 处事实来源（package/manifest/CHANGELOG/facts/content）一致 |
 
 产物守卫：
 

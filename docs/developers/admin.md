@@ -86,6 +86,9 @@
 - 上传：图片落当前条目的 `images/`，附件落 `files/`，共享资源落 `content/<集合>/_shared/`；文件名规范化，重名追加序号（`src/lib/admin-console/image-upload.ts`）。
 - 批量重命名、移动、删除与引用改写走 `src/lib/admin-console/media-batch.ts`，单次最多 100 个文件；移动与改名会同步改写 `content/` 中的引用。
 - 条目 ZIP 导入导出在 `src/lib/admin-console/content-archive.ts`，只写入 `content/<集合>/<条目>/`，拒绝 `..`、绝对路径与覆盖已有条目。
+- 系统元数据：媒体索引在扫描层跳过集合根目录下 `_` 前缀文件（`_order.json`、历史 `_series-order.json` 等，与 `src/lib/content-entry-files.ts` 的「非条目文件」约定同源）；`media-batch.ts` 的 `normalizeAdminMediaPath` 对同一规则抛 `system-metadata`/400 逐项失败，避免批量删除/改名/移动误伤排序元数据。`_shared`、条目内 `*.json` 与根级真实孤儿文件仍会列出。
+- 资源页样式只在 DEV 加载：`src/pages/admin/resources/index.astro` 用 `?url` + `stylesHref` + `isDev`（与内容/主题/数据页一致），生产只链 `global.css` + `shell.css`；`check:prod-artifacts` 断言 `admin/resources/index.html` 链接的 CSS 不含 `.resources-`。
+- 资源页脚本按域拆在 `src/scripts/admin-resources/`（tree/list/filters/layout/detail/dialogs/batch/…）；详情/上传/导入/重命名/移动/删除确认统一用 `.admin-modal` 与 `src/scripts/modal-scroll-lock.ts`，不再用 `window.prompt/confirm`。
 - 云端图片：设置 `ASTRO_WHONO_IMAGE_STORAGE=s3` 与 `ASTRO_WHONO_S3_BUCKET`、`ASTRO_WHONO_S3_REGION`、`ASTRO_WHONO_S3_ACCESS_KEY_ID`、`ASTRO_WHONO_S3_SECRET_ACCESS_KEY`（可选 `ASTRO_WHONO_S3_ENDPOINT`、`ASTRO_WHONO_S3_FORCE_PATH_STYLE`、`ASTRO_WHONO_S3_PUBLIC_BASE_URL`、`ASTRO_WHONO_S3_PREFIX`、`ASTRO_WHONO_S3_SESSION_TOKEN`）后，上传进入云端，列表并入云端项。
 - 未配置对象存储时只用本地文件（`src/lib/admin-console/image-cloud-storage.ts`）。
 
