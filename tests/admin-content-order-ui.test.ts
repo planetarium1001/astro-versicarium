@@ -409,7 +409,8 @@ const renderSeriesDragRows = (rows: SeriesDragRow[]): string =>
       <span class="admin-content-order-position" data-admin-order-position aria-hidden="true">${index + 1}</span>
       <p class="admin-content-row-meta"><span data-admin-content-row-date>2026-01-0${index + 1}</span></p>
       <div class="admin-content-item__title-row">
-        <span class="admin-content-row-title" data-admin-content-row-title>${row.title}</span>
+        <a class="admin-content-row-title" href="/admin/content/edit/?entryId=${row.entryId}"
+           data-admin-content-row-title>${row.title}</a>
       </div>
       <div class="admin-content-item__actions">
         <a class="admin-btn" href="/admin/content/edit/?entryId=${row.entryId}">编辑</a>
@@ -552,6 +553,33 @@ describe('admin content order mode: 列表里的多个内容系列容器（serie
       { key: 'slug:b-two', entryId: 'b-two', seriesOrder: 20, title: 'B Two' }
     ]
   };
+
+  it('系列成员行标题是编辑链接时，pointerdown 落在标题上不起拖（起拖只认把手）', () => {
+    buildSeriesContainersFixture([SERIES_A]);
+    teardown = initAdminContentOrderMode({ root: document });
+
+    const titleLink = getSeriesContainer('series-a')
+      .querySelector('[data-admin-content-row-title]') as HTMLElement;
+    // 与 ContentRow 的 SSR 一致：标题是可聚焦的编辑链接（不再是纯文本）。
+    expect(titleLink.tagName).toBe('A');
+    expect(titleLink.getAttribute('href')).toBe('/admin/content/edit/?entryId=a-one');
+
+    // 按在标题上并移动超过 6px 阈值：不得进入 armed / dragging，也不改序。
+    dispatchPointer(titleLink, 'pointerdown', { clientY: 100 });
+    expect(document.documentElement.hasAttribute('data-admin-order-armed')).toBe(false);
+    dispatchPointer(titleLink, 'pointermove', { clientY: 140 });
+    expect(document.documentElement.hasAttribute('data-admin-order-dragging')).toBe(false);
+    expect(document.querySelector('[data-admin-drag-ghost]')).toBeNull();
+    dispatchPointer(titleLink, 'pointerup', { clientY: 140 });
+    expect(getSeriesEntryIds('series-a')).toEqual(['a-one', 'a-two', 'a-three']);
+
+    // 对照：同一条链路上把手仍然可起拖（避免用例变成恒真）。
+    const grip = getSeriesGrip('series-a', 0);
+    dispatchPointer(grip, 'pointerdown', { clientY: 100 });
+    expect(document.documentElement.hasAttribute('data-admin-order-armed')).toBe(true);
+    dispatchPointer(grip, 'pointerup', { clientY: 100 });
+    expect(document.documentElement.hasAttribute('data-admin-order-armed')).toBe(false);
+  });
 
   it('放下零请求：拖 A 系列只改本地 DOM，A 组计数/徽标/按钮转脏，B 组纹丝不动', async () => {
     const recorder = createSeriesSaveRecorder();

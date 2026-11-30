@@ -424,6 +424,32 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(source).toContain("showsOrderControls && !isSeriesListMode && 'admin-content-item--order'");
   });
 
+  it('系列视图 / 系列带成员行的标题直达编辑页，排序模式标题保持纯文本（ac-6）', async () => {
+    const source = await readFile(CONTENT_ROW_PATH, 'utf8');
+
+    // 判定单一来源：list 与「系列」两模式（series / series-list）共用同一枚编辑链接。
+    expect(source).toContain("const isSeriesMode = mode === 'series' || mode === 'series-list'");
+    expect(source).toContain('const showsTitleLink = isListMode || isSeriesMode');
+    expect(source).toContain('showsTitleLink ? (');
+    // order 模式是「展示单元」（可能聚合一个版本组），明确不在链接分支里。
+    const titleLinkDeclaration = /const showsTitleLink = ([^;]+);/u.exec(source)?.[1] ?? '';
+    expect(titleLinkDeclaration).toBe('isListMode || isSeriesMode');
+
+    // 链接分支复用列表行的锚点契约（class / data 钩子 / 编辑 href）。
+    const linkBranch = /showsTitleLink \? \(([\s\S]*?)\) : \(/u.exec(source)?.[1] ?? '';
+    expect(linkBranch).toContain('<a class="admin-content-row-title"');
+    expect(linkBranch).toContain('href={entryTitleHref}');
+    expect(linkBranch).toContain('data-admin-content-row-title');
+
+    // 纯文本分支只剩 order 模式：标题渲染节点恰好两处（一枚链接 + 一枚 span），
+    // 且 span 必须排在链接分支之后（= 三元表达式的 else 分支）。
+    expect(source).toContain('<span class="admin-content-row-title" data-admin-content-row-title>{item.title}</span>');
+    expect((source.match(/<span class="admin-content-row-title"/gu) ?? [])).toHaveLength(1);
+    expect((source.match(/<a class="admin-content-row-title"/gu) ?? [])).toHaveLength(1);
+    expect(source.indexOf('showsTitleLink ? ('))
+      .toBeLessThan(source.indexOf('<span class="admin-content-row-title"'));
+  });
+
   it('回归：?series= 单系列视图与排序模式的渲染契约不受列表系列层影响', async () => {
     const source = await readIndexSource();
 

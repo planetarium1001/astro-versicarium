@@ -131,6 +131,15 @@ let {
   bitsOutlineItems = []
 }: Props = $props();
 
+/**
+ * bits 集合的编辑器适配器。
+ *
+ * 0.2.2 这一行就在（`const editorAdapter = getContentEditorAdapter('bits')`），
+ * 0.2.3 收敛三编辑器时被删掉，但 import 与 7 处使用都留着 →
+ * 组件初始化即抛 `ReferenceError: editorAdapter is not defined`，bits 编辑页整页白屏。
+ */
+const editorAdapter = getContentEditorAdapter('bits');
+
 const cloneBitsValues = (values: AdminBitsEditorValues): AdminBitsEditorValues =>
   normalizeBitsValues(editorAdapter.cloneValues(values));
 
@@ -227,7 +236,7 @@ const bitsInfoDirty = $derived(
   BITS_INFO_FIELD_PATHS.some((field) => frontmatter[field] !== baselineFrontmatter[field])
 );
 const bitsInfoIssueCount = $derived(
-  issues.filter((issue) => isBitsInfoFieldPath(issue.path)).length
+  state.issues.filter((issue) => isBitsInfoFieldPath(issue.path)).length
 );
 const bodyDirty = $derived(body !== baselineBody);
 const dirty = $derived(frontmatterDirty || bodyDirty);

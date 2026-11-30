@@ -96,6 +96,19 @@ def in_ranges(codepoint, ranges):
     return False
 
 
+# 字节稳定性：fontTools 在实例化/子集输出时会把 head.modified 写成当前时间，
+# 导致每次全量重建（或清理 .cache 后）所有分片的字节与文件名都变，asset diff 爆炸、
+# font.yml 的 git diff --exit-code 无法通过。这里把每个源字体的 head.modified 固定为
+# 已提交资产（0.2.3）的构建基线值（秒 since 1904-01-01），使「输入不变 → 字节不变」。
+# 新增源字体时补一行；未列出的源字体保留源文件时间戳（静态源本身稳定）。
+SOURCE_MODIFIED_PINS = {
+    "noto-serif-sc@400": 3875405723,
+    "noto-serif-sc@600": 3875405758,
+    "noto-sans-sc@400": 3875405780,
+    "lxgw-wenkai-lite@400": 3842937888,
+}
+
+
 class SourceFont:
     """一个 family/weight 的源字体（必要时实例化并缓存为静态 TTF）。"""
 
@@ -159,6 +172,10 @@ class SourceFont:
         if missing:
             raise SystemExit(f"[font_ops] {self.key} 缺少可变轴 {sorted(missing)}，可用的轴：{sorted(available)}")
         instance = instantiateVariableFont(font, self.axes, inplace=False)
+        # 确定性字节：TTFont.save 默认 recalcTimestamp=True 会把 head.modified 改成当前时间，
+        # 导致每次 font:build 全量重建时所有分片字节/文件名都变（asset diff 爆炸、font.yml 误报）。
+        # 实例化结果沿用源字体的 head 时间戳，保证「输入不变 → 字节不变」。
+        instance.recalcTimestamp = False
         instance.save(cache_path)
         log(f"instanced -> {os.path.relpath(cache_path)}")
         return cache_path
@@ -170,6 +187,9 @@ class SourceFont:
         subsetter = subset.Subsetter(options=self._options())
         subsetter.populate(unicodes=requested)
         subsetter.subset(font)
+        pinned = SOURCE_MODIFIED_PINS.get(self.key)
+        if pinned is not None:
+            font["head"].modified = pinned
         present_name_ids = {record.nameID for record in font["name"].names}
         missing_license_ids = {0, 13, 14} - present_name_ids
         if missing_license_ids:

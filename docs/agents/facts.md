@@ -61,7 +61,7 @@
 | `npm run check:doc-contracts` | 文档行为契约 |
 | `npm run check:import-boundary` | 公开/后台 import 边界（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
 | `npm run check:ci-contract` | 字体/安全 CI 工作流契约（离线断言） |
-| `npm run check:font-incremental` | 字体增量短路（热跑 <10s、116 面不变、不启动 font_ops） |
+| `npm run check:font-incremental` | 字体增量短路（热跑 <10s、117 面不变、不启动 font_ops） |
 | `npm run check:release-version` | 版本 0.2.3 在 5 处事实来源（package/manifest/CHANGELOG/facts/content）一致 |
 
 产物守卫：
@@ -169,12 +169,12 @@
 
 | 项 | 值 |
 |---|---|
-| base 分片 | 34 个 WOFF2，2,343,520 字节 |
-| DLC 分片 | 82 个 WOFF2，21,092,188 字节 |
-| 合计 | 116 个 WOFF2，23,435,708 字节 |
-| 常用页估算 | 347.7 KB（356,000 字节，`font:check` 输出） |
+| base 分片 | 35 个 WOFF2，2,351,260 字节 |
+| DLC 分片 | 82 个 WOFF2，21,087,864 字节 |
+| 合计 | 117 个 WOFF2，23,439,124 字节 |
+| 常用页估算 | 321.7 KB（329,440 字节，`font:check` 输出） |
 | 单个 DLC 分片上限 | 319,716 字节 |
-| 生成时间 | 2026-11-30T19:51:05.108Z |
+| 生成时间 | 2026-11-30T23:13:52.055Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。

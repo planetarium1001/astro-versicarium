@@ -27,7 +27,7 @@ import { formatRanges } from '../scripts/font/unicode-ranges.mjs';
    2. 只看输入哈希不够：被手改或被合并冲突截断的分片必须让判定退回完整重建；
    3. 输入与分片一致但生成 CSS / 戳记不一致时，可以只重写派生文件（仍然不启动 Python）；
    4. 工具链版本变化（manifest.inputs.pythonToolchain）必须让判定退回完整重建；
-   5. 116 面要有独立锚点（HEAD 清单 + base 34 / dlc 82）：自洽校验发现不了「清单和磁盘一起丢面」；
+   5. 117 面要有独立锚点（HEAD 清单 + base 35 / dlc 82）：自洽校验发现不了「清单和磁盘一起丢面」；
    6. 热跑口径 = 「不重写产物 + 不启动 font_ops.py 子集管线」；清单记录了 pythonToolchain 时
       允许 import/version 探测，用 Python 探针桩证明 font_ops 没有被调用；
    7. `--preflight-only` 的 Python 预检必须发生在删除 public/fonts 之前。
@@ -300,7 +300,7 @@ describe('PERF-BUILD-01：增量判定（临时目录注入）', () => {
   });
 });
 
-describe('PERF-BUILD-01：116 面的独立锚点', () => {
+describe('PERF-BUILD-01：117 面的独立锚点', () => {
   const facesOf = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
       id: `face-${index}`,
@@ -310,13 +310,13 @@ describe('PERF-BUILD-01：116 面的独立锚点', () => {
     }));
 
   it('当前清单覆盖锚点且面数正确时不报问题', () => {
-    const expected = { faces: facesOf(116) };
+    const expected = { faces: facesOf(117) };
     expect(collectFaceSetProblems({ expected, current: expected })).toEqual([]);
   });
 
   it('清单被截断（少面）必须报错：自洽校验发现不了这种状态', () => {
-    const expected = { faces: facesOf(116) };
-    const current = { faces: facesOf(116).slice(0, 100) };
+    const expected = { faces: facesOf(117) };
+    const current = { faces: facesOf(117).slice(0, 100) };
 
     const problems = collectFaceSetProblems({ expected, current });
     expect(problems.some((problem) => problem.includes('截断'))).toBe(true);
@@ -325,8 +325,8 @@ describe('PERF-BUILD-01：116 面的独立锚点', () => {
   });
 
   it('面数正确但 sha256/字节被改也必须报错', () => {
-    const expected = { faces: facesOf(116) };
-    const current = { faces: facesOf(116).map((face) => ({ ...face })) };
+    const expected = { faces: facesOf(117) };
+    const current = { faces: facesOf(117).map((face) => ({ ...face })) };
     const tampered = current.faces[7];
     expect(tampered).toBeDefined();
     if (!tampered) return;
@@ -338,11 +338,11 @@ describe('PERF-BUILD-01：116 面的独立锚点', () => {
     expect(problems.some((problem) => problem.includes('字节数与锚点不一致'))).toBe(true);
   });
 
-  it('HEAD 锚点不可读时退回面数锚点（34/82 仍然生效）', () => {
-    const current = { faces: facesOf(116).filter((face) => face.dlc || Number(face.id.split('-')[1]) < 34) };
+  it('HEAD 锚点不可读时退回面数锚点（35/82 仍然生效）', () => {
+    const current = { faces: facesOf(117).filter((face) => face.dlc || Number(face.id.split('-')[1]) < 35) };
 
     expect(collectFaceSetProblems({ expected: null, current })).toEqual([]);
-    expect(collectFaceSetProblems({ expected: null, current: { faces: facesOf(115) } }).length).toBeGreaterThan(0);
+    expect(collectFaceSetProblems({ expected: null, current: { faces: facesOf(116) } }).length).toBeGreaterThan(0);
   });
 });
 

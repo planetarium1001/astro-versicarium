@@ -2,7 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { parseUnicodeRange } from '../scripts/font/unicode-ranges.mjs';
+import {
+  collectRoleCharsets,
+  expectedCharsForWeight,
+  parseCssFaces
+} from '../scripts/check-font-surface.mjs';
+import { FONT_FAMILIES } from '../scripts/font/config.mjs';
 
 /**
  * PERF-02：DLC 字体 CSS 的首屏税（138KB 原文件 / gzip 41KB，占每页首屏 CSS 传输的一半以上）。
@@ -12,8 +17,10 @@ import { parseUnicodeRange } from '../scripts/font/unicode-ranges.mjs';
  * 不是「这批内容需要 DLC」的事实 —— 旧实现拿策略当事实，无条件下发 `<link rel=preload>`，
  * 把真正阻塞首绘的 `global.css` 挤到后面（首页/文章页都没有 global 的 preload）。
  *
- * 现行契约：
- * 1. 事实：内容字符集 ∩（某 family 的 DLC 覆盖 − 同 family 的 base 覆盖）= 空；
+ * 现行契约（0.2.5 修正字重段口径）：
+ * 1. 事实：每个 family×weight 段实际会渲染的角色字符 ∩（该段 DLC 覆盖 − 该段 base 覆盖）= 空；
+ *    只看同 family 并集会把「600 段缺字、但同 family 的 400 面有」误判成已覆盖，
+ *    dev 预览的 draft 标题因此漏判（见 tests/font-surface.test.ts）；
  * 2. 事实为空的构建不输出 DLC link；判不出事实（生成物缺失）时保守输出；
  * 3. 确实需要时也不再 preload，只以 `media="print"` 交换 + `noscript` 兜底的低优先级方式加载；
  * 4. DLC CSS 只能由 BaseLayout 这一个 link 引入（没有别的 `@import` 把它拉回首屏）。
@@ -31,21 +38,6 @@ const DLC_FONTS_DIR = 'public/fonts/dlc';
 
 const read = (relative: string) => readFileSync(path.join(ROOT, ...relative.split('/')), 'utf8');
 
-/** 生成 CSS 里每个 family 的全部 face unicode-range（同 family 的 role / weight 一并并入）。 */
-const familyUnicodeRanges = (cssText: string): Map<string, number[][]> => {
-  const rangesByFamily = new Map<string, number[][]>();
-  for (const face of cssText.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
-    const block = face[1] ?? '';
-    const family = /font-family:\s*([^;]+);/.exec(block)?.[1]?.trim().replace(/^["']|["']$/g, '');
-    const unicodeRange = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
-    if (!family || !unicodeRange) continue;
-    const ranges = rangesByFamily.get(family) ?? [];
-    rangesByFamily.set(family, ranges);
-    for (const range of parseUnicodeRange(unicodeRange) as number[][]) ranges.push(range);
-  }
-  return rangesByFamily;
-};
-
 /** 区间数组 → 码位集合。 */
 const codePointSet = (ranges: readonly (readonly number[])[]): Set<number> => {
   const codePoints = new Set<number>();
@@ -55,30 +47,46 @@ const codePointSet = (ranges: readonly (readonly number[])[]): Set<number> => {
   return codePoints;
 };
 
-/**
- * 独立复算「内容里只有 DLC face 才覆盖的字」，逐 family 判：
- * base 的 role 子集是按字体拆的，跨 family 取并集会把「本字体 base 没有、DLC 有」的字漏掉。
- */
-const collectDlcOnlyChars = (): Array<{ family: string; chars: string }> => {
-  const contentChars = Array.from(read(CONTENT_CHARSET));
-  const baseRanges = familyUnicodeRanges(read(BASE_FONTS_CSS));
-  const dlcRanges = familyUnicodeRanges(read(DLC_FONTS_CSS));
+/** 角色快照（font:roles 生成；contentDisplay 是 content 里会以 display 字重渲染的字符）。 */
+const readRoleCharsets = (): { charsets: Record<string, string>; contentDisplay: string } => {
+  const parsed = JSON.parse(read('tools/charset-roles.json')) as {
+    charsets?: Record<string, string>;
+    contentDisplay?: string;
+  };
+  return { charsets: parsed.charsets ?? {}, contentDisplay: parsed.contentDisplay ?? '' };
+};
 
-  const needed: Array<{ family: string; chars: string }> = [];
-  for (const [family, ranges] of dlcRanges) {
-    const dlcCodePoints = codePointSet(ranges);
-    const baseCodePoints = codePointSet(baseRanges.get(family) ?? []);
-    const chars = contentChars.filter((char) => {
-      const codePoint = char.codePointAt(0);
-      if (codePoint === undefined) return false;
-      return dlcCodePoints.has(codePoint) && !baseCodePoints.has(codePoint);
-    });
-    if (chars.length > 0) needed.push({ family, chars: chars.join('') });
+/**
+ * 独立复算「每个 family×weight 段里只有 DLC face 才覆盖的角色字符」。
+ * 按段判定而不是按 family 并集：浏览器只会在同 family+style+weight 的段内用
+ * unicode-range 选面，同 family 其它字重的面不参与该段的回退。
+ */
+const collectDlcOnlyChars = (): Array<{ segment: string; chars: string }> => {
+  const roles = collectRoleCharsets(readRoleCharsets());
+  const baseFaces = parseCssFaces(read(BASE_FONTS_CSS));
+  const dlcFaces = parseCssFaces(read(DLC_FONTS_CSS));
+  const needed: Array<{ segment: string; chars: string }> = [];
+
+  for (const family of FONT_FAMILIES) {
+    for (const weight of family.weights) {
+      const expected = expectedCharsForWeight(weight, roles);
+      const segmentFaces = (faces: ReturnType<typeof parseCssFaces>) =>
+        faces.filter((face) => face.family === family.family && face.weight === weight.weight);
+      const baseSet = codePointSet(segmentFaces(baseFaces).flatMap((face) => face.ranges));
+      const dlcSet = codePointSet(segmentFaces(dlcFaces).flatMap((face) => face.ranges));
+      const chars = expected.filter((ch) => {
+        const codePoint = ch.codePointAt(0);
+        if (codePoint === undefined) return false;
+        return dlcSet.has(codePoint) && !baseSet.has(codePoint);
+      });
+      if (chars.length > 0) {
+        needed.push({ segment: `${family.id}@${weight.weight}`, chars: chars.join('') });
+      }
+    }
   }
   return needed;
 };
 
-/** 拆 `.astro` 的前言与模板（前言里是构建期判断，模板里是真正输出的 head）。 */
 const splitAstroSource = (source: string): { frontmatter: string; template: string } => {
   const marker = '\n---\n';
   const end = source.indexOf(marker);
@@ -91,22 +99,25 @@ const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').re
 const readBaseLayout = () => splitAstroSource(read(BASE_LAYOUT));
 
 describe('PERF-02：DLC CSS 的构建期事实', () => {
-  it('当前内容字符集不命中任何 DLC face：这批内容不需要 DLC CSS', () => {
+  it('按 family×weight 段复算：当前内容不需要 DLC CSS', () => {
     const contentChars = Array.from(read(CONTENT_CHARSET));
     expect(contentChars.length, 'tools/charset-common.txt 不能是空文件').toBeGreaterThan(0);
+    const roles = readRoleCharsets();
+    expect(roles.contentDisplay.length, 'tools/charset-roles.json 必须记录 contentDisplay').toBeGreaterThan(0);
 
-    const baseRanges = familyUnicodeRanges(read(BASE_FONTS_CSS));
-    const dlcRanges = familyUnicodeRanges(read(DLC_FONTS_CSS));
-    expect(baseRanges.size, '基础 CSS 应声明多个 family').toBeGreaterThan(0);
-    expect(dlcRanges.size, 'DLC CSS 应声明多个 family').toBeGreaterThan(0);
+    const baseFaces = parseCssFaces(read(BASE_FONTS_CSS));
+    const dlcFaces = parseCssFaces(read(DLC_FONTS_CSS));
+    expect(baseFaces.length, '基础 CSS 应声明多个 face').toBeGreaterThan(0);
+    expect(dlcFaces.length, 'DLC CSS 应声明多个 face').toBeGreaterThan(0);
     // 事实模型要求每个 DLC family 都有对应的 base 覆盖集合，否则「不需要 DLC」无从判断
-    expect([...dlcRanges.keys()].filter((family) => !baseRanges.has(family))).toEqual([]);
+    const baseFamilies = new Set(baseFaces.map((face) => face.family));
+    expect([...new Set(dlcFaces.map((face) => face.family))].filter((family) => !baseFamilies.has(family))).toEqual([]);
 
     const needed = collectDlcOnlyChars();
     expect(
       needed,
-      `内容里出现了只有 DLC face 覆盖的字：${needed
-        .map((entry) => `${entry.family}=${entry.chars}`)
+      `内容里出现了只有 DLC face 覆盖的角色字符（按字重段）：${needed
+        .map((entry) => `${entry.segment}=${entry.chars}`)
         .join('; ')}。先跑 npm run font:build 重建 base 分片与生成 CSS，再确认构建产物按事实重新引入了 DLC CSS。`
     ).toEqual([]);
   });

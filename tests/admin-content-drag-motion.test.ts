@@ -335,6 +335,8 @@ describe('admin content drag motion: 纯函数（ac-28 / ac-29）', () => {
     expect(css).toContain('user-select: none');
     expect(css).toContain('.admin-content-drag-ghost');
     expect(css).toContain('pointer-events: none');
+    // 系列成员行的标题是编辑链接：拖动中必须显式屏蔽，松手前的误点不该跳走页面。
+    expect(css).toContain('html[data-admin-order-dragging="true"] .admin-content-item__title-row a');
     expect(css).toContain('.admin-content-series-actions');
     expect(css).toContain('[data-admin-order-dirty]');
     expect(css).toContain('prefers-reduced-motion');

@@ -9,6 +9,7 @@ import {
   toAdminContentAbsoluteProjectPath,
   toAdminContentRelativeProjectPath
 } from './content-entry-source';
+import { isSystemMetadataMediaPath } from './media-index/types';
 
 /**
  * 媒体批量操作：重命名 / 删除 / 移动。
@@ -100,6 +101,13 @@ export const normalizeAdminMediaPath = (value: string): string => {
   }
   if (CONTENT_ROOT && normalized.startsWith(`${CONTENT_ROOT}/`) && MARKDOWN_EXT_RE.test(normalized)) {
     throw new AdminMediaBatchError('invalid-path', 400, '批量操作不允许修改 Markdown 主文件');
+  }
+  if (isSystemMetadataMediaPath(normalized)) {
+    throw new AdminMediaBatchError(
+      'system-metadata',
+      400,
+      `系统元数据文件不允许批量操作：${normalized}`
+    );
   }
 
   const absolutePath = path.join(getProjectRoot(), ...segments);

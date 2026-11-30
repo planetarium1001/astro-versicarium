@@ -27,6 +27,12 @@ type Props = {
   disabled?: boolean;
   invalid?: boolean;
   ariaDescribedby?: string | undefined;
+  /**
+   * 外层字段标签（`<span class="admin-field__label" id=…>`）的 id。
+   * 用 aria-labelledby 取代 `<label for>`：Chromium 会把 label 的 hover/click 转发给
+   * 被标注控件，而这一行的标签在控件上方 29px，「悬停标签点亮控件」就是那么来的。
+   */
+  labelledBy?: string | undefined;
   onDirty?: (() => void) | undefined;
 };
 
@@ -37,6 +43,7 @@ let {
   disabled = false,
   invalid = false,
   ariaDescribedby,
+  labelledBy,
   onDirty
 }: Props = $props();
 
@@ -53,6 +60,11 @@ const utcHintText = $derived(
 );
 
 const timeId = $derived(`${id}-time`);
+// 注意不能派生成 `${id}-label`：外层字段标签（publishedAt / updatedAt）已经占用那个 id，
+// 重名会让 aria-labelledby 把同一段文字念两遍（实测可访问名变成「详细时间 publishedAt（可选） 详细时间 publishedAt（可选）」）。
+const dateLabelId = $derived(`${id}-date-label`);
+const timeLabelId = $derived(`${timeId}-label`);
+const dateLabelledBy = $derived(labelledBy ? `${labelledBy} ${dateLabelId}` : dateLabelId);
 const exactId = $derived(`${id}-exact`);
 const exactErrorId = $derived(`${id}-exact-error`);
 const utcHintId = $derived(`${id}-utc`);
@@ -111,13 +123,14 @@ const commitExactText = () => {
 
 <div class="admin-editor-frontmatter__datetime-grid">
   <div class="admin-field" class:is-invalid={invalid}>
-    <label class="admin-field__label" for={id}>日期</label>
+    <span id={dateLabelId} class="admin-field__label">日期</span>
     <AdminDateField
       {id}
       value={split?.date ?? ''}
       {disabled}
       {invalid}
       describedBy={ariaDescribedby}
+      labelledBy={dateLabelledBy}
       placeholder="选择日期"
       onDirty={onDirty}
       onChange={handleDateChange}
@@ -125,13 +138,14 @@ const commitExactText = () => {
   </div>
 
   <div class="admin-field" class:is-invalid={invalid}>
-    <label class="admin-field__label" for={timeId}>时间（可留空）</label>
+    <span id={timeLabelId} class="admin-field__label">时间（可留空）</span>
     <AdminTimeField
       id={timeId}
       value={split?.time ?? ''}
       disabled={disabled || !split?.date}
       {invalid}
       describedBy={ariaDescribedby}
+      labelledBy={timeLabelId}
       onDirty={onDirty}
       onChange={handleTimeChange}
     />

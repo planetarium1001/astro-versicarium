@@ -314,3 +314,63 @@ describe('editor shell controller：冲突/备份正文归一化', () => {
     expect(state.body).toBe('第一行\n第二行\n第三行');
   });
 });
+
+/**
+ * 「跳到正文」的单一实现契约（任务 20261201-02 / ac-1）。
+ *
+ * 0.2.3 把这段逻辑内联进 handlePublishChecklistAction 后删掉了组件里的 focusBodyEditor，
+ * 但模板 writePanel.onJumpToBody 还在引用它 → 运行时 ReferenceError、整页白屏。
+ * 修复后控制器对外暴露 focusBodyEditor，两个入口共用同一份实现。
+ */
+describe('editor shell controller：跳到正文的单一实现', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const createShellElement = () => {
+    const shellEl = document.createElement('section');
+    shellEl.className = 'admin-editor-shell';
+    const bodyPane = document.createElement('div');
+    bodyPane.className = 'admin-editor-shell__pane--body';
+    const editorSurface = document.createElement('div');
+    editorSurface.className = 'cm-content';
+    editorSurface.setAttribute('tabindex', '-1');
+    bodyPane.appendChild(editorSurface);
+    shellEl.appendChild(bodyPane);
+    document.body.appendChild(shellEl);
+    const scrollSpy = vi.fn();
+    bodyPane.scrollIntoView = scrollSpy;
+    return { shellEl, bodyPane, editorSurface, scrollSpy };
+  };
+
+  it('focusBodyEditor 聚焦正文编辑面并滚动到正文顶（问题面板「跳到正文」）', () => {
+    const { shellEl, bodyPane, editorSurface, scrollSpy } = createShellElement();
+    const state = createState();
+    const controller = createController(state, { getEditorShellElement: () => shellEl });
+
+    controller.focusBodyEditor();
+
+    expect(document.activeElement).toBe(editorSurface);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' });
+    expect(bodyPane.querySelector('textarea, .cm-content')).toBe(editorSurface);
+  });
+
+  it('发布检查清单的 focus-body 与 focusBodyEditor 行为一致（共用同一实现）', () => {
+    const { shellEl, editorSurface, scrollSpy } = createShellElement();
+    const state = createState();
+    const controller = createController(state, { getEditorShellElement: () => shellEl });
+
+    controller.handlePublishChecklistAction('focus-body');
+
+    expect(document.activeElement).toBe(editorSurface);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('编辑器壳层还没挂上时不抛错（focusBodyEditor 可安全空跑）', () => {
+    const state = createState();
+    const controller = createController(state, { getEditorShellElement: () => null });
+
+    expect(() => controller.focusBodyEditor()).not.toThrow();
+  });
+});

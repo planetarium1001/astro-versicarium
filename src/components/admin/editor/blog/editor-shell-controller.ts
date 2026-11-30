@@ -120,6 +120,7 @@ export type EditorShellController = {
   requestUnpublish: (event: MouseEvent) => void;
   handleShortcutAction: (action: 'save' | 'publish') => void;
   handlePublishChecklistAction: (actionId: 'open-info' | 'focus-body') => void;
+  focusBodyEditor: () => void;
   requestContentWrite: (scope?: ContentWriteScope, intent?: PublishIntent | 'save') => Promise<'ok' | 'conflict' | 'error'>;
   deleteContentEntry: (event: MouseEvent) => Promise<void>;
   resetToBaseline: () => void;
@@ -360,13 +361,25 @@ export const createEditorShellController = <TValues extends object>(
     state.publishError = '';
   };
 
+  /**
+   * 问题面板的「跳到正文」：聚焦正文编辑器顶部（服务端 issue 没有行号）。
+   *
+   * 这段逻辑 0.2.2 是 EditorShell.svelte 里的组件内函数，0.2.3 被内联进
+   * handlePublishChecklistAction；但模板的 writePanel.onJumpToBody 仍在引用它，
+   * 于是组件水合时抛 `ReferenceError: focusBodyEditor is not defined`（P0 回归）。
+   * 现在收敛成控制器里的一份实现，两个入口（问题面板 / 发布检查清单）共用。
+   */
+  const focusBodyEditor = (): void => {
+    const bodyPane = getters.getEditorShellElement()?.querySelector<HTMLElement>('.admin-editor-shell__pane--body');
+    const target = bodyPane?.querySelector<HTMLElement>('textarea, .cm-content, [contenteditable="true"]');
+    target?.focus({ preventScroll: true });
+    bodyPane?.scrollIntoView({ block: 'start' });
+  };
+
   const handlePublishChecklistAction = (actionId: 'open-info' | 'focus-body'): void => {
     closePublishDialog();
     if (actionId === 'focus-body') {
-      const bodyPane = getters.getEditorShellElement()?.querySelector<HTMLElement>('.admin-editor-shell__pane--body');
-      const target = bodyPane?.querySelector<HTMLElement>('textarea, .cm-content, [contenteditable="true"]');
-      target?.focus({ preventScroll: true });
-      bodyPane?.scrollIntoView({ block: 'start' });
+      focusBodyEditor();
       return;
     }
     openFrontmatterPanel();
@@ -768,6 +781,7 @@ export const createEditorShellController = <TValues extends object>(
     requestUnpublish,
     handleShortcutAction,
     handlePublishChecklistAction,
+    focusBodyEditor,
     requestContentWrite,
     deleteContentEntry,
     resetToBaseline,

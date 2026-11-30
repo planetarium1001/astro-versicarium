@@ -3,6 +3,7 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
+import { collectContentDisplayChars } from '../scripts/font/content-display.mjs';
 import { ROLE_SELECTORS, TEXT_EXCLUDE_SELECTORS } from '../scripts/font/role-selectors.mjs';
 import { extractRoleCharsets, mergeRoleCharsets, setToSortedString } from '../scripts/font/roles.mjs';
 
@@ -134,5 +135,48 @@ describe('font/roles', () => {
       ROLE_SELECTORS.display.selectors.length + ROLE_SELECTORS.meta.selectors.length
     );
     expect(TEXT_EXCLUDE_SELECTORS).toContain('script');
+  });
+});
+
+/**
+ * 字体 manifest 的角色快照除了 dist 的 5 个角色，还记录 content 源文件里
+ * 「会以 display 字重渲染」的字符（frontmatter title / ATX 标题 / 粗体）。
+ * 原因是 dev 预览会渲染 draft，而 draft 不进生产 dist；只从 dist 提取 display
+ * 会让 600 面缺字、dev 预览回退系统字体。这里是快照与 content 的一致性契约。
+ */
+describe('font/roles：content display 语义字符并入 display', () => {
+  const snapshot = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'tools/charset-roles.json'), 'utf8')
+  ) as {
+    schemaVersion: number;
+    generator: string;
+    charsets: Record<string, string>;
+    counts: Record<string, number>;
+    contentDisplay?: string;
+  };
+
+  it('快照 schemaVersion=2 且 contentDisplay 与当前 content 一致', async () => {
+    const fresh = await collectContentDisplayChars({ root: process.cwd() });
+    expect(fresh.chars.length).toBeGreaterThan(0);
+    expect(snapshot.schemaVersion).toBeGreaterThanOrEqual(2);
+    expect(snapshot.generator).toBe('scripts/font-roles.mjs');
+    expect(
+      snapshot.contentDisplay,
+      'tools/charset-roles.json 的 contentDisplay 已过期：先跑 npm run font:build'
+    ).toBe(fresh.chars);
+  });
+
+  it('contentDisplay 已并入 display 角色；所有角色字符集按码位升序去重', () => {
+    const contentDisplay = snapshot.contentDisplay ?? '';
+    expect(contentDisplay).toBe(setToSortedString(new Set(Array.from(contentDisplay))));
+    for (const [role, value] of Object.entries(snapshot.charsets)) {
+      expect(value, `${role} 字符集必须按码位升序去重`).toBe(
+        setToSortedString(new Set(Array.from(value)))
+      );
+      expect(snapshot.counts[role], `${role} counts 与字符集长度一致`).toBe(
+        Array.from(value).length
+      );
+    }
+    for (const ch of contentDisplay) expect(snapshot.charsets.display).toContain(ch);
   });
 });

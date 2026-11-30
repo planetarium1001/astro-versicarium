@@ -415,13 +415,17 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-blog-date">{getLabel('date').text}</label>
+                <!-- 用 span+aria-labelledby 而不是 label[for]：Chromium 会把 label 的 hover/click
+                     转发给被标注控件，label 又被网格拉满整行，于是「悬停/点击标签文字」会点亮并触发
+                     整行的日期控件。可访问名保持逐字不变（面访问名见 tests/admin-frontmatter-hover-contract）。 -->
+                <span id="admin-blog-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-blog-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
                   describedBy={getFieldDescribedBy('date')}
+                  labelledBy="admin-blog-date-label"
                   onDirty={onDirty}
                 />
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
@@ -430,7 +434,7 @@ const bitsAuthorAvatarFallback = $derived(
               <div class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(publishedAtIssue)}>
                 <div class="admin-editor-frontmatter__label-row admin-editor-frontmatter__label-row--with-action">
                   <span class="admin-editor-frontmatter__label-help">
-                    <label class="admin-field__label" for="admin-blog-published-at">{getLabel('publishedAt').text}（可选）</label>
+                    <span id="admin-blog-published-at-label" class="admin-field__label">{getLabel('publishedAt').text}（可选）</span>
                     <button
                       class="admin-editor-frontmatter__hint-trigger"
                       type="button"
@@ -458,6 +462,7 @@ const bitsAuthorAvatarFallback = $derived(
                   bind:value={value.publishedAt}
                   {disabled}
                   invalid={Boolean(publishedAtIssue)}
+                  labelledBy="admin-blog-published-at-label"
                   ariaDescribedby={getFieldDescribedBy('publishedAt', publishedAtIssue, ['admin-blog-published-at-tip'])}
                   onDirty={onDirty}
                 />
@@ -475,7 +480,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(updatedAtIssue)}>
                   <div class="admin-editor-frontmatter__label-row admin-editor-frontmatter__label-row--with-action">
                     <span class="admin-editor-frontmatter__label-help">
-                      <label class="admin-field__label" for="admin-blog-updated-at">{getLabel('updatedAt').text}</label>
+                      <span id="admin-blog-updated-at-label" class="admin-field__label">{getLabel('updatedAt').text}</span>
                       <button
                         class="admin-editor-frontmatter__hint-trigger"
                         type="button"
@@ -503,6 +508,7 @@ const bitsAuthorAvatarFallback = $derived(
                     bind:value={value.updatedAt}
                     {disabled}
                     invalid={Boolean(updatedAtIssue)}
+                    labelledBy="admin-blog-updated-at-label"
                     ariaDescribedby={getFieldDescribedBy('updatedAt', updatedAtIssue, ['admin-blog-updated-at-tip'])}
                     onDirty={onDirty}
                   />
@@ -906,13 +912,14 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-projects-date">{getLabel('date').text}</label>
+                <span id="admin-projects-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-projects-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
                   describedBy={getFieldDescribedBy('date')}
+                  labelledBy="admin-projects-date-label"
                   onDirty={onDirty}
                 />
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
@@ -999,13 +1006,14 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-devlog-date">{getLabel('date').text}</label>
+                <span id="admin-devlog-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-devlog-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
                   describedBy={getFieldDescribedBy('date')}
+                  labelledBy="admin-devlog-date-label"
                   onDirty={onDirty}
                 />
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>

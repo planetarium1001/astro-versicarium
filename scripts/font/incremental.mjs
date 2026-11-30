@@ -138,7 +138,7 @@ export const collectIncrementalToolchain = (manifest, { collect = collectFontToo
 };
 
 /** 116 面的独立锚点：base 34 / dlc 82（与 font:check 的 OK 行、manifest 提交物一致）。 */
-export const FACE_COUNT_ANCHORS = { base: 34, dlc: 82 };
+export const FACE_COUNT_ANCHORS = { base: 35, dlc: 82 };
 
 /**
  * 用独立锚点（HEAD 的 manifest 或硬编码面数）校验当前清单，防止「清单被截断但仍自洽」。

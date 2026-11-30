@@ -359,6 +359,7 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
           ]}
           data-admin-content-root
           data-admin-content-collection={pageData.collection}
+          data-admin-content-sort={pageData.filterState.sort}
           data-admin-content-options={JSON.stringify(pageData.dialogOptions)}
           data-admin-order-collection={orderCollection ?? undefined}
           data-admin-order-endpoint={orderSession ? adminContentOrderEndpoint : undefined}

@@ -36,6 +36,16 @@ const {
   ORDER_VERSION_GROUP_KEY_PREFIX
 } = ORDER_ATTRS;
 
+/** 当前列表排序态（SSR 写在列表根节点上）：`manual` / `recent` / `title`。 */
+const CONTENT_SORT_ATTR = 'data-admin-content-sort';
+const CONTENT_SORT_MANUAL = 'manual';
+/** 非 manual 排序时置顶控件被锁定的标记（控件自身 + 根节点各一份，便于断言与 HMR 解锁）。 */
+const PIN_SORT_LOCKED_ATTR = 'data-admin-pin-sort-locked';
+/** 排序锁定提示的标记：可见文案挂在列表上方，别让用户以为控件坏了。 */
+const PIN_SORT_HINT_ATTR = 'data-admin-pin-sort-hint';
+const PIN_SORT_LOCK_TITLE = '先切回「默认顺序」再置顶';
+const PIN_SORT_LOCK_HINT = '当前按标题 / 发布日期排序，置顶暂不可用；切回「默认顺序」后可调整置顶。';
+
 /**
  * 建立列表页置顶布局。
  *
@@ -47,6 +57,13 @@ export const createOrderModePin = (env: OrderModeEnv, motion: OrderModeMotion) =
   const { preserveViewport } = motion;
   /** 与拆分前的局部函数同名：只读 `_order.json` 快照，不写盘。 */
   const readJsonState = readAdminContentOrderState;
+  /**
+   * 普通列表的排序锁定：`?sort=title|recent` 时服务端已排好序，置顶同步（按 `pinned + order`
+   * 名次整体重排）不能插手，否则浏览器里的顺序会被还原成 `sort=manual`，排序控件形同虚设。
+   * 缺属性（旧 SSR / HMR 快照）按 manual 处理，保持置顶行为不变。
+   */
+  const contentSort = (root.getAttribute(CONTENT_SORT_ATTR) ?? '').trim() || CONTENT_SORT_MANUAL;
+  const isSortLocked = isListPinMode && contentSort !== CONTENT_SORT_MANUAL;
 
   /* ---- 置顶区与展示单元控件（ac-30 / ac-31 / ac-32 / ac-34 / ac-35） ----
      列表页的置顶不是「另一个页面」：`_order.json` 的每个键就是一个展示单元，置顶单元
@@ -208,7 +225,7 @@ export const createOrderModePin = (env: OrderModeEnv, motion: OrderModeMotion) =
    * `<li>` 里、删掉同键的其余几枚，并把可访问名换成组名。
    */
   const syncUnitPinControls = (): void => {
-    if (!isListPinMode) return;
+    if (!isListPinMode || isSortLocked) return;
     for (const group of Array.from(root.querySelectorAll<HTMLElement>(`[${ORDER_VERSION_GROUP_ATTR}]`))) {
       const details = group.querySelector('details');
       if (!details) continue;
@@ -225,7 +242,7 @@ export const createOrderModePin = (env: OrderModeEnv, motion: OrderModeMotion) =
 
   /** 行级置顶视觉标记 + 行内「置顶」chip：按 `_order.json` 的 pinned 段逐行同步（ac-28 / ac-32）。 */
   const syncPinRows = (): void => {
-    if (!isListPinMode) return;
+    if (!isListPinMode || isSortLocked) return;
     const state = readJsonState(root);
     const pinned = new Set(state?.pinned ?? []);
     const groupKeyOf = (row: HTMLElement): string => {
@@ -352,7 +369,7 @@ export const createOrderModePin = (env: OrderModeEnv, motion: OrderModeMotion) =
    * 采用最小移动（对已就位的节点一个 DOM 写都不做），并保留滚动位置与焦点。
    */
   const syncPinnedSection = (): void => {
-    if (!isListPinMode) return;
+    if (!isListPinMode || isSortLocked) return;
     const state = readJsonState(root);
     if (!state) return;
     const units = listPinUnits();
@@ -442,15 +459,87 @@ export const createOrderModePin = (env: OrderModeEnv, motion: OrderModeMotion) =
     preserveViewport(scrollY, active);
   };
 
+  /** 非 manual 排序的可见提示：放在第一个列表上方，只建一次（HMR / 重复同步幂等）。 */
+  const ensurePinSortHint = (): void => {
+    if (root.querySelector(`[${PIN_SORT_HINT_ATTR}]`)) return;
+    const hint = doc!.createElement('p');
+    hint.className = 'admin-content-list-subhead__hint admin-content-pin-sort-hint';
+    hint.setAttribute(PIN_SORT_HINT_ATTR, '');
+    hint.textContent = PIN_SORT_LOCK_HINT;
+    const list = root.querySelector(ORDER_LIST_SELECTOR);
+    if (list) list.before(hint);
+    else root.append(hint);
+  };
+
+  const removePinSortHint = (): void => {
+    for (const hint of Array.from(root.querySelectorAll(`[${PIN_SORT_HINT_ATTR}]`))) hint.remove();
+  };
+
+  /**
+   * 非 manual 排序：置顶布局整体停用——不搬行、不建置顶区、控件禁用 + 可见提示。
+   * 这里绝不做按 `_order.json` 的重排：那正是把服务端排序改回手工顺序的根因。
+   */
+  const lockPinControlsForSort = (): void => {
+    ensurePinSortHint();
+    root.setAttribute(PIN_SORT_LOCKED_ATTR, 'true');
+    for (const button of Array.from(root.querySelectorAll<HTMLElement>(ORDER_SELECTORS.pin))) {
+      button.setAttribute(PIN_SORT_LOCKED_ATTR, 'true');
+      button.setAttribute('title', PIN_SORT_LOCK_TITLE);
+      button.setAttribute('aria-label', PIN_SORT_LOCK_TITLE);
+      // 用 hidden + aria-disabled，而不是只靠原生 disabled：order-mode-core 的 refreshControls
+      // 会在非 busy 时 `toggleAttribute('disabled', false)`，把这里设的原生 disabled 清掉。
+      button.hidden = true;
+      button.setAttribute('aria-disabled', 'true');
+    }
+    // 非 manual 排序下置顶不参与布局：行级强调 / 徽标一并收掉，避免与排序结果自相矛盾。
+    for (const row of Array.from(root.querySelectorAll<HTMLElement>(ORDER_SELECTORS.row))) {
+      row.removeAttribute(ORDER_PINNED_ROW_ATTR);
+      const chip = row.querySelector(ORDER_SELECTORS.pinBadge);
+      if (chip instanceof HTMLElement) chip.hidden = true;
+    }
+    // 旧排序态下客户端可能已经建过置顶区：残留的置顶分区会再次打乱顺序，直接清掉。
+    for (const section of Array.from(root.querySelectorAll(`[${ORDER_PINNED_SECTION_ATTR}]`))) section.remove();
+  };
+
+  /** 回到 manual：解除锁定并恢复控件文案；置顶区与搬移由后续正常同步重新建立。 */
+  const unlockPinControlsForSort = (): void => {
+    removePinSortHint();
+    root.removeAttribute(PIN_SORT_LOCKED_ATTR);
+    const lockedButtons = Array.from(
+      root.querySelectorAll<HTMLElement>(`${ORDER_SELECTORS.pin}[${PIN_SORT_LOCKED_ATTR}]`)
+    );
+    for (const button of lockedButtons) {
+      button.removeAttribute(PIN_SORT_LOCKED_ATTR);
+      button.removeAttribute('aria-disabled');
+      button.hidden = false;
+      if (button.matches('button')) (button as HTMLButtonElement).disabled = false;
+      const isPinned = button.getAttribute('aria-pressed') === 'true';
+      button.setAttribute('title', isPinned ? '取消置顶，按日期插回' : '置顶到列表最前');
+      button.setAttribute(
+        'aria-label',
+        `${isPinned ? '取消置顶' : '置顶'} ${button.getAttribute('data-order-title') ?? button.getAttribute('data-order-key') ?? ''}`.trim()
+      );
+    }
+  };
+
   /** 列表页的置顶布局一次同步：单元控件合并 → 行级视觉 → 置顶区。 */
   const syncListPinLayout = (): void => {
     if (!isListPinMode) return;
+    if (isSortLocked) {
+      lockPinControlsForSort();
+      return;
+    }
+    unlockPinControlsForSort();
     syncUnitPinControls();
     syncPinRows();
     syncPinnedSection();
   };
 
   const updatePinButtons = (): void => {
+    if (isSortLocked) {
+      lockPinControlsForSort();
+      return;
+    }
     const state = readJsonState(root);
     const pinned = new Set(state?.pinned ?? []);
     root.querySelectorAll(ORDER_SELECTORS.pin).forEach((element) => {

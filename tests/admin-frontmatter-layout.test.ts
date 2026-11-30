@@ -492,6 +492,38 @@ describe('frontmatter dialog CSS contract (ac-1)', () => {
     assertAdjacentPair(seo, 'ogImage', 'ogImageAlt');
   });
 
+  it('命中盒收敛（label 盒宽=文字宽）不改动网格轨道与字段容器（ac-7）', async () => {
+    const css = await readSource(FRONTMATTER_CSS);
+    const rules = parseCssRules(css);
+    const labelRule = '.admin-editor-frontmatter .admin-field > .admin-field__label';
+
+    // F2 只收窄标签盒：盒宽收到文字宽，悬停/点击不再命中整行空白。
+    expect(readCssDeclaration(rules, labelRule, 'justify-self', null).value).toBe('start');
+    expect(readCssDeclaration(rules, labelRule, 'width', null).value).toBe('max-content');
+    // 它不许碰列定义（2 列 / 6 轨的几何归 frontmatter-groups.css），也不许改字号字重口径。
+    for (const property of ['grid-template-columns', 'grid-column', 'font-size', 'font-weight']) {
+      expect(() => readCssDeclaration(rules, labelRule, property, null), property).toThrow();
+    }
+    // 字段容器仍是单轨网格：标签盒收敛不需要动轨道定义。
+    expect(readCssDeclaration(rules, '.admin-editor-frontmatter .admin-field', 'grid-template-columns', null).value)
+      .toBe('minmax(0, 1fr)');
+    // 组头与行标题不同号不同重（既有契约）不受影响。
+    expect(readCssDeclaration(rules, '.admin-editor-frontmatter .admin-field__label', 'line-height', null).value)
+      .toBe('1.3');
+  });
+
+  it('时间组的 label 仍是组内 span（F2 只把 label[for] 换成 span，不改分组归属）', async () => {
+    const source = await readSource(SIDEBAR_SVELTE);
+    const time = extractFrontmatterGroupBlock(source, 'time');
+
+    expect(time).toContain('id="admin-blog-date-label"');
+    expect(time).toContain('id="admin-blog-published-at-label"');
+    expect(time).toContain('id="admin-blog-updated-at-label"');
+    // 控件仍由 AdminDateField / AdminDateTimeField 渲染（没有被换成原生 input）
+    expect(time).toContain('AdminDateField');
+    expect(time.match(/<AdminDateTimeField/g)).toHaveLength(2);
+  });
+
   it('文章信息弹窗渲染两列分组，不再平铺 18 个字段', async () => {
     const source = await readSource(SIDEBAR_SVELTE);
 

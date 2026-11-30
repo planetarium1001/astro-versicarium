@@ -604,7 +604,7 @@ $effect(() => previewController.sync());
       bodyDirty,
       getWriteFieldLabel: editorAdapter.getWriteFieldLabel,
       onFixFrontmatter: () => openFrontmatterPanel(),
-      onJumpToBody: focusBodyEditor
+      onJumpToBody: controller.focusBodyEditor
     }}
     onPublish={() => openPublishDialog('publish')}
     onUnpublish={requestUnpublish}
