@@ -8,6 +8,7 @@ import { buildArchiveScopePills } from '../../lib/archive-scope-pills';
 import { collectTagScopedSummary, type TagSummary } from '../../lib/tags';
 import { getThemeSettings } from '../../lib/theme-settings';
 import { joinPageSubtitleText } from '../../utils/format';
+import { escapeInlineJson } from '../../scripts/editor-html-escape';
 import '../../styles/archive-page.css';
 
 /**
@@ -167,7 +168,12 @@ const seriesOptions = collectArchiveSeriesOptions(rows);
     <div class="pagination__inner" data-entry-pagination-inner></div>
   </nav>
 
-  <script is:inline type="application/json" id="archive-tag-scope-data" set:html={JSON.stringify(tagPayload)}></script>
+  {/*
+    tag 数据以 JSON 内联给 `archive-scope.ts`（它只做 JSON.parse(textContent)）。
+    必须先过 `escapeInlineJson`：`JSON.stringify` 不转义 `<`，标签文案里出现 `</script>` 就会提前闭合
+    脚本块、把后面的内容当 HTML 执行。转义后仍是等价 JSON，`JSON.parse` 读回来与原文一致。
+  */}
+  <script is:inline type="application/json" id="archive-tag-scope-data" set:html={escapeInlineJson(tagPayload)}></script>
 
   <script>
     import '../../scripts/entry-search.ts';

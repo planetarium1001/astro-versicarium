@@ -24,7 +24,7 @@
 
 ## 八组设置与写入文件
 
-主题页把设置分成八组，服务端只写入 `src/data/settings/` 的五个文件；`SETTINGS_RELATIVE_PATHS` 固定了文件映射（`src/lib/theme-settings.ts:560`）。
+主题页把设置分成八组，服务端只写入 `src/data/settings/` 的五个文件；`SETTINGS_FILE_GROUPS` 与 `SETTINGS_RELATIVE_PATHS` 固定了文件映射（`src/lib/theme-settings.ts`）。
 
 | 分组 | 写入文件 | 主要字段 |
 | --- | --- | --- |
@@ -33,17 +33,15 @@
 | 首页设置 | `home.json` | 头图开关与图片、替代文本、导语与补充文案、更多入口与链接 |
 | 内页设置 | `page.json`、`ui.json` 的 `articleMeta`、`cardDateDisplay`、`viewStats`、`floatStack`、`readingMode` | 各页面标题与副标题、归档版本模式、列表订阅开关、动态默认作者、文章元信息、卡片日期、浏览数据、浮动按钮、分页 |
 | 条目版本 | `ui.json` 的 `entryVersionName` | 版本名称隐藏、放在版本号前或版本号后 |
-| 条目系列 | `ui.json` 的 `entrySeriesMode`、`entrySeriesOrder` | 系列名与阅读序号放在元信息行、标题胶囊、标题前缀或不显示；序号可单独关闭。文章页元信息行的系列入口跟随该设置（「不显示」时不出入口） |
+| 条目系列 | `ui.json` 的 `entrySeriesMode`、`entrySeriesOrder` | 系列名与阅读序号放在元信息行、标题胶囊、标题前缀或不显示；序号可单独关闭 |
 | 代码显示 | `ui.json` 的 `codeBlock` | 代码块行号 |
 | 排版字体 | `ui.json` 的 `typography`、`fontCoverage` | readable、copy、mono、brand 四个字体用途；覆盖策略 `full` 或 `common` |
 
 - 服务端校验在 `src/lib/admin-console/theme-shared/validate.ts`：字段类型、长度、范围、URL 与图标路径限制集中在这里。
-- 客户端表单编码在 `src/scripts/admin-console/form-codec/`（入口 `index.ts`）：它把 DOM 输入归一化成设置快照，归一化函数由 `theme-shared/guards.ts` 提供（经 `theme-shared.ts` 统一导出），两侧行为一致。
+- 客户端表单编码在 `src/scripts/admin-console/form-codec/`（入口 `index.ts`）：它把 DOM 输入归一化成设置快照，归一化函数由 `theme-shared/guards.ts` 提供，两侧行为一致。
 - 改归一化规则只改 `theme-shared/guards.ts`；`form-codec/` 只负责 DOM 读写与调用顺序。
-
 - 归档版本模式 `all` 同时影响归档里的博客版本组与项目版本文档，`latest` 只显示最新版；不影响项目弹窗与文章页的版本导航。
-- 站点图标上传在 `src/lib/admin-console/site-assets.ts`：仅 `png`、`appleTouchIcon` 两个位置，接受 PNG，≤256KB，写入 `public/images/site/`，文件名带尺寸与内容哈希。
-- SVG 图标需手工放 `public/` 并在 `site.json` 的 `favicon.svg` 指定；保存前会校验本地文件存在。
+- 站点图标上传在 `src/lib/admin-console/site-assets.ts`：仅 `png`、`appleTouchIcon` 两个位置，接受 PNG，≤256KB，写入 `public/images/site/`，文件名带尺寸与内容哈希；SVG 需手工放 `public/` 并在 `site.json` 的 `favicon.svg` 指定。
 - 分页按首页、博客、动态、开发日志、归档分别开关，条数范围 1–100。
 
 ## 检查、保存与冲突
@@ -71,55 +69,54 @@
 | `about` | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
 - 新建、编辑、删除、新建版本与批量操作都走内容写锁 `withAdminContentWriteLock`；新建、上传、导入不需要 `revision`，编辑与删除需要。
-- 条目 ID：`blog`、`projects`、`devlog` 在 `ContentListActions.svelte` 按标题与日期生成 `YYYY-MM-DD-title`，`devlog` 填了 `projectSlug` 时加项目前缀；`bits` 在 `src/lib/admin-console/content-create.ts` 生成 `bits-YYYY-MM-DD-HHmm`。
+- 条目 ID：`blog`、`projects`、`devlog` 按标题与日期生成 `YYYY-MM-DD-title`，`devlog` 填了 `projectSlug` 时加项目前缀；`bits` 在 `src/lib/admin-console/content-create.ts` 生成 `bits-YYYY-MM-DD-HHmm`。
 - `blog` 的「新建版本」在 `src/lib/admin-console/content-create-version.ts`：复制版本组最新版条目目录，重写 `date`、`versionOrder`、`versionLabel`（默认 `vN`）、`versionName`，标记 `draft: true` 并删除 `publishedAt`、`updatedAt`。
-- 删除把条目目录移到 `.trash/content/<时间戳>/`（`src/lib/admin-console/content-delete.ts:94`）；批量删除最多 200 条（`src/lib/admin-console/content-bulk.ts:4`）；列表每页 20 条（`src/lib/admin-console/content-routes.ts:22`）。
+- 删除把条目目录移到 `.trash/content/<时间戳>/`；批量删除最多 200 条；列表每页 20 条。
 - 列表正文搜索只在选中单个集合时生效，全部内容范围只匹配元信息。
-- 列表分组在 `src/lib/admin-console/content-series.ts`：`blog` 按版本组（`versionGroup`），`projects` 按稳定 `projectSlug`；总览截断与分页窗口会把同组版本完整并入。同文件还给出内容系列徽标（系列名 + 第 N/M 篇），与版本组分组互不混称。
+- 列表分组在 `src/lib/admin-console/content-series.ts`：`blog` 按版本组，`projects` 按稳定 `projectSlug`；总览截断与分页窗口会把同组版本完整并入，并给出内容系列徽标（系列名 + 第 N/M 篇）。
 - 编辑器可写 `series`、`seriesName`、`seriesOrder` 三个系列字段；它们只影响系列索引与呈现，不参与路由判定。
-- 发布与更新时间在编辑器里是「日期 + 时间」双控件，按站点时区解释并标注时区，`<details>` 里另有可粘贴任意支持写法的原文输入框；时间点没变时保存保留原文，不重写 frontmatter。
+- 发布与更新时间在编辑器里是「日期 + 时间」双控件，按站点时区解释并标注时区，`<details>` 里另有可粘贴任意支持写法的原文输入框；时间点没变时保存保留原文。
 - 保存 `blog` 正文时，`src/lib/admin-console/content-write-plan.ts` 用 `findMissingMarkdownBodyLocalImageReferences` 拒绝不存在的本地图片。
-- 编辑器插入项在 `src/components/admin/editor/markdown/markdown-tools.ts` 与 `src/components/admin/editor/markdown/insert-tools.ts`；预览接口是 `POST /api/admin/preview`。
+- 编辑器插入项在 `src/components/admin/editor/markdown/markdown-tools.ts` 与 `insert-tools.ts`；预览接口是 `POST /api/admin/preview`。
 
 ## 资源
 
-- `src/lib/admin-console/media-index/` 扫描 `content/` 条目目录与 `public/images/`，组织成集合 → 版本组 → 版本或条目 → 目录树（`tree.ts`）；`content/<集合>/_shared/` 标记为共享资源。资源的筛选参数是 `versionGroup`，读取旧的 `?series=` 链接时映射到同一分组。
-- 引用状态：引用数大于 0 为 `referenced`，条目仍存在为 `unreferenced`，条目不存在为 `orphan`（`src/lib/admin-console/media-index/references.ts:120`）。
+- `src/lib/admin-console/media-index/` 扫描 `content/` 条目目录与 `public/images/`，组织成集合 → 版本组 → 版本或条目 → 目录树；`content/<集合>/_shared/` 标记为共享资源。资源的筛选参数是 `versionGroup`，读取旧的 `?series=` 链接时映射到同一分组。
+- 引用状态：引用数大于 0 为 `referenced`，条目仍存在为 `unreferenced`，条目不存在为 `orphan`。
 - 上传：图片落当前条目的 `images/`，附件落 `files/`，共享资源落 `content/<集合>/_shared/`；文件名规范化，重名追加序号（`src/lib/admin-console/image-upload.ts`）。
-- 批量重命名、移动、删除与引用改写走 `src/lib/admin-console/media-batch.ts`，单次最多 100 个文件（`:306`）；移动与改名会同步改写 `content/` 中的引用。
+- 批量重命名、移动、删除与引用改写走 `src/lib/admin-console/media-batch.ts`，单次最多 100 个文件；移动与改名会同步改写 `content/` 中的引用。
 - 条目 ZIP 导入导出在 `src/lib/admin-console/content-archive.ts`，只写入 `content/<集合>/<条目>/`，拒绝 `..`、绝对路径与覆盖已有条目。
-- 云端图片：设置 `ASTRO_WHONO_IMAGE_STORAGE=s3` 与 `ASTRO_WHONO_S3_BUCKET`、`ASTRO_WHONO_S3_REGION`、`ASTRO_WHONO_S3_ACCESS_KEY_ID`、`ASTRO_WHONO_S3_SECRET_ACCESS_KEY`（可选 `ASTRO_WHONO_S3_ENDPOINT`、`ASTRO_WHONO_S3_FORCE_PATH_STYLE`、`ASTRO_WHONO_S3_PUBLIC_BASE_URL`、`ASTRO_WHONO_S3_PREFIX`）后，上传进入云端，列表并入云端项。
+- 云端图片：设置 `ASTRO_WHONO_IMAGE_STORAGE=s3` 与 `ASTRO_WHONO_S3_BUCKET`、`ASTRO_WHONO_S3_REGION`、`ASTRO_WHONO_S3_ACCESS_KEY_ID`、`ASTRO_WHONO_S3_SECRET_ACCESS_KEY`（可选 `ASTRO_WHONO_S3_ENDPOINT`、`ASTRO_WHONO_S3_FORCE_PATH_STYLE`、`ASTRO_WHONO_S3_PUBLIC_BASE_URL`、`ASTRO_WHONO_S3_PREFIX`、`ASTRO_WHONO_S3_SESSION_TOKEN`）后，上传进入云端，列表并入云端项。
 - 未配置对象存储时只用本地文件（`src/lib/admin-console/image-cloud-storage.ts`）。
 
 ## 快照
 
-`src/lib/admin-console/settings-data.ts` 定义 `settings` 快照格式：
+`src/lib/admin-console/settings-data.ts` 定义设置快照格式：
 
 - manifest 字段：`schemaVersion`（当前 1）、`createdAt`、`includedScopes: ['settings']`、`excludes: ['content', 'images', '.local', 'private-files', 'credentials']`、`locale`。
-- 导出：`GET /api/admin/data/settings`，以附件下载，文件名 `astro-whono-settings-<时间>.json`。
+- 导出：`GET /api/admin/data/settings`，以附件下载。
 - 导入：解析并校验 manifest 后，用设置接口的 dry-run 展示会变化的设置分组，确认后按设置接口规则写入；设置损坏时快照页同样只读。
 - 快照不含内容、图片与凭据，不是整站备份。
 
 ## API 分组与写入规则
 
-| 前缀 | 文件 | 说明 |
+| 前缀 | 路由文件 | 说明 |
 | --- | --- | --- |
-| `/api/admin/settings` | `settings.ts` | 设置读取、检查（dry-run）与保存 |
-| `/api/admin/data/settings` | `data/settings.ts` | 设置快照导出 |
-| `/api/admin/content/*` | `content/` | 条目读取、新建、编辑、删除、新建版本、导入导出与批量操作 |
-| `/api/admin/content/files/*` | `content/files/` | 条目图片与附件上传、列表 |
-| `/api/admin/images/*` | `images/` | 图片列表、元信息、改名与上传 |
-| `/api/admin/media/*` | `media/` | 统一媒体列表、批量操作与文本预览 |
-| `/api/admin/preview` | `preview/index.ts` | Markdown 预览渲染 |
-| `/api/admin/site-assets/upload` | `site-assets/upload.ts` | 站点图标上传 |
+| `/api/admin/settings` | `src/pages/api/admin/settings.ts` | 设置读取、检查（dry-run）与保存 |
+| `/api/admin/data/settings` | `src/pages/api/admin/data/settings.ts` | 设置快照导出 |
+| `/api/admin/content/*` | `src/pages/api/admin/content/` | 条目读取、新建、编辑、删除、新建版本、导入导出与批量操作 |
+| `/api/admin/content/files/*` | `src/pages/api/admin/content/files/` | 条目图片与附件上传、列表 |
+| `/api/admin/images/*` | `src/pages/api/admin/images/` | 图片列表、元信息、改名与上传 |
+| `/api/admin/media/*` | `src/pages/api/admin/media/` | 统一媒体列表、批量操作与文本预览 |
+| `/api/admin/preview` | `src/pages/api/admin/preview/index.ts` | Markdown 预览渲染 |
+| `/api/admin/site-assets/upload` | `src/pages/api/admin/site-assets/upload.ts` | 站点图标上传 |
 
 路径常量集中在 `src/lib/admin-console/admin-api-paths.ts`。
 
 - 所有写接口校验同源 `Origin` 或 `Referer`；JSON 用 `application/json`，上传用 `multipart/form-data`。
 - 需要 `revision`：设置保存、内容编辑、单条删除（另需 `expectedRelativePath`）、批量删除（逐条带 `revision` 与 `expectedRelativePath`）。
-- 写队列由 `createAdminWriteQueue()`（`src/lib/admin-console/admin-api.ts:192`）建立，按用途串行：内容写锁、设置与站点图标锁、图片上传、附件上传、条目导入、媒体批处理各自独立。
+- 写队列由 `createAdminWriteQueue()`（`src/lib/admin-console/admin-api.ts`）建立，按用途串行：内容写锁、设置与站点图标锁、图片上传、附件上传、条目导入、媒体批处理各自独立。
 - 返回 409 的情形：`revision` 不一致、文件在外部被修改、`expectedRelativePath` 不匹配；服务端不覆盖现有文件。
-- 内容编辑在写锁内二次比对最新 `revision`（`src/pages/api/admin/content/entry.ts:317`）。
 
 ## 生产边界
 
@@ -134,7 +131,7 @@
 
 ```bash
 npm run dev
-npm run check:prod-artifacts
+npm run check:prod-artifacts   # 需要先 npm run build
 npm run verify
 ```
 

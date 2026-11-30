@@ -7,7 +7,8 @@
 ## 必须
 
 - 改完代码或设置后运行 `npm run check`。
-- 提交前运行 `SITE_URL=https://example.com npm run verify`，`SITE_URL` 换成站点真实地址。
+- 提交前运行 `SITE_URL=<SITE-URL> npm run verify`，`SITE_URL` 换成站点真实地址。
+- 改内容后重跑 `npm run font:build`，否则 `check:font-charset` 会红。
 - 改生成物时先改输入或脚本，再用对应命令重建，不手工修补产物。
 - 提交前看 `git status --porcelain` 与 `git diff --stat`，确认改动范围。
 - 快照变化时逐条核对是否由本次改动引起，再一起提交。
@@ -19,7 +20,7 @@
 - 直接改 `tests/fixtures/` 下的快照文件。
 - 跳过 `npm run verify` 直接提交。
 - 提交 `node_modules/`、`dist/`、`.astro/`。
-- 手改 `CHANGELOG.md` 与 `package.json` 的版本号。
+- 手改 `CHANGELOG.md` 与 `package.json` 的版本号（发版流程见[版本与发布](../developers/release.md)）。
 - 把站点定制写进主题仓库。
 - 在生产构建里依赖后台写入能力。
 - 改动与本次任务无关的文件。
@@ -50,7 +51,8 @@
 ## 失败处理
 
 - `npm run check` 失败先修类型与守卫报错，不要用跳过检查绕过。
-- `npm run verify` 失败时按九步顺序定位，顺序见 [facts.md](facts.md)。
+- `npm run verify` 失败时按九步顺序定位，顺序见 [facts.md](facts.md#verify-九步)。
 - `verify` 第 4 步会改写 `tests/fixtures/`，属于预期行为，检查差异后提交。
 - 产物守卫失败先确认 `SITE_URL` 与 `ASTRO_VERSICARIUM_BASE_PATH`，再看 `dist/`。
+- `check:font-charset` 失败说明内容变了但字体没重建，跑 `npm run font:build`。
 - 构建失败与端口问题的排查见[常见问题](../faq.md)。

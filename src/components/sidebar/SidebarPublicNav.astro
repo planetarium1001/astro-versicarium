@@ -14,17 +14,22 @@ const { items, isAdminNavPanel = false } = Astro.props as {
 };
 ---
 
-<ul class="nav sidebar-public-nav" data-admin-nav-panel={isAdminNavPanel ? 'public' : undefined}>
-  {items.map((item) => (
-    <li>
-      <a href={item.href} aria-current={item.isActive ? 'page' : undefined}>
-        <span>{item.label}</span>
-        {item.ornament === ADMIN_NAV_ORNAMENT_DEFAULT ? (
-          <span class="dot" aria-hidden="true"></span>
-        ) : item.ornament ? (
-          <span class="nav-ornament" aria-hidden="true">{item.ornament}</span>
-        ) : null}
-      </a>
-    </li>
-  ))}
-</ul>
+{/* 主导航的 landmark：读屏用户靠它跳到导航区。之前是 aside（complementary）里的裸 ul，
+    全站拿不到「站点导航」这个地标。容器用 `.sidebar-nav`（display: contents）不生成盒子，
+    ul 仍直接参与侧栏的 flex / 窄屏 grid 布局，加地标不改变版式。 */}
+<nav class="sidebar-nav" aria-label="站点导航">
+  <ul class="nav sidebar-public-nav" data-admin-nav-panel={isAdminNavPanel ? 'public' : undefined}>
+    {items.map((item) => (
+      <li>
+        <a href={item.href} aria-current={item.isActive ? 'page' : undefined}>
+          <span>{item.label}</span>
+          {item.ornament === ADMIN_NAV_ORNAMENT_DEFAULT ? (
+            <span class="dot" aria-hidden="true"></span>
+          ) : item.ornament ? (
+            <span class="nav-ornament" aria-hidden="true">{item.ornament}</span>
+          ) : null}
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

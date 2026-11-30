@@ -1,14 +1,29 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { CONTENT_ROOT } from '../../../site.config.mjs';
 import { getProjectRoot } from '../project-root';
-import { toAdminContentAbsoluteProjectPath } from './content-entry-source';
+import { persistAdminFileTransaction } from './admin-api';
+import { withAdminContentWriteLock } from './content-write-lock';
+import {
+  toAdminContentAbsoluteProjectPath,
+  toAdminContentRelativeProjectPath
+} from './content-entry-source';
 
 /**
  * 媒体批量操作：重命名 / 删除 / 移动。
  * 所有路径都必须落在 content/ 或 public/images/ 内；不处理 Markdown 主文件，
  * 避免误删条目。重命名/移动后会同步改写 content/ 里的引用。
+ *
+ * 引用改写按「来源条目作用域」收敛：裸相对写法（`images/x.png`、`./images/x.png`）
+ * 只在解析结果正好是被改名文件的位置改写；解析到其它条目的同名文件时跳过，
+ * 并在结果 `skippedReferences` 里回报（其它条目只接受完整
+ * `content/<collection>/<entry>/...` 前缀命中）。裸相对写法不按子串替换，
+ * 落在更长路径里的片段（例如别的条目完整路径里的 `images/x.png`）不会被误改。
+ *
+ * 批量在内容写锁内串行（与内容保存共用同一把锁），每个条目的「改名 + 引用改写」
+ * 用文件事务落盘：引用文件先写临时文件、失败回滚，改名失败也会把媒体文件改回原名，
+ * 不再裸 `writeFile` 覆盖 content/**。
  */
 
 export type AdminMediaBatchAction = 'rename' | 'delete' | 'move';
@@ -19,12 +34,21 @@ export type AdminMediaBatchItemInput = {
   to?: string;
 };
 
+/** 因为解析到其它条目（或其它文件）而按作用域跳过的引用命中。 */
+export type AdminMediaBatchReferenceSkip = {
+  /** 项目相对路径（posix 分隔符）。 */
+  file: string;
+  count: number;
+};
+
 export type AdminMediaBatchItemResult = {
   path: string;
   action: AdminMediaBatchAction;
   ok: boolean;
   to?: string;
   error?: string;
+  /** 命中其它条目自己的同名文件，因此没有改写的裸相对引用。 */
+  skippedReferences?: AdminMediaBatchReferenceSkip[];
 };
 
 export type AdminMediaBatchResult = {
@@ -159,7 +183,136 @@ const assertTargetDirectory = async (relativePath: string): Promise<void> => {
   }
 };
 
-const rewriteSourceFiles = async (): Promise<string[]> => {
+type AdminMediaReferenceRule = {
+  pattern: string;
+  next: string;
+};
+
+type AdminMediaReferenceRules = {
+  /** 完整路径写法：在任何 content Markdown 里都无歧义，可以直接改写。 */
+  global: AdminMediaReferenceRule[];
+  /** 裸相对写法：只有解析结果正好是被改名文件时才改写。 */
+  scoped: AdminMediaReferenceRule[];
+  /** 公网相对写法 `images/...`：被条目内同名文件遮蔽时不改写。 */
+  shadowed: AdminMediaReferenceRule[];
+};
+
+type AdminMediaRewritePlan = {
+  changes: Array<{ filePath: string; content: string }>;
+  skipped: AdminMediaBatchReferenceSkip[];
+};
+
+/** 匹配点前后仍是路径片段时，说明命中的是更长路径的一部分（不能按子串改写）。 */
+const PATH_TAIL_RE = /[A-Za-z0-9_\-./\\]/;
+const PATH_HEAD_RE = /[A-Za-z0-9_/\-\\]/;
+
+const isStandaloneMatch = (source: string, index: number, length: number): boolean => {
+  const before = index > 0 ? source[index - 1] : undefined;
+  if (before !== undefined && PATH_TAIL_RE.test(before)) return false;
+  const after = source[index + length];
+  return after === undefined || !PATH_HEAD_RE.test(after);
+};
+
+const collectStandaloneMatches = (source: string, pattern: string): number[] => {
+  if (!pattern) return [];
+  const matches: number[] = [];
+  let index = source.indexOf(pattern);
+  while (index !== -1) {
+    if (isStandaloneMatch(source, index, pattern.length)) matches.push(index);
+    index = source.indexOf(pattern, index + pattern.length);
+  }
+  return matches;
+};
+
+/** 只改写「独立出现」的引用：落在更长路径或更长文件名里的片段保持原样。 */
+const replaceStandaloneMatches = (
+  source: string,
+  pattern: string,
+  next: string
+): { text: string; count: number } => {
+  const matches = collectStandaloneMatches(source, pattern);
+  if (matches.length === 0 || pattern === next) return { text: source, count: 0 };
+
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (const index of matches) {
+    chunks.push(source.slice(cursor, index), next);
+    cursor = index + pattern.length;
+  }
+  chunks.push(source.slice(cursor));
+  return { text: chunks.join(''), count: matches.length };
+};
+
+const applyReferenceRules = (
+  source: string,
+  rules: readonly AdminMediaReferenceRule[]
+): { text: string; count: number } => {
+  let text = source;
+  let count = 0;
+  for (const rule of rules) {
+    const applied = replaceStandaloneMatches(text, rule.pattern, rule.next);
+    text = applied.text;
+    count += applied.count;
+  }
+  return { text, count };
+};
+
+const sortByPatternLength = (
+  rules: AdminMediaReferenceRule[]
+): AdminMediaReferenceRule[] =>
+  rules
+    .filter((rule) => rule.pattern && rule.pattern !== rule.next)
+    .sort((left, right) => right.pattern.length - left.pattern.length);
+
+const toDotRelative = (relativePath: string, dotPrefixed: boolean): string =>
+  dotPrefixed && !relativePath.startsWith('../') ? `./${relativePath}` : relativePath;
+
+const buildReferenceRules = (
+  from: string,
+  to: string,
+  fromEntryRoot: string | null
+): AdminMediaReferenceRules => {
+  const globalRules: AdminMediaReferenceRule[] = [
+    { pattern: from, next: to },
+    { pattern: `/${from}`, next: `/${to}` }
+  ];
+  const scopedRules: AdminMediaReferenceRule[] = [];
+  const shadowedRules: AdminMediaReferenceRule[] = [];
+
+  if (from.startsWith('public/') && to.startsWith('public/')) {
+    const fromWebPath = `/${from.slice('public/'.length)}`;
+    const toWebPath = `/${to.slice('public/'.length)}`;
+    globalRules.push({ pattern: fromWebPath, next: toWebPath });
+    // `images/...` 在 Markdown 里按所在目录解析，另一条目自己的同名文件优先；
+    // 只有解析不到任何本地文件时才当成公网图片引用改写。`./images/...` 同理。
+    const fromWebRelative = fromWebPath.slice(1);
+    const toWebRelative = toWebPath.slice(1);
+    shadowedRules.push({ pattern: fromWebRelative, next: toWebRelative });
+    shadowedRules.push({ pattern: `./${fromWebRelative}`, next: `./${toWebRelative}` });
+  }
+
+  // 只有目标也在 content/ 里时，「相对条目目录」的写法才有意义；
+  // content → public 这类跨类移动不改裸相对引用（完整路径仍然会改）。
+  if (fromEntryRoot && to.startsWith(`${CONTENT_ROOT}/`)) {
+    const relativeFrom = from.slice(fromEntryRoot.length + 1);
+    const relativeTo = path.posix.relative(fromEntryRoot, to);
+    if (relativeFrom && relativeTo) {
+      scopedRules.push({ pattern: relativeFrom, next: toDotRelative(relativeTo, false) });
+      scopedRules.push({ pattern: `./${relativeFrom}`, next: toDotRelative(relativeTo, true) });
+    }
+  }
+
+  return {
+    global: sortByPatternLength(globalRules),
+    scoped: sortByPatternLength(scopedRules),
+    // 影子规则按最长优先，避免 `images/a.png` 抢在 `images/sub/a.png` 前面命中。
+    shadowed: shadowedRules
+      .filter((rule) => rule.pattern && rule.pattern !== rule.next)
+      .sort((left, right) => right.pattern.length - left.pattern.length)
+  };
+};
+
+const collectContentMarkdownFiles = async (): Promise<string[]> => {
   const contentRoot = path.join(getProjectRoot(), CONTENT_ROOT);
   const files: string[] = [];
   const visit = async (directory: string): Promise<void> => {
@@ -197,55 +350,104 @@ const findContentEntryRoot = async (relativePath: string): Promise<string | null
   return null;
 };
 
-const buildReferenceReplacements = (
-  from: string,
-  to: string,
-  fromEntryRoot: string | null,
-  toEntryRoot: string | null
-): Array<[string, string]> => {
-  const replacements: Array<[string, string]> = [];
-  const add = (pattern: string, next: string) => {
-    if (pattern && next && pattern !== next) replacements.push([pattern, next]);
-  };
-
-  add(from, to);
-  add(`/${from}`, `/${to}`);
-  if (from.startsWith('public/') && to.startsWith('public/')) {
-    const fromWebPath = `/${from.slice('public/'.length)}`;
-    const toWebPath = `/${to.slice('public/'.length)}`;
-    add(fromWebPath, toWebPath);
-    add(fromWebPath.slice(1), toWebPath.slice(1));
-  }
-  if (fromEntryRoot && toEntryRoot) {
-    const fromRelative = from.slice(fromEntryRoot.length + 1);
-    const toRelative = to.slice(toEntryRoot.length + 1);
-    add(fromRelative, toRelative);
-    add(`./${fromRelative}`, `./${toRelative}`);
+/**
+ * 读出全部 content Markdown，算出「哪些文件要改成什么」。
+ * 这里只做读与计算：真正落盘交给事务，失败时可以整体回滚。
+ */
+const planReferenceRewrite = async (from: string, to: string): Promise<AdminMediaRewritePlan> => {
+  const fromEntryRoot = await findContentEntryRoot(from);
+  const rules = buildReferenceRules(from, to, fromEntryRoot);
+  const plan: AdminMediaRewritePlan = { changes: [], skipped: [] };
+  if (rules.global.length === 0 && rules.scoped.length === 0 && rules.shadowed.length === 0) {
+    return plan;
   }
 
-  return replacements.sort((left, right) => right[0].length - left[0].length);
+  for (const filePath of await collectContentMarkdownFiles()) {
+    const relativePath = toAdminContentRelativeProjectPath(filePath);
+    const fileDirectory = path.posix.dirname(relativePath);
+    const source = await readFile(filePath, 'utf8');
+
+    const globalApplied = applyReferenceRules(source, rules.global);
+    let text = globalApplied.text;
+    let replaced = globalApplied.count;
+    let skipped = 0;
+
+    for (const rule of rules.scoped) {
+      const matches = collectStandaloneMatches(text, rule.pattern);
+      if (matches.length === 0) continue;
+      // 裸相对写法按所在目录解析：只有正好解析回被改名文件时才算它的引用；
+      // 解析到别的条目/别的文件时不能动，记成 skipped 回报给界面。
+      const resolved = path.posix.normalize(path.posix.join(fileDirectory, rule.pattern));
+      if (resolved !== from) {
+        skipped += matches.length;
+        continue;
+      }
+      const applied = replaceStandaloneMatches(text, rule.pattern, rule.next);
+      text = applied.text;
+      replaced += applied.count;
+    }
+
+    for (const rule of rules.shadowed) {
+      const matches = collectStandaloneMatches(text, rule.pattern);
+      if (matches.length === 0) continue;
+      const resolved = path.resolve(path.dirname(filePath), rule.pattern);
+      if (existsSync(resolved)) {
+        skipped += matches.length;
+        continue;
+      }
+      const applied = replaceStandaloneMatches(text, rule.pattern, rule.next);
+      text = applied.text;
+      replaced += applied.count;
+    }
+
+    if (replaced > 0) plan.changes.push({ filePath, content: text });
+    if (skipped > 0) plan.skipped.push({ file: relativePath, count: skipped });
+  }
+
+  return plan;
 };
 
-const rewriteReferences = async (from: string, to: string): Promise<void> => {
-  const [fromEntryRoot, toEntryRoot] = await Promise.all([
-    findContentEntryRoot(from),
-    findContentEntryRoot(to)
-  ]);
-  const replacements = buildReferenceReplacements(from, to, fromEntryRoot, toEntryRoot);
-  if (replacements.length === 0) return;
+/** 改名 + 引用改写：任一引用文件写失败都回滚，媒体文件改回原名后抛错。 */
+const renameWithReferenceRewrite = async (
+  sourcePath: string,
+  targetPath: string,
+  action: AdminMediaBatchAction
+): Promise<AdminMediaBatchItemResult> => {
+  const plan = await planReferenceRewrite(sourcePath, targetPath);
+  const sourceAbsolute = toAdminContentAbsoluteProjectPath(sourcePath);
+  const targetAbsolute = toAdminContentAbsoluteProjectPath(targetPath);
 
-  for (const file of await rewriteSourceFiles()) {
-    let source = await readFile(file, 'utf8');
-    let changed = false;
-    for (const [variant, next] of replacements) {
-      if (!source.includes(variant)) continue;
-      source = source.split(variant).join(next);
-      changed = true;
-    }
-    if (changed) {
-      await writeFile(file, source, 'utf8');
-    }
+  await rename(sourceAbsolute, targetAbsolute);
+
+  try {
+    await persistAdminFileTransaction(
+      plan.changes.map((change, index) => ({
+        id: String(index),
+        filePath: change.filePath,
+        content: change.content
+      }))
+    );
+  } catch {
+    const rolledBack = await rename(targetAbsolute, sourceAbsolute).then(
+      () => true,
+      () => false
+    );
+    throw new AdminMediaBatchError(
+      'rewrite-failed',
+      500,
+      rolledBack
+        ? `引用改写失败，已回滚文件名改动：${sourcePath}`
+        : `引用改写失败且无法回滚文件名改动，请手动检查：${sourcePath}`
+    );
   }
+
+  return {
+    path: sourcePath,
+    action,
+    ok: true,
+    to: targetPath,
+    ...(plan.skipped.length > 0 ? { skippedReferences: plan.skipped } : {})
+  };
 };
 
 const runBatchItem = async (
@@ -271,9 +473,7 @@ const runBatchItem = async (
     if (existsSync(toAdminContentAbsoluteProjectPath(targetPath))) {
       throw new AdminMediaBatchError('target-exists', 409, `目标文件已存在：${targetPath}`);
     }
-    await rename(toAdminContentAbsoluteProjectPath(sourcePath), toAdminContentAbsoluteProjectPath(targetPath));
-    await rewriteReferences(sourcePath, targetPath);
-    return { path: sourcePath, action, ok: true, to: targetPath };
+    return renameWithReferenceRewrite(sourcePath, targetPath, action);
   }
 
   const targetDirectory = normalizeTargetDirectory(item.to ?? '');
@@ -285,9 +485,7 @@ const runBatchItem = async (
   if (existsSync(toAdminContentAbsoluteProjectPath(targetPath))) {
     throw new AdminMediaBatchError('target-exists', 409, `目标文件已存在：${targetPath}`);
   }
-  await rename(toAdminContentAbsoluteProjectPath(sourcePath), toAdminContentAbsoluteProjectPath(targetPath));
-  await rewriteReferences(sourcePath, targetPath);
-  return { path: sourcePath, action, ok: true, to: targetPath };
+  return renameWithReferenceRewrite(sourcePath, targetPath, action);
 };
 
 export const runAdminMediaBatch = async ({
@@ -307,27 +505,31 @@ export const runAdminMediaBatch = async ({
     throw new AdminMediaBatchError('too-many-items', 400, '单次批量操作最多 100 个文件');
   }
 
-  const results: AdminMediaBatchItemResult[] = [];
-  for (const item of items) {
-    const itemPath = typeof item.path === 'string' ? item.path : '';
-    try {
-      results.push(await runBatchItem(action, { ...item, path: itemPath }));
-    } catch (error) {
-      results.push({
-        path: itemPath,
-        action,
-        ok: false,
-        error: error instanceof Error ? error.message : '批量操作失败'
-      });
+  // 与内容保存共用同一把内容写锁：批量改名读到的引用文本不会在写回时覆盖
+  // 作者刚保存的正文（旧实现自建队列，与内容主链路互不相通）。
+  return withAdminContentWriteLock(async () => {
+    const results: AdminMediaBatchItemResult[] = [];
+    for (const item of items) {
+      const itemPath = typeof item.path === 'string' ? item.path : '';
+      try {
+        results.push(await runBatchItem(action, { ...item, path: itemPath }));
+      } catch (error) {
+        results.push({
+          path: itemPath,
+          action,
+          ok: false,
+          error: error instanceof Error ? error.message : '批量操作失败'
+        });
+      }
     }
-  }
 
-  const okCount = results.filter((result) => result.ok).length;
-  return {
-    ok: okCount === results.length,
-    action,
-    results,
-    okCount,
-    failedCount: results.length - okCount
-  };
+    const okCount = results.filter((result) => result.ok).length;
+    return {
+      ok: okCount === results.length,
+      action,
+      results,
+      okCount,
+      failedCount: results.length - okCount
+    };
+  });
 };

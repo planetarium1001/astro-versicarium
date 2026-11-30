@@ -68,22 +68,29 @@ const hashSourceText = (sourceText: string): string =>
 
 const FRONTMATTER_READ_CHUNK_SIZE = 4096;
 const FRONTMATTER_OPENING_MARKERS = ['---\n', '---\r\n'] as const;
+const UTF8_BOM = '\uFEFF';
 const CANONICAL_MARKDOWN_SOURCE_EXT_RE = /\.md$/i;
 const LEGACY_MARKDOWN_SOURCE_EXT_RE = /\.(?:md|mdx)$/i;
 
 const trimFrontmatterLineEnding = (value: string): string =>
   value.endsWith('\r') ? value.slice(0, -1) : value;
 
+const stripUtf8Bom = (value: string): string =>
+  value.startsWith(UTF8_BOM) ? value.slice(UTF8_BOM.length) : value;
+
 const parseFrontmatterTextFromPrefix = (
   sourcePrefix: string,
   reachedEof: boolean
 ): FrontmatterTextReadResult => {
-  const openingMarker = FRONTMATTER_OPENING_MARKERS.find((marker) => sourcePrefix.startsWith(marker));
+  // 读取边界统一剥 BOM：带 BOM 的文件否则会被判成「没有 frontmatter」，
+  // 后台字段全空、列表与顺序表也拿不到日期（与 `splitMarkdownFrontmatter` 同一口径）。
+  const text = stripUtf8Bom(sourcePrefix);
+  const openingMarker = FRONTMATTER_OPENING_MARKERS.find((marker) => text.startsWith(marker));
 
   if (!openingMarker) {
-    const mayStillBeOpeningMarker = FRONTMATTER_OPENING_MARKERS.some((marker) => marker.startsWith(sourcePrefix));
+    const mayStillBeOpeningMarker = FRONTMATTER_OPENING_MARKERS.some((marker) => marker.startsWith(text));
     if (!reachedEof && mayStillBeOpeningMarker) return { status: 'pending' };
-    if (reachedEof && sourcePrefix === '---') {
+    if (reachedEof && text === '---') {
       throw new Error('Markdown frontmatter 缺少关闭标记');
     }
     return { status: 'none' };
@@ -91,15 +98,15 @@ const parseFrontmatterTextFromPrefix = (
 
   let index = openingMarker.length;
 
-  while (index <= sourcePrefix.length) {
-    const lineEnd = sourcePrefix.indexOf('\n', index);
-    const sliceEnd = lineEnd === -1 ? sourcePrefix.length : lineEnd;
-    const line = trimFrontmatterLineEnding(sourcePrefix.slice(index, sliceEnd));
+  while (index <= text.length) {
+    const lineEnd = text.indexOf('\n', index);
+    const sliceEnd = lineEnd === -1 ? text.length : lineEnd;
+    const line = trimFrontmatterLineEnding(text.slice(index, sliceEnd));
 
     if (lineEnd !== -1 && (line === '---' || line === '...')) {
       return {
         status: 'done',
-        frontmatterText: sourcePrefix.slice(openingMarker.length, index)
+        frontmatterText: text.slice(openingMarker.length, index)
       };
     }
 
@@ -107,7 +114,7 @@ const parseFrontmatterTextFromPrefix = (
       if (reachedEof && (line === '---' || line === '...')) {
         return {
           status: 'done',
-          frontmatterText: sourcePrefix.slice(openingMarker.length, index)
+          frontmatterText: text.slice(openingMarker.length, index)
         };
       }
       if (reachedEof) {
@@ -261,6 +268,29 @@ export const resolveAdminContentEntryIdFromSourcePath = (
   return relative.replace(/\.(md|mdx)$/i, '');
 };
 
+/**
+ * 集合源文件清单读取失败。
+ *
+ * `listAdminCollectionSourceFiles` 曾经 `catch { return [] }`：只要集合里出现
+ * 「根级 Markdown / 同目录多个候选主文件 / 文件读失败」这类状态，后台条目清单就静默变成
+ * 0 条，顺序表按空集合重算 revision，客户端提交空顺序恰好通过校验 → `_order.json`
+ * 被覆盖成 `pinned: [], order: []`（置顶与手排全丢，且没有任何错误提示）。
+ *
+ * 现在错误原样抛给调用方：顺序写入在读到清单前就失败（不写盘），页面/接口得到可见错误。
+ */
+export class AdminContentCollectionSourceListError extends Error {
+  readonly collection: AdminContentCollectionKey;
+
+  constructor(collection: AdminContentCollectionKey, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'AdminContentCollectionSourceListError';
+    this.collection = collection;
+  }
+}
+
+const describeUnknownError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 export const listAdminCollectionSourceFiles = async (
   collection: AdminContentCollectionKey
 ): Promise<string[]> => {
@@ -275,8 +305,14 @@ export const listAdminCollectionSourceFiles = async (
       fixedPage?.sourcePath
     );
     return files.map((file) => file.filePath);
-  } catch {
-    return [];
+  } catch (error) {
+    throw new AdminContentCollectionSourceListError(
+      collection,
+      `无法读取 ${collection} 集合的条目清单（${toAdminContentRelativeProjectPath(root)}）：`
+      + `${describeUnknownError(error)}。`
+      + '后台不会把「读取失败」当成「空集合」，请先修复该集合目录再继续。',
+      { cause: error }
+    );
   }
 };
 

@@ -2,15 +2,15 @@
 
 ## 范围
 
-本篇覆盖：版本与环境、35 个命令、`verify` 九步、环境变量、后台路由、设置文件、字体数字与生成物。前置：仓库已检出，能读 `package.json` 与 `tools/font-manifest.json`。
+本篇覆盖：版本与环境、命令表、`check` 与 `verify` 链路、环境变量、后台路由、设置文件、字体清单与生成物。前置：仓库已检出，能读 `package.json` 与 `tools/font-manifest.json`。
 
 ## 版本与环境
 
 | 项 | 值 | 来源 |
 |---|---|---|
-| 主题版本 | `0.2.1` | `package.json` |
-| 版本清单 | `{".": "0.2.1"}` | `.release-please-manifest.json` |
-| 最新变更记录 | `[0.2.1] - 2026-11-30` | `CHANGELOG.md` |
+| 主题版本 | `0.2.2` | `package.json` |
+| 版本清单 | `{".": "0.2.2"}` | `.release-please-manifest.json` |
+| 最新变更记录 | `[0.2.2] - 2026-11-30` | `CHANGELOG.md` |
 | 标签 | 旧版本线 `v1.0.0-rc.1`、`v1.0.0-rc.2`；0.x 版本线发布后再创建 `v0.1.0-rc.x` | `git tag` |
 | Node 要求 | `>=22.12.0` | `package.json` 的 `engines` |
 | `.nvmrc` | `24.22.1` | `.nvmrc` |
@@ -21,7 +21,7 @@
 
 ## 命令全表
 
-`package.json` 共 35 个 script。
+`package.json` 共 37 个 script。
 
 开发与构建：
 
@@ -33,12 +33,14 @@
 | `npm run build` | 构建静态产物到 `dist/` |
 | `npm run prebuild` | 构建前生成站点图标 |
 | `npm run preview` | 预览构建产物 |
+| `npm run new:bit` | 按当前时间生成一条动态草稿 |
+| `npm run theme:update` | 按 `theme.json` 基准逐文件同步主题 |
 
 检查与测试：
 
 | 命令 | 作用 |
 |---|---|
-| `npm run check` | `astro check` 与 7 个检查脚本 |
+| `npm run check` | `astro check` 与 8 个守卫脚本 |
 | `npm test` | Vitest 全量用例 |
 | `npm run verify` | 九步完整检查 |
 | `npm run ci` | 等同 `npm run verify` |
@@ -56,6 +58,7 @@
 | `npm run check:home-critical-css` | 首页 critical CSS 与样式漂移 |
 | `npm run check:image-references` | 图片引用存在性 |
 | `npm run check:font-charset` | 字符集基线 |
+| `npm run check:doc-contracts` | 文档行为契约 |
 
 产物守卫：
 
@@ -66,7 +69,8 @@
 | `npm run check:touch-targets` | 触控目标不小于 44px |
 | `npm run check:viewport-overflow` | 窄屏溢出与滚动条槽 |
 | `npm run check:subpath` | 子路径真实构建并扫描重复 base |
-| `npm run check:markdown-smoke` | Markdown 渲染冒烟，按需运行 |
+| `npm run check:markdown-smoke` | Markdown 渲染冒烟，按需运行，读已构建的 `dist/` |
+| `npm run check:perf-budget` | 性能预算门禁：读 `dist/` 断言 HTML / JS / CSS / 字体与资源体积，`dist` 缺失或陈旧时非 0 退出 |
 
 字体：
 
@@ -81,16 +85,10 @@
 | `npm run font:coverage` | 覆盖率报告，`--strict` 校验角色字符集新鲜度 |
 | `npm run font:report` | 字体体积报告，调试用 |
 
-内容与主题：
-
-| 命令 | 作用 |
-|---|---|
-| `npm run new:bit` | 按当前时间生成一条动态草稿 |
-| `npm run theme:update` | 按 `theme.json` 基准逐文件同步主题 |
-
-- `npm run check` 链：`astro check`、`check:svelte`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`。
+- `npm run check` 链：`astro check`、`check:svelte`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:doc-contracts`。
 - `theme:update` 支持 `--check` 与 `--include-fonts`；`font:coverage` 支持 `--strict`。
 - `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`；`font:subset` 支持 `--plan-only`、`--from-result`。
+- 0.2.2 起另有 `npm run check:perf-budget`（`scripts/check-perf-budget.mjs`）：只读 `dist/` 做体积与资源预算断言，需先 `SITE_URL=<SITE-URL> npm run build`，`dist` 缺失或陈旧时以非 0 退出，不在 `verify` 链内。
 - 脚本定义与门禁说明见[开发文档](../developers/development.md)。
 
 ## verify 九步
@@ -119,7 +117,7 @@
 | `SITE_URL` | 站点完整地址；为空时不注册 sitemap、不写 canonical | `site.config.mjs` |
 | `ASTRO_VERSICARIUM_BASE_PATH` | 子目录部署前缀，例如 `/blog/` | `astro.config.mjs` |
 | `SITE_TIMEZONE` | 站点时区，优先于 `site.json` | `scripts/new-bit.mjs`、`src/utils/site-timezone.ts` |
-| `FONT_PYTHON` | 字体管线使用的 Python 解释器 | `scripts/font/python.mjs` |
+| `FONT_PYTHON` | 字体管线 Python 解释器（探测顺序：项目内 `.venv` → `FONT_PYTHON` → PATH `python3`；依赖版本见 `requirements.txt`） | `scripts/font/python.mjs` |
 | `ASTRO_WHONO_CLOUD_SMOKE` | 设为 `1` 才执行云端图片冒烟 | `scripts/smoke-admin-image-cloud.mjs` |
 | `ASTRO_WHONO_IMAGE_STORAGE` | 设为 `s3` 启用对象存储 | `src/lib/admin-console/image-cloud-storage.ts` |
 | `ASTRO_WHONO_S3_*`（9 个） | 对象存储连接、凭据与公开地址 | 同上 |
@@ -143,6 +141,7 @@
 
 - 只在开发环境可写，由 `import.meta.env.DEV` 门禁；生产构建只渲染只读提示。
 - 生产构建不输出控制台根节点与 bootstrap 数据，`/api/admin/*` 只返回 404 占位。
+- `/admin/images` 由 `astro.config.mjs` 的 `redirects` 指向 `admin/resources/`。
 - 资源页是单页工作区，实现是 `src/scripts/admin-resources/index.ts`。
 - 后台只有这五个页面，没有图片浏览器、媒体控制台或附件控制台。
 - 页面与接口边界见[后台使用](../admin.md)，接口分组与写入流程见[后台实现](../developers/admin.md)。
@@ -162,16 +161,16 @@
 
 ## 字体清单
 
-数字来自 `tools/font-manifest.json`，由 `npm run font:build` 生成。
+数字来自 `tools/font-manifest.json` 的 `summary` 与 `generatedAt`，由 `npm run font:build` 生成；重建后以 manifest 为准，`npm test` 的 `tests/docs-facts.test.ts` 会校验本表与 manifest 逐项一致（常用的页面估算来自 `font:check` 输出，不在这条门禁里）。
 
 | 项 | 值 |
 |---|---|
-| base 分片 | 33 个 WOFF2，2,338,700 字节 |
-| DLC 分片 | 82 个 WOFF2，21,092,964 字节 |
-| 合计 | 115 个 WOFF2，23,431,664 字节 |
-| 常用页估算 | 385,348 字节 |
-| 单个 DLC 分片上限 | 319,836 字节 |
-| 生成时间 | 2026-10-22T21:23:54.233Z |
+| base 分片 | 34 个 WOFF2，2,343,520 字节 |
+| DLC 分片 | 82 个 WOFF2，21,092,188 字节 |
+| 合计 | 116 个 WOFF2，23,435,708 字节 |
+| 常用页估算 | 347.7 KB（356,000 字节，`font:check` 输出） |
+| 单个 DLC 分片上限 | 319,716 字节 |
+| 生成时间 | 2026-11-30T14:15:38.656Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。

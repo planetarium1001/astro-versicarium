@@ -6,6 +6,13 @@ import { buildFontCss, parseCssFontFaces } from './font/css.mjs';
 import { collectInputHashes, diffInputs } from './font/inputs.mjs';
 import { exists, formatBytes, readJson, readText, sha256File } from './font/io.mjs';
 import { MANIFEST_SCHEMA_VERSION, baseRangesForWeight, isFullyCovered } from './font/manifest.mjs';
+import {
+  TOOLCHAIN_INPUT_KEY,
+  collectFontToolchain,
+  compareToolchainInputs,
+  describeToolchainStatus,
+  formatToolchainSignature
+} from './font/python.mjs';
 import { findFaceOverlaps, toCodePoints } from './font/unicode-ranges.mjs';
 
 /* font:check：只读 manifest / 生成 CSS / public/fonts，不依赖源字体与 dist（可放进 CI 的 check 阶段）。
@@ -14,7 +21,9 @@ import { findFaceOverlaps, toCodePoints } from './font/unicode-ranges.mjs';
    - 同一 family/weight 下 base/DLC/latin face 的 unicode-range 精确互斥；
    - 服务 text 角色的 base face 覆盖 3500 常用字；
    - full 模式 DLC 覆盖 source cmap 全部 CJK（manifest 记录的 sourceCjkRanges）；
-   - manifest.inputs 与当前字符集/源清单/管线配置一致（过期提示重跑 font:build）。 */
+   - manifest.inputs 与当前字符集/源清单/管线配置一致（过期提示重跑 font:build）；
+   - manifest.inputs.pythonToolchain 与当前 fontTools/brotli 版本一致：版本变化会改变 WOFF2 字节
+     并让全部分片改名，所以必须报错解释；版本元数据缺失或本机没有 Python 环境只警告（CI 无 Python）。 */
 
 const errors = [];
 const warnings = [];
@@ -164,12 +173,19 @@ const checkDlcCompleteness = (manifest) => {
 
 const checkInputsFreshness = async (manifest) => {
   const current = await collectInputHashes();
-  const changed = diffInputs(manifest.inputs, current);
+  // pythonToolchain 由下面的 compareToolchainInputs 单独判定：本机没有 Python 时无法校验，不能当过期处理。
+  const changed = diffInputs(manifest.inputs, current).filter((key) => key !== TOOLCHAIN_INPUT_KEY);
   if (changed.length > 0) {
     addError(
       `字体资产已过期（变化项: ${changed.join(', ')}）：运行 npm run font:build 重新生成并提交产物`
     );
   }
+
+  const recorded = manifest.inputs?.[TOOLCHAIN_INPUT_KEY] ?? null;
+  const currentSignature = formatToolchainSignature(collectFontToolchain());
+  const verdict = describeToolchainStatus(compareToolchainInputs(recorded, currentSignature));
+  if (verdict.level === 'error') addError(verdict.message);
+  else if (verdict.level === 'warning') addWarning(verdict.message);
 };
 
 const main = async () => {

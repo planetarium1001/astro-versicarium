@@ -533,15 +533,24 @@ describe('ac-4 新建条目顺序落位失败的可见提示', () => {
   };
 
   it('新建成功但顺序写盘失败：响应带 orderWarning，且条目标记为已写入', async () => {
-    const { mkdir } = await import('node:fs/promises');
-    // 让 `_order.json` 变成一个目录：读被当作缺失，写必然失败（EISDIR）。
-    await mkdir(path.join(getTempRoot(), 'content', 'blog', '_order.json'), { recursive: true });
+    const { chmod, mkdir } = await import('node:fs/promises');
+    const blogRoot = path.join(getTempRoot(), 'content', 'blog');
+    // 预建条目目录（新建只检查主文件是否已存在），再把集合目录改成只读：
+    // 条目主文件写在条目子目录里（可写），而 `_order.json` 的临时文件要写进集合目录 → EACCES。
+    // 失败因此发生在「落位写盘」，不再依赖旧版「备份清理失败触发回滚」（ROB-04 修复后清理失败不再回滚）。
+    await mkdir(path.join(blogRoot, 'order-write-fails'), { recursive: true });
+    await chmod(blogRoot, 0o555);
 
-    const payload = await postCreate({
-      collection: 'blog',
-      entryId: 'order-write-fails',
-      frontmatter: blogFrontmatter()
-    });
+    let payload: Record<string, any>;
+    try {
+      payload = await postCreate({
+        collection: 'blog',
+        entryId: 'order-write-fails',
+        frontmatter: blogFrontmatter()
+      });
+    } finally {
+      await chmod(blogRoot, 0o755);
+    }
 
     // 新建本身不受影响。
     expect(payload.ok).toBe(true);

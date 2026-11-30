@@ -63,9 +63,10 @@ describe('admin-console/content-source-index', () => {
     await Promise.all([
       mkdir(path.join(tempRoot, 'content/blog'), { recursive: true }),
       mkdir(path.join(tempRoot, 'content/bits'), { recursive: true }),
-      mkdir(path.join(tempRoot, 'content/projects'), { recursive: true }),
-      mkdir(path.join(tempRoot, 'content/about'), { recursive: true })
+      mkdir(path.join(tempRoot, 'content/projects'), { recursive: true })
     ]);
+    // `content/about` 是固定页（`content/about/index.md`）：只在用例里用 writeContent 建。
+    // 目录存在但主文件缺失现在是 fail-closed 错误（不再返回空清单），fixture 不能预建空目录。
   });
 
   afterEach(async () => {

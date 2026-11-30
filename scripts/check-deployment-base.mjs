@@ -6,6 +6,9 @@
  *    已带 base，再经 createWithBase() 补一次会产出 /<base>/<base>/... 的 404 URL。
  * 2. 所有以 base 开头的本地 URL（去掉 query/hash）必须能映射到 dist 内文件；
  *    目录按 index.html 解析。
+ * 3. 站内根绝对 URL 必须带 base：子路径部署时 `/blog/x/` 这类漏补 base 的链接会指向
+ *    域名根（GitHub Pages 项目页 404）。只报「去掉前导 / 后能在 dist 里解析到产物」的
+ *    URL，避免把 `/` 之外的合法根绝对地址误判。
  *
  * 用法：
  *   node ./scripts/check-deployment-base.mjs
@@ -112,6 +115,82 @@ const collectDistFiles = (distDir) => {
   return files;
 };
 
+// 扫描缺 base 的站内根绝对 URL。只认三类真实承载链接的位置：
+// HTML 的 href/src/srcset、JSON 字符串值、CSS 的 url()。`data-*` 属性（客户端会自行
+// withBase）与 XML（sitemap 用绝对站点地址）不在扫描范围内，避免误报。
+const MISSING_BASE_EXTENSIONS = new Set(['.html', '.json', '.css']);
+
+const collectRootAbsoluteUrls = (filePath, content) => {
+  const extension = path.extname(filePath).toLowerCase();
+  const urls = new Set();
+
+  if (extension === '.json') {
+    const walk = (value) => {
+      if (typeof value === 'string') {
+        if (value.startsWith('/') && !value.startsWith('//')) urls.add(value);
+        return;
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) walk(item);
+        return;
+      }
+      if (value && typeof value === 'object') {
+        for (const item of Object.values(value)) walk(item);
+      }
+    };
+    try {
+      walk(JSON.parse(content));
+    } catch {
+      // 坏 JSON 由其他门禁负责；这里不重复报错。
+    }
+    return urls;
+  }
+
+  if (extension === '.css') {
+    for (const match of content.matchAll(/url\(\s*(['"]?)([^)"'\s]+)\1\s*\)/g)) urls.add(match[2]);
+    return urls;
+  }
+
+  for (const match of content.matchAll(/\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const value = match[1] ?? match[2] ?? '';
+    for (const part of value.split(/[\s,]+/)) {
+      if (part) urls.add(part);
+    }
+  }
+  for (const match of content.matchAll(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const candidate of (match[1] ?? match[2] ?? '').split(',')) {
+      const [url] = candidate.trim().split(/\s+/);
+      if (url) urls.add(url);
+    }
+  }
+  return urls;
+};
+
+const findMissingBaseUrls = (distDir, base) => {
+  const results = [];
+  const baseWithoutSlash = base === '/' ? '' : base.replace(/\/+$/, '');
+
+  for (const filePath of collectDistFiles(distDir)) {
+    if (!MISSING_BASE_EXTENSIONS.has(path.extname(filePath).toLowerCase())) continue;
+    const content = readFileSync(filePath, 'utf8');
+    const relativeFile = path.relative(distDir, filePath) || filePath;
+
+    for (const candidate of collectRootAbsoluteUrls(filePath, content)) {
+      const trimmed = candidate.trim();
+      if (!trimmed.startsWith('/') || trimmed.startsWith('//')) continue;
+      const withoutDecorations = stripDecorations(trimmed);
+      if (!withoutDecorations.startsWith('/')) continue;
+      // 带 base（含 base 自身）的 URL 交给已有的解析校验。
+      if (baseWithoutSlash && (withoutDecorations === baseWithoutSlash || withoutDecorations.startsWith(base))) continue;
+      if (baseWithoutSlash && withoutDecorations === baseWithoutSlash) continue;
+      if (!resolveCandidate(distDir, withoutDecorations)) continue;
+      results.push(`${relativeFile}: ${withoutDecorations}`);
+    }
+  }
+
+  return [...new Set(results)];
+};
+
 const findDuplicateBaseUrls = (content, base) => {
   if (base === '/') return [];
 
@@ -139,7 +218,7 @@ const findDuplicateBaseUrls = (content, base) => {
 
 /**
  * @param {{ base?: string, distDir?: string, quiet?: boolean }} [options]
- * @returns {Promise<{ ok: boolean, base: string, filesScanned: number, urlsChecked: number, duplicateUrls: string[], unresolvedUrls: string[] }>}
+ * @returns {Promise<{ ok: boolean, base: string, filesScanned: number, urlsChecked: number, duplicateUrls: string[], unresolvedUrls: string[], missingBaseUrls: string[] }>}
  */
 export const checkDeploymentBase = async (options = {}) => {
   const base = normalizeDeploymentBase(options.base ?? process.env.ASTRO_VERSICARIUM_BASE_PATH ?? '/');
@@ -185,7 +264,8 @@ export const checkDeploymentBase = async (options = {}) => {
     }
   }
 
-  const ok = duplicateUrls.length === 0 && unresolvedUrls.length === 0;
+  const missingBaseUrls = base === '/' ? [] : findMissingBaseUrls(distDir, base);
+  const ok = duplicateUrls.length === 0 && unresolvedUrls.length === 0 && missingBaseUrls.length === 0;
   if (!quiet) {
     console.log(`[check-deployment-base] base=${base}，扫描 ${files.length} 个产物文件、${urlsChecked} 个本地 URL`);
     if (duplicateUrls.length > 0) {
@@ -202,10 +282,17 @@ export const checkDeploymentBase = async (options = {}) => {
         console.error(`  ...另有 ${unresolvedUrls.length - MAX_REPORTED_PROBLEMS} 个未列出`);
       }
     }
-    if (ok) console.log('[check-deployment-base] OK：无重复 base，全部本地 URL 均可解析');
+    if (missingBaseUrls.length > 0) {
+      console.error(`[check-deployment-base] 发现 ${missingBaseUrls.length} 个站内 URL 缺部署 base（应为 ${base} 前缀）：`);
+      for (const item of missingBaseUrls.slice(0, MAX_REPORTED_PROBLEMS)) console.error(`  - ${item}`);
+      if (missingBaseUrls.length > MAX_REPORTED_PROBLEMS) {
+        console.error(`  ...另有 ${missingBaseUrls.length - MAX_REPORTED_PROBLEMS} 个未列出`);
+      }
+    }
+    if (ok) console.log('[check-deployment-base] OK：无重复 base，全部本地 URL 均可解析，站内 URL 均带 base');
   }
 
-  return { ok, base, filesScanned: files.length, urlsChecked, duplicateUrls, unresolvedUrls };
+  return { ok, base, filesScanned: files.length, urlsChecked, duplicateUrls, unresolvedUrls, missingBaseUrls };
 };
 
 const isDirectExecution = process.argv[1]

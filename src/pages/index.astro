@@ -57,7 +57,8 @@ const homeHeadCriticalCss = [
   --bg: #fffefc;
   --text: #292524;
   --muted: #57534e;
-  --faint: #a8a29e;
+  /* 与 global.css 的 --faint 一致（两套主题都满足 4.5:1）；改值后跑 check:home-critical-css 与 a11y 对比度测试 */
+  --faint: #6f6a64;
   --border: #e7e5e4;
   --accent: #b91c1c;
   --code-header-bg: #f2f2f0;
@@ -96,7 +97,7 @@ const homeHeadCriticalCss = [
   --bg: #1a1a1a;
   --text: #e5e5e5;
   --muted: #a3a3a3;
-  --faint: #737373;
+  --faint: #949494;
   --border: #333333;
   --accent: #f87171;
   --code-header-bg: #2a2a2a;
@@ -593,7 +594,7 @@ body[data-reading="immersive"] .reader-toggle .icon-book-open {
     --bg: #1a1a1a;
     --text: #e5e5e5;
     --muted: #a3a3a3;
-    --faint: #737373;
+    --faint: #949494;
     --border: #333333;
     --accent: #f87171;
     --code-header-bg: #2a2a2a;

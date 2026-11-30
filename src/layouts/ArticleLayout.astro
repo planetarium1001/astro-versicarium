@@ -192,8 +192,10 @@ const shouldShowMetaLine = articleMetaSettings.showDate
     ) : null}
     {hasToc ? (
       <script is:inline>
-        // 目录状态须在首绘前落到 <html>：手动收起过就保持收起，否则先按收起态渲染
-        // （data-toc-intro），由 article-toc.ts 撤掉后平滑展开；键名与 TOC_COLLAPSED_KEY 一致。
+        // 目录状态须在首绘前落到 <html>：手动收起过就保持收起，否则打入场态
+        // （data-toc-intro），由 article-toc.ts 撤掉属性后让目录淡入。
+        // 入场只做 opacity / visibility：列宽从一开始就是展开态，撤属性时不改布局（避免 CLS）；
+        // 键名与 TOC_COLLAPSED_KEY 一致。
         (() => {
           try {
             const root = document.documentElement;

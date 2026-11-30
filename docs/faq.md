@@ -7,7 +7,7 @@
 ## 端口被占用
 
 - 现象：`npm run dev` 提示端口已占用，页面打不开。
-- 原因：4321 端口被其他进程占着。
+- 原因：默认的 4321 端口被其他进程占着。
 - 做法：换一个端口 `npm run dev -- --port 4322`，或先关掉占用进程。
 
 ## 改了设置没生效
@@ -25,12 +25,12 @@
 ## 没填站点地址
 
 - 现象：分享图、订阅源与站点地图的地址不对，或 `npm run verify` 在产物检查一步失败。
-- 原因：没有设置 `SITE_URL`，构建退回占位地址。
-- 做法：构建与检查都带上 `SITE_URL=<SITE-URL>`，见[部署上线](deploy.md)。
+- 原因：没有设置 `SITE_URL`，构建回退占位地址且不注册站点地图。
+- 做法：构建与检查都带上 `SITE_URL=<SITE-URL>`，见[部署上线](deploy.md#站点地址与子目录)。
 
 ## Git Bash 改写了子目录路径
 
-- 现象：Windows 下子目录部署的链接多出盘符，或路径被替换。
+- 现象：Windows 下子目录部署的链接多出盘符，或命令直接报 `Invalid ASTRO_VERSICARIUM_BASE_PATH`。
 - 原因：Git Bash 把 `/blog/` 当成文件路径转换。
 - 做法：命令前加 `MSYS_NO_PATHCONV=1`。
 
@@ -56,7 +56,7 @@
 
 - 现象：标签页空白，直接打开图标地址却能显示图片。
 - 原因：代理、访问控制或人机验证把图标请求当成网页拦截。
-- 做法：放行图标路径，常见的是 `/favicon.ico` 与 `/images/site/` 开头的文件，再清缓存。
+- 做法：放行图标路径，常见的是 `/favicon.ico` 与以 `/images/site/` 开头的文件，再清缓存。
 
 ## 后台保存被拒绝
 
@@ -67,11 +67,17 @@
 ## 构建失败
 
 - 现象：`npm run build` 报错退出。
-- 原因：Node.js 版本过低、依赖没装全，或内容里有构建期错误。
+- 原因：Node.js 版本过低、依赖没装全，或内容里有构建期错误（例如日期格式非法、版本组 `slug` 不一致）。
 - 做法：确认 Node.js 22.12.0+，用 `npm ci` 重装依赖，按报错定位文件后重跑。
 
 ## verify 失败
 
 - 现象：`npm run verify` 中途失败。
-- 原因：缺站点地址、页面记录未更新，或产物检查与测试不通过。
-- 做法：带上 `SITE_URL` 重跑，按失败步骤的提示修，页面记录有变化时一起提交。
+- 原因：缺站点地址、页面快照未更新，或产物检查与测试不通过。
+- 做法：带上 `SITE_URL` 重跑，按失败步骤的提示修；`tests/fixtures/` 有变化时一起提交。
+
+## 字体重建失败
+
+- 现象：`npm run font:build` 提示缺少 Python 环境或 `fonttools`。
+- 原因：字体管线需要 Python 3 与 `fonttools`、`brotli`，系统自带的 `python3` 未必装好。
+- 做法：在仓库根建虚拟环境并装锁定版本——`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`，脚本会自动优先用 `.venv`；也可以显式传 `FONT_PYTHON=<PYTHON-PATH> npm run font:build`。

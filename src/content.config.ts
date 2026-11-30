@@ -128,13 +128,21 @@ const normalizeDateFields = (
     if (!updatedAt) return null;
   }
 
-  if (updatedAt && updatedAt.date.valueOf() < date.date.valueOf()) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'updatedAt must not be earlier than date'
-    });
-    return null;
+  if (updatedAt) {
+    // 「更新于」不能早于读者可见的任何一个时间点：锚点取 `date` 与 `publishedAt` 中较晚者。
+    // 只与 `date` 比较会放过「发布于 2026-11-20 / 更新于 2026-11-10」这类逆序，
+    // 页面（articleDateDisplay: both）与 RSS pubDate 会同时自相矛盾。
+    const anchor = publishedAt && publishedAt.date.valueOf() > date.date.valueOf()
+      ? { field: 'publishedAt', value: publishedAt.date.valueOf() }
+      : { field: 'date', value: date.date.valueOf() };
+    if (updatedAt.date.valueOf() < anchor.value) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['updatedAt'],
+        message: `updatedAt must not be earlier than ${anchor.field}`
+      });
+      return null;
+    }
   }
 
   return {

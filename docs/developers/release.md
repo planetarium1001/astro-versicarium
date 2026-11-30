@@ -2,13 +2,14 @@
 
 ## 范围
 
-本篇覆盖：版本策略与当前版本、关键文件与入口、Release Please 配置、数据流、Release 工作流、产物命名、发布清单、`theme.json` 基准、下载与校验。前置：能访问 GitHub 仓库并推送 `main`，部署分支见 [deploy.md](deploy.md)。
+本篇覆盖：版本策略、关键文件与入口、Release Please 配置、数据流、Release 工作流、产物命名、发布清单、`theme.json` 基准、下载与校验。前置：能访问 GitHub 仓库并推送 `main`，部署分支见 [deploy.md](deploy.md)。
 
-## 版本策略与当前版本
+## 版本策略
 
 - 仓库是 `private: true` 的模板仓库，不发布到 npm；版本号只用于标记兼容性、生成 `CHANGELOG.md` 与命名 Release 附件。
 - 主题使用 Semantic Versioning 的 `0.y.z` 方案：0.x 阶段把次版本留给破坏性变更，1.0.0 之前不承诺主版本稳定。
 - 四处保持同一个版本号：`package.json` 的 `version`、Git 标签（`v` 前缀）、`CHANGELOG.md` 的最新条目、`.release-please-manifest.json`。
+- 当前版本值不写进本页，以 `package.json` 的 `version` 与 `CHANGELOG.md` 最新条目为准。
 
 | 变更类型 | 版本位 | 示例 |
 | --- | --- | --- |
@@ -16,14 +17,6 @@
 | 向后兼容的功能 | 修订版本 | `0.1.0` → `0.1.1` |
 | 向后兼容的修复 | 修订版本 | `0.1.0` → `0.1.1` |
 
-| 位置 | 当前值 |
-| --- | --- |
-| `package.json` 的 `version` | `0.2.0` |
-| `.release-please-manifest.json` | `0.2.0` |
-| `CHANGELOG.md` 最新条目 | `0.2.0`（2026-11-09），前一条为 `0.1.0-rc.1`（2026-10-31） |
-| 版本标签 | 已发布：`v1.0.0-rc.1`、`v1.0.0-rc.2`；`v0.1.0-rc.1` 与 `v0.2.0` 标记后暂未发布，标签在正式发布时创建 |
-
-- 版本线：`0.1.0-rc.1` 是 0.x 的第一个候选版本并已发布；`0.2.0` 为当前标记版本（未发布）。`1.0.0-rc.x` 是旧版本线的历史标签，保留但不再推进。
 - 版本号里不写日期：日期不表达兼容性，提交时间由 Git 记录。
 
 ## 关键文件与入口
@@ -68,7 +61,7 @@
 
 - 工作流维护一个发布 PR，更新 `package.json` 的版本与 `CHANGELOG.md`；手动运行才执行，不随推送自动触发。
 - 预览候选的版本号、CHANGELOG 与 manifest 由维护者手动写入，不从发布 PR 产生。
-- 本次已把版本标记为 `0.2.0`（稳定号）但**未发布**：四种版本位置中的 `package.json`、`.release-please-manifest.json`、`CHANGELOG.md` 已更新，Git 标签留到正式发布时创建。正式发布稳定版前去掉 `versioning`、`prerelease`、`prerelease-type`，再创建 `v0.2.0` 标签；仓库里没有对应脚本。
+- 发布稳定版前去掉 `versioning`、`prerelease`、`prerelease-type`，再创建标签；仓库里没有对应脚本。
 
 ## 数据流
 
@@ -86,7 +79,7 @@
 `.github/workflows/release.yml` 由带 `tag` 输入的 `workflow_dispatch` 触发，权限为 `contents: write`：
 
 1. 检出输入标签对应的提交，`fetch-depth: 0`，标签名放进 `RELEASE_TAG`。
-2. 解析 Node 版本（`.nvmrc`，缺失回退 `22`），只用于读取 `package.json`。
+2. 解析 Node 版本（`.nvmrc`，缺失回退 `24`），只用于读取 `package.json`。
 3. 比较标签去掉 `v` 后的值与 `package.json` 的 `version`，不一致时该步骤失败，后续打包不会执行。
 4. 用 `gh release view` 确认该标签已有 GitHub Release，缺失时给出可读错误并退出。
 5. 用 `git archive --format=zip --prefix=astro-versicarium-<version>/` 打包，并用 `sha256sum` 生成 `SHA256SUMS`。
@@ -102,7 +95,7 @@
 
 | 资产 | 命名 |
 | --- | --- |
-| 标签 | `v<version>`，例如 `v0.2.0` |
+| 标签 | `v<version>` |
 | 模板压缩包 | `astro-versicarium-<version>.zip` |
 | 校验文件 | `SHA256SUMS` |
 | 解压目录 | `astro-versicarium-<version>/` |
@@ -110,17 +103,18 @@
 ## 发布清单
 
 1. 在 `main` 用 Conventional Commits 提交并推送，确认 CI 通过。
-2. 等 Release Please 打开或更新发布 PR，核对版本号、`CHANGELOG.md` 与文档中的版本引用；预览候选由维护者手动写入时跳过这一步。
-3. 合并发布 PR，或手动提交版本变更并创建 `v<version>` 标签。
-4. 创建并发布对应的 GitHub Release，等待 `release` 工作流完成，确认附件是模板压缩包与 `SHA256SUMS`。
-5. 在 `demo` 执行 `npm run theme:update -- --include-fonts`，按需再跑 `npm run font:build`；脚本会把 `theme.json` 的基准推进到新的 `main` 提交。
+2. 手动运行 Release Please，等它打开或更新发布 PR；预览候选由维护者手动写入时跳过这一步。
+3. 核对发布 PR 里的版本号、`CHANGELOG.md` 与文档中的版本引用，合并。
+4. 创建并发布对应的 GitHub Release，标签形如 `v<version>`，与 `package.json` 的 `version` 一致。
+5. 在 Actions 页面运行 `release` 工作流并填入同一个标签，确认附件是模板压缩包与 `SHA256SUMS`。
+6. 在 `demo` 执行 `npm run theme:update -- --include-fonts`，按需再跑 `npm run font:build`；脚本会把 `theme.json` 的基准推进到新的 `main` 提交。
 
 ## theme.json 基准
 
 - `theme.json` 的 `commit` 是 `theme:update` 的合并基准，不是版本号或标签。
 - 脚本启动时读取 `repository`、`branch`、`commit`，缺任一字段会报错（`scripts/theme-update.mjs` 的 `readManifest`）。
-- 当前 `main` 上 `theme.json` 的值仍是 `89fc493`，即旧版本线 `v1.0.0-rc.2` 标签指向的提交；0.x 版本线发布后再把它推进到新的发布提交。`demo` 的值由最近一次 `theme:update` 写入，随同步提交变化。
-- `main` 上的基准通常停在最近一次发布提交，之后的新提交不会自动推进它。
+- `main` 上的基准通常停在最近一次发布或同步提交，之后的新提交不会自动推进它。
+- `demo` 的值由最近一次 `theme:update` 写入，随同步提交变化。
 - 从仓库复制出的站点带着这个值开始第一次合并：从基准合并到主题最新提交，两者之间没有文件差异时内容不变，只更新基准。
 - 合并有冲突时脚本不写 `theme.json`，解决后重跑。
 
@@ -128,7 +122,7 @@
 
 | 改动 | 需要同步的位置 |
 | --- | --- |
-| 提升版本号 | `package.json`、`.release-please-manifest.json`、`CHANGELOG.md`、README 徽章与文档中引用的版本 |
+| 提升版本号 | `package.json`、`.release-please-manifest.json`、`CHANGELOG.md`，以及文档与 README 中引用的版本 |
 | 改变标签格式 | `release-please-config.json` 的 `include-v-in-tag`、`include-component-in-tag`，以及本页 |
 | 改变附件命名 | `release.yml` 的 `name` 变量、下载命令、产物命名表与使用文档 |
 | 改变发布流程 | `release-please.yml`、`release.yml`，以及 [deploy.md](deploy.md) 的工作流表 |
@@ -137,7 +131,7 @@
 ## 下载与校验
 
 ```bash
-VERSION=0.2.0
+VERSION=<VERSION>
 BASE="https://github.com/planetarium1001/astro-versicarium/releases/download/v${VERSION}"
 curl -LO "${BASE}/astro-versicarium-${VERSION}.zip"
 curl -LO "${BASE}/SHA256SUMS"
@@ -146,15 +140,16 @@ unzip "astro-versicarium-${VERSION}.zip"
 cd "astro-versicarium-${VERSION}" && npm ci
 ```
 
+- `<VERSION>` 换成 `package.json` 里对应的版本号，与标签去掉 `v` 后的值一致。
 - 校验失败时不要解压使用，重新下载并核对 `SHA256SUMS` 中的文件名与下载文件名。
-- 压缩包没有 `.git`，作为自有站点使用前按 [仓库 README](../../README.md) 的获取模板步骤初始化仓库。
-- 发布后确认附件时，在能访问 GitHub 的环境执行 `gh release view v0.2.0`；这一步依赖网络与登录状态，不在仓库内校验。
-- 本地核对版本链：
+- 压缩包没有 `.git`，作为自有站点使用前按 [README](../../README.md) 的获取主题步骤初始化仓库。
+- 发布后确认附件时，在能访问 GitHub 的环境执行 `gh release view v<VERSION>`；这一步依赖网络与登录状态，不在仓库内校验。
+
+本地核对版本链：
 
 ```bash
 node -p "require('./package.json').version"
 cat .release-please-manifest.json
 git tag -l
-git rev-list -n1 v0.2.0
 npm run ci
 ```

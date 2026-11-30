@@ -7,10 +7,10 @@
 ## 派生关系与许可
 
 - 主题派生自 [cxro/astro-whono](https://github.com/cxro/astro-whono)，保留 MIT 许可与版权声明。
-- `LICENSE` 的版权行是 `Copyright (c) 2026 cxro` 与 `Copyright (c) 2026 Planetarium (modifications)`，MIT 条文未改。
-- 仓库提交历史保留了 cxro 的原始提交（从 `66ded04`，2026-01-17 起），此后由本仓库维护。
+- `LICENSE` 的版权行是本仓库与原作者的署名，MIT 条文未改。
+- 仓库提交历史保留了 cxro 的原始提交，此后由本仓库维护。
 - 内容模型、后台、字体与发布流程按本仓库代码演进，集合名、路由与设置结构以本仓库为准。
-- 部分兼容名称仍在使用：部署子路径变量已改名为 `ASTRO_VERSICARIUM_BASE_PATH`，旧名 `ASTRO_WHONO_BASE_PATH` 全仓 0 处读取；`ASTRO_WHONO_*` 下的对象存储与冒烟测试变量是代码实际读取的名字。
+- 部分兼容名称仍在使用：部署子路径变量已改名为 `ASTRO_VERSICARIUM_BASE_PATH`；`ASTRO_WHONO_*` 下的对象存储与冒烟测试变量是代码实际读取的名字。
 
 ## 无上游可跟踪
 
@@ -27,7 +27,7 @@
 {
   "repository": "https://github.com/planetarium1001/astro-versicarium",
   "branch": "main",
-  "commit": "89fc493"
+  "commit": "<BASE-COMMIT>"
 }
 ```
 
@@ -51,7 +51,7 @@
 
 ## 站点自有路径
 
-`SITE_OWNED_PREFIXES`（`scripts/theme-update.mjs:24`）：
+`SITE_OWNED_PREFIXES`（`scripts/theme-update.mjs`）：
 
 | 前缀 | 含义 |
 | --- | --- |
@@ -67,10 +67,9 @@
 生成的字体样式表按模式识别（`src/styles/fonts[.<分层>].generated.css`），不逐个列文件名，新增字体分层时无需同步清单。
 
 - 命中任一清单的文件在同步时只列入报告，不覆盖站点版本。
-- `--include-fonts` 放行 `THEME_FONT_PATHS` 列出的路径（`public/fonts/` 与 `tools/` 下的字体清单文件），
-  以及 `isThemeFontPath` 里按模式识别的生成字体样式表——后者不在 `THEME_FONT_PATHS` 数组中。
+- `--include-fonts` 放行 `THEME_FONT_PATHS` 列出的路径（`public/fonts/` 与 `tools/` 下的字体清单文件），以及按模式识别的生成字体样式表——后者不在 `THEME_FONT_PATHS` 数组中。
 - 这些文件在 `--include-fonts` 下不再被当作站点自有路径；`SITE_OWNED_FILES` 与其余前缀仍然跳过。
-- 字体产物是一个原子单元：生成的字体 CSS 里的 `url()` 指向 `public/fonts/` 下带内容哈希的分片，清单在 `tools/`。三者必须同源，只换 CSS 不换字体文件会让引用 404，因此字体 CSS 与字体资产同进同出——普通站点整套保留自己的，演示站带 `--include-fonts` 时整套取主题版本。
+- 字体产物是一个原子单元：生成的字体 CSS 里的 `url()` 指向 `public/fonts/` 下带内容哈希的分片，清单在 `tools/`。三者必须同源，只换 CSS 不换字体文件会让引用 404，因此字体 CSS 与字体资产同进同出。
 - `content/` 的目录名来自 `CONTENT_ROOT`，修改内容根时要同步更新脚本里的路径判断。
 
 ## 失败行为

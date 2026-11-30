@@ -107,7 +107,8 @@ const adminSidebarRoutes = ADMIN_ROUTES.map((route) => {
 });
 ---
 
-<aside id="site-sidebar" class="sidebar">
+{/* 侧栏是 complementary 地标：命名后读屏的地标列表里能认出它；主导航的 landmark 在 SidebarPublicNav。 */}
+<aside id="site-sidebar" class="sidebar" aria-label="站点侧栏">
   <a class="sidebar__title sidebar__title--site" href={homeHref} aria-label={siteTitleLabel}>
     <div class="sidebar__title-text" set:html={siteTitleHtml} />
   </a>

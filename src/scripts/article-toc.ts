@@ -402,13 +402,14 @@ const initArticleToc = () => {
   flashByHash();
   window.addEventListener('hashchange', flashByHash);
 
-  /* 首屏入场：head 内联脚本先按收起态渲染，绘制完成后撤掉并展开。 */
+  /* 首屏入场：head 内联脚本先给 <html> 打入场态（只隐藏标题与列表），绘制完成后撤掉属性淡入。
+     入场不参与列宽（见 article-toc.css 的 data-toc-intro 说明），撤属性不改布局，
+     因此这里不需要再等一帧重新校准高亮。 */
   if (rootEl.dataset.tocIntro === 'true') {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         window.setTimeout(() => {
           delete rootEl.dataset.tocIntro;
-          window.setTimeout(requestUpdate, 600);
         }, 600);
       });
     });

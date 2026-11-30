@@ -7,15 +7,16 @@
 ## 改站点设置
 
 - 改哪些文件
-  - `src/data/settings/site.json`：标题、描述、时区、页脚
+  - `src/data/settings/site.json`：标题、描述、时区、页脚、备案、社交链接、站点图标
   - `src/data/settings/shell.json`：侧栏站点名、导航
-  - `src/data/settings/home.json`：首页导语与主图
-  - `src/data/settings/page.json`：列表页标题与分页
-  - `src/data/settings/ui.json`：排版、条目版本、条目系列、浏览数据、阅读模式
+  - `src/data/settings/home.json`：首页导语与 hero
+  - `src/data/settings/page.json`：列表页标题、分页、订阅源、动态默认作者
+  - `src/data/settings/ui.json`：文章元信息、卡片日期、排版、条目版本、条目系列、代码显示、浮动操作列、浏览数据
 - 注意
-  - 八组设置与文件的对应见 [facts.md](facts.md)。
+  - 八组设置与文件的对应见 [facts.md](facts.md#设置文件与八组设置)。
   - 默认值与校验在 `src/lib/theme-settings.ts`，非法值会被修补并产生诊断。
   - 开发环境改完刷新即可；生产构建缓存解析结果，需要重新构建。
+  - 换字体、换图标源图后要重启 `npm run dev`。
 - 验证
   - `npm run check`
   - `npm run dev` 后查看对应页面
@@ -24,21 +25,22 @@
 ## 加一条内容
 
 - 改哪些文件
-  - 博客：`content/blog/<YYYY-MM-DD>-<SLUG>/index.md`
+  - 文章：`content/blog/<YYYY-MM-DD>-<SLUG>/index.md`
   - 动态：`content/bits/<YYYY-MM-DD>-<SLUG>/index.md`，或用 `npm run new:bit` 生成草稿
   - 开发日志：`content/devlog/<PROJECT>/<YYYY-MM-DD>-<SLUG>/index.md`
   - 项目：最新版 `content/projects/<SLUG>/index.md`，历史版 `content/projects/<YYYY-MM-DD>-<SLUG>/index.md`
   - 关于页：`content/about/index.md`，固定单页
 - 注意
   - 目录名以 `YYYY-MM-DD` 开头，`<SLUG>` 换成地址标识，`<PROJECT>` 换成项目目录名。
-  - 开发日志的文件开头需要 `project`；博客可带 `versionGroup`、`versionLabel` 等版本线字段，也可带 `series`、`seriesName`、`seriesOrder` 系列字段。
+  - 开发日志的 frontmatter 需要 `project`；文章可带 `versionGroup`、`versionLabel` 等版本组字段，也可带 `series`、`seriesName`、`seriesOrder` 系列字段。
   - 条目主文件顺序：`index.md` → 目录内唯一 `.md` → 唯一标了 `entry: true` 的文件。
   - 图片与附件放条目目录的 `images/`、`files/`、`assets/`，不要放进 `public/`。
+  - 改内容后必须重跑 `npm run font:build`，否则 `check:font-charset` 会红。
 - 验证
   - `npm run check`
   - `npm run check:image-references`
   - `npm run build`
-- 文件开头的字段与正文写法见[内容与写作](../content.md)。
+- 字段与正文写法见[内容与写作](../content.md)。
 
 ## 改样式
 
@@ -75,12 +77,12 @@
 ## 改字体
 
 - 改哪些文件
-  - `src/data/settings/ui.json` 的 `typography`：四个字体角色
+  - `src/data/settings/ui.json` 的 `typography` 与 `fontCoverage`：四个字体角色与覆盖策略
   - `src/lib/fonts/registry.ts`：可选字体与注册
   - 生成物：`public/fonts/`、两个字体 CSS、`tools/font-manifest.json` 与字符集文件
 - 注意
   - 重建用 `npm run font:build`，顺序是拉取、字符集、构建、角色、子集、再构建。
-  - 字体管线需要 Python，解释器路径用 `FONT_PYTHON` 指定。
+  - 字体管线需要 Python 3 与 `fonttools`、`brotli`，解释器路径用 `FONT_PYTHON` 指定。
   - CI 不运行 `font:build`，字体资产必须由维护者提交。
   - 换字体后要重启 `npm run dev` 才会生效。
 - 验证
@@ -91,15 +93,16 @@
 ## 发版
 
 - 改哪些文件
-  - `package.json`：版本号，由 Release Please 维护
-  - `CHANGELOG.md`：由 Release Please 生成
+  - `package.json`：版本号
+  - `CHANGELOG.md`：变更记录
+  - `.release-please-manifest.json`：Release Please 读取的当前版本
   - `theme.json`：站点合并基准
 - 注意
-  - 稳定版的版本号与 `CHANGELOG.md` 由 Release Please 生成；预览候选（如 `0.1.0-rc.x`）由维护者手动写入。
-  - 标签形如 `v0.2.0`；创建 Release 后手动运行 `release.yml` 打包模板 zip 与 `SHA256SUMS`。
-  - `theme.json` 的 `commit` 是站点合并基准，发版时同步为发布提交。
+  - 稳定版由 Release Please 打开发布 PR；预览候选（如 `0.1.0-rc.x`）由维护者手动写入。
+  - 标签形如 `v<version>`；创建 Release 后手动运行 `release.yml` 打包模板 zip 与 `SHA256SUMS`。
+  - `theme.json` 的 `commit` 是站点合并基准，发版后同步为发布提交。
 - 验证
-  - `SITE_URL=https://example.com npm run verify`
+  - `SITE_URL=https://planetarium1001.github.io npm run verify`
   - `npm run check:subpath`
 - 工作流与产物命名见[版本与发布](../developers/release.md)。
 
@@ -119,7 +122,7 @@
   - 冲突按文件报告，需要手工处理后重新运行。
 - 验证
   - `npm run check`
-  - `SITE_URL=https://example.com npm run verify`
+  - `SITE_URL=https://planetarium1001.github.io npm run verify`
 - 步骤与冲突处理见[主题更新](../update.md)。
 
 ## 改后台设置字段

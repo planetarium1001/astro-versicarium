@@ -47,7 +47,7 @@ describe('首页导语 tag 入口的选项表', () => {
 });
 
 describe('首页导语 #标签 链接与首屏标题', () => {
-  it('#归档标签 / #博客标签 用站内标签红，且不覆盖全局链接色', async () => {
+  it('#归档标签 / #博客标签 用站内标签色，且不覆盖全局链接色', async () => {
     const [page, css] = await Promise.all([
       read('src/pages/index.astro'),
       read('src/styles/home.css')
@@ -55,12 +55,14 @@ describe('首页导语 #标签 链接与首屏标题', () => {
 
     // 两个入口（分支里的两处锚点）都挂专用类，样式只落在导语链接上
     expect(page.match(/class="intro__tag-link"/g)).toHaveLength(2);
-    expect(css).not.toMatch(/^a\s*\{[^}]*color:\s*#d34/m);
+    expect(css).not.toMatch(/^a\s*\{[^}]*color:\s*var\(--accent\)/m);
+    // 标签色不再硬编码（旧值 #d34：亮 4.50:1、暗 3.84:1），跟随主题强调色；注释里的来历说明不算
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#d34/i);
 
     const tagLink = /\.intro__tag-link\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(tagLink, '需要 .intro__tag-link 规则').not.toBe('');
-    // 与 .bit-tag--normal 的标签红一致
-    expect(tagLink).toMatch(/color:\s*#d34/);
+    // 与 .bit-tag--normal / .meta-line .tag 一样用 --accent（亮 6.42:1 / 暗 6.29:1）
+    expect(tagLink).toMatch(/color:\s*var\(--accent\)/);
     // 无类名链接的悬停下划线由 global.css 提供；命中类名后在这里补回
     expect(tagLink).toMatch(/border-bottom:\s*1px solid transparent/);
     expect(css).toMatch(/\.intro__tag-link:hover\s*\{[^}]*border-bottom-color:\s*currentColor/);

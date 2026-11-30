@@ -15,7 +15,7 @@ import {
   type SiteFaviconSlot
 } from '../utils/format';
 import { DEFAULT_SITE_FAVICON, GENERATED_SITE_FAVICON } from '../utils/favicon-defaults';
-import { isValidIanaTimeZone } from '../utils/timezone';
+import { resolveSiteTimezone } from '../utils/site-timezone';
 import {
   DEFAULT_ENTRY_SERIES_MODE,
   DEFAULT_ENTRY_SERIES_ORDER,
@@ -88,7 +88,8 @@ import {
 } from './admin-console/theme-shared';
 import { isRecord } from './is-record';
 
-type SettingSource = 'new' | 'legacy' | 'default';
+/** 设置项来源；`env` 只用于被环境变量覆盖的项（当前仅 `SITE_TIMEZONE`）。 */
+type SettingSource = 'new' | 'legacy' | 'default' | 'env';
 
 export type SidebarNavId = 'blog' | 'projects' | 'bits' | 'devlog' | 'archive' | 'about';
 export type HeroPresetId = 'default' | 'none';
@@ -857,9 +858,27 @@ const asLocale = (value: unknown): string | undefined => {
   return next && ADMIN_LOCALE_RE.test(next) ? next : undefined;
 };
 
-const asTimezone = (value: unknown): string | undefined => {
-  const next = asNonEmptyString(value);
-  return next && isValidIanaTimeZone(next) ? next : undefined;
+/**
+ * 站点时区与 `src/utils/site-timezone.ts` 的 `resolveSiteTimezone` 同一优先级（ARCH-03）：
+ * `SITE_TIMEZONE` > `site.json` 的 `timezone` > 默认值。
+ * 否则「构建期解析日期用环境变量、后台设置页读 site.json」会得到两套时区，同一篇内容被解释成不同时刻。
+ */
+const resolveSiteTimezoneSetting = (
+  siteJsonTimezone: unknown
+): { value: string; source: SettingSource } => {
+  const resolved = resolveSiteTimezone({
+    envTimezone: process.env.SITE_TIMEZONE ?? null,
+    siteJsonTimezone,
+    fallback: DEFAULT_SITE.timezone
+  });
+  return {
+    value: resolved.timezone,
+    source: resolved.source === 'env'
+      ? 'env'
+      : resolved.source === 'site-json'
+        ? 'new'
+        : 'default'
+  };
 };
 
 const asArticleDateDisplayMode = (value: unknown): ArticleDateDisplayMode | undefined => {
@@ -1533,11 +1552,7 @@ export const getThemeSettings = (): ThemeSettingsResolved => {
     undefined,
     DEFAULT_SITE.defaultLocale
   );
-  const timezone = resolveValue(
-    asTimezone(siteJson?.timezone),
-    undefined,
-    DEFAULT_SITE.timezone
-  );
+  const timezone = resolveSiteTimezoneSetting(siteJson?.timezone);
   const footerCopyright = resolveValue(
     asNonEmptyString(siteFooterJson?.copyright),
     LEGACY_FOOTER_COPYRIGHT,

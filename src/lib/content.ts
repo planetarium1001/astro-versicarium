@@ -19,10 +19,9 @@ import {
   applyContentOrder,
   hasContentOrderKeys,
   resolveContentOrderKey,
-  type ContentOrderCollection,
-  type ContentOrderDoc
+  type ContentOrderCollection
 } from './content-order';
-import { readContentOrderDocFile } from './content-entry-files';
+import { readContentOrderDocFile, type ContentOrderDocFileRead } from './content-entry-files';
 import { deriveEntryDescription, renderEntryBody } from './entry-body';
 import {
   buildProjectGroups,
@@ -106,11 +105,14 @@ const orderBlogVersions = (a: BlogEntry, b: BlogEntry): number => {
 
 /**
  * 手工顺序表（`_order.json`）的读取入口：页面、后台与测试共用。
- * 文件缺失或损坏时返回空表（= 现状的日期序），不会抛错。
+ *
+ * 返回 `doc` 与 `status`：只有 `status === 'ok'` 才能应用顺序。坏 JSON / `schema` 不匹配 /
+ * 字段类型错误时 `status` 为 `invalid`，此时 `doc` 里可能还留着解析出来的 `pinned`/`order`，
+ * 调用方必须回退日期序（这也正是控制台警告与 `docs/content.md` 的承诺）。
  */
 export const getContentOrderDoc = async (
   collection: ContentOrderCollection
-): Promise<ContentOrderDoc> => (await readContentOrderDocFile(collection)).doc;
+): Promise<ContentOrderDocFileRead> => readContentOrderDocFile(collection);
 
 /** blog 列表项的排序单元：一个版本组一个键，组内按日期倒序（即输入次序）。 */
 const BLOG_ORDER_ACCESSOR = {
@@ -166,14 +168,14 @@ export const getVisibleProjectGroups = async (
 
 /**
  * 按 `content/projects/_order.json` 排好序的项目分组：`/projects/` 与后台项目列表共用。
- * 顺序表缺失或损坏时保持日期倒序（现状）。
+ * 顺序表缺失、损坏或整份不可用时保持日期倒序（现状）。
  */
 export const getOrderedVisibleProjectGroups = async (
   options: AnchorListQueryOptions = {}
 ): Promise<ProjectGroup<ProjectsEntry>[]> => {
   const groups = await getVisibleProjectGroups(options);
-  const doc = await getContentOrderDoc('projects');
-  if (!hasContentOrderKeys(doc)) return groups;
+  const { doc, status } = await getContentOrderDoc('projects');
+  if (status !== 'ok' || !hasContentOrderKeys(doc)) return groups;
   return applyContentOrder(groups, doc, PROJECT_ORDER_ACCESSOR).ordered;
 };
 
@@ -395,9 +397,10 @@ export async function getVisibleBlogListItems(
 
   // `/blog/`、首页与 `/blog/index.json` 共享同一份手工顺序；
   // `/archive/`、RSS、sitemap 走 `getVisibleblogs`，仍按日期序（见 docs/content.md）。
-  // 空表 / 缺失 = 完全保持现状（含版本组成员按日期散布的原样），不做多余重排。
-  const doc = await getContentOrderDoc('blog');
-  if (!hasContentOrderKeys(doc)) return items;
+  // 空表 / 缺失 = 完全保持现状（含版本组成员按日期散布的原样），不做多余重排；
+  // 坏 JSON / 坏 schema / 字段类型错误（status 非 ok）同样回退日期序。
+  const { doc, status } = await getContentOrderDoc('blog');
+  if (status !== 'ok' || !hasContentOrderKeys(doc)) return items;
   return applyContentOrder(items, doc, BLOG_ORDER_ACCESSOR).ordered;
 }
 

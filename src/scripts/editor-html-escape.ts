@@ -25,3 +25,31 @@ export const escapeHtmlAttribute = (value: string): string =>
 /** 文本与属性混用：额外转义单引号，覆盖单引号包裹属性的场景。 */
 export const escapeHtmlQuoted = (value: string): string =>
   escapeHtmlAttribute(value).replace(/'/g, '&#39;');
+
+/**
+ * `<script type="application/json">` 内容：`JSON.stringify` 之后再转义一层 HTML 不变量。
+ *
+ * `JSON.stringify` 只保证「是合法 JSON」，不保证「放进 script 元素里安全」：
+ * - `</script>`（任意大小写、可夹空白）会让解析器提前闭合脚本块，后面的内容变成 HTML；
+ * - `<!--` 会让 script data 解析器进入注释转义态，可被用来吞掉真正的收尾标签；
+ * - U+2028 / U+2029 在 JSON 里允许裸写，但在内联 JS 上下文里是行终止符；
+ * - `&` 虽然不参与 script data 解析，一并转义可避免内容被复制到其它 HTML 上下文时二次解释。
+ *
+ * 统一改写成 `\uXXXX` 后仍是等价 JSON，消费端 `JSON.parse` 读回来与原文逐字符一致，
+ * 所以这是「只加约束、不改语义」的防线。
+ */
+const HTML_UNSAFE_JSON_RE = /[<>&\u2028\u2029]/g;
+
+const toUnicodeEscape = (char: string): string =>
+  `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+
+export const escapeInlineJson = (value: unknown): string => {
+  // 声明上 JSON.stringify 返回 string，运行时对 undefined / 函数 / symbol 会是 undefined。
+  const json = JSON.stringify(value) as string | undefined;
+  if (json === undefined) {
+    throw new TypeError(
+      'escapeInlineJson 只接受可 JSON 序列化的值：内联到 <script type="application/json"> 的内容不能是 undefined。'
+    );
+  }
+  return json.replace(HTML_UNSAFE_JSON_RE, toUnicodeEscape);
+};

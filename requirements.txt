@@ -1,0 +1,17 @@
+# font:build / font:subset 的 Python 依赖（scripts/font/font_ops.py 用 fontTools + brotli 生成 WOFF2）。
+#
+# 用法（项目内 .venv 是 scripts/font/python.mjs 的第一优先解释器）：
+#   python3 -m venv .venv
+#   .venv/bin/python -m pip install -r requirements.txt
+#   npm run font:build
+#
+# 为什么精确锁定版本：
+#   1) fontTools/brotli 版本不同会改变 WOFF2 字节，导致 public/fonts 下全部分片改名（116 个文件）；
+#   2) fontTools/brotli 版本会写进 tools/font-manifest.json 的 inputs.pythonToolchain，
+#      npm run font:check 比对不一致时直接失败并提示重跑 font:build；
+#   3) 升级任何一个版本都必须重跑 npm run font:build 并提交全部字体产物。
+#
+# 不用 fonttools[woff] extra：该 extra 会额外拉入 zopfli（只影响 WOFF 压缩，本项目只产出 WOFF2），
+# 多一个未锁定版本会让可复现性重新变差；WOFF2 的 brotli 依赖在这里显式锁定。
+fonttools==4.59.0
+brotli==1.1.0

@@ -67,6 +67,39 @@ describe('font/roles', () => {
     expect(merged.frequency.get('的')).toBe(2);
   });
 
+  it('normalizes build-clock text so meta charset does not drift with build minute', () => {
+    // P1：admin 概览的 Last Build 把 new Date() 渲染进文本；构建时刻的分钟/小时含某个
+    // 快照缺失的数字时，font:coverage --strict 会间歇性变红。标记 data-font-role-clock
+    // 的节点在采样时把数字换成 0–9 全集，分隔符保留。
+    const clockHtml = `<!doctype html><html><body>
+      <time data-font-role-clock>2026-11-30 21:57</time>
+    </body></html>`;
+    const clock = extract(clockHtml);
+    const clockMeta = setToSortedString(clock.meta);
+    for (const digit of '0123456789') expect(clockMeta).toContain(digit);
+    // 分隔符来自真实文本格式，仍应进入字符集（时刻格式变化能反映出来）。
+    expect(clockMeta).toContain('-');
+    expect(clockMeta).toContain(':');
+    // 空格不属于可见字符断言范围：采样与真实文本一致地忽略换行/制表，保留普通空格。
+    // text 是并集，必须同样覆盖数字。
+    for (const digit of '0123456789') expect(setToSortedString(clock.text)).toContain(digit);
+
+    // 非构建时刻的 <time>（内容日期）仍按真实文本采样，不做数字归一化。
+    const contentTime = extract('<!doctype html><html><body><time>2026-10-01</time></body></html>');
+    const contentMeta = setToSortedString(contentTime.meta);
+    expect(contentMeta).toContain('6');
+    expect(contentMeta).not.toContain('7');
+  });
+
+  it('keeps the admin overview Last Build item marked as the clock role source', () => {
+    const page = readFileSync(path.join(process.cwd(), 'src/pages/admin/index.astro'), 'utf8');
+    // 采样端只认 data-font-role-clock；页面模板必须把它接到 dateTime 的 <time> 上，
+    // 否则修复会被一次模板改动静默回退。
+    expect(page).toContain('data-font-role-clock');
+    expect(page).toMatch(/<time[\s\S]{0,200}data-font-role-clock/);
+    expect(page).toContain('fontRoleClock');
+  });
+
   it('keeps centralized selectors in sync with CSS font usage', () => {
     const cssFiles = [
       'src/styles/global.css',

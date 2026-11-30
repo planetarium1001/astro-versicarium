@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getArchiveRows } from '../../lib/archive';
 import { getSeriesTagKey } from '../../lib/blog-series';
 import { getThemeSettings } from '../../lib/theme-settings';
+import { applyPublicBaseToIndexItems } from '../../lib/content-index-base';
 
 /**
  * `/archive/index.json` 覆盖 blog + projects + devlog 三个集合，
@@ -59,7 +60,10 @@ export const GET: APIRoute = async () => {
     ? 'no-store'
     : 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400';
 
-  return new Response(JSON.stringify(index), {
+  // 与 /blog/index.json 同一口径：公开 JSON 里的站内 href 一律补部署 base。
+  const basedIndex = applyPublicBaseToIndexItems(index, import.meta.env.BASE_URL ?? '/');
+
+  return new Response(JSON.stringify(basedIndex), {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cacheControl

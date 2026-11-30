@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
   ADMIN_JSON_HEADERS,
-  createAdminWriteQueue,
   readAdminJsonRequestBody,
   validateAdminJsonWriteRequest
 } from '../../../../lib/admin-console/admin-api';
@@ -14,7 +13,6 @@ import {
 import { isRecord } from '../../../../lib/is-record';
 
 const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const withLock = createAdminWriteQueue();
 
 // 静态构建按 GET 预渲染每个路由；补上与其它接口一致的 404 壳，
 // 避免 router 告警与 4KB HTML 404 fallback。POST 的 DEV/TEST 守卫不变。
@@ -64,25 +62,25 @@ export const POST: APIRoute = async ({ request, url }) => {
     });
   }
 
-  return withLock(async () => {
-    try {
-      const result = await runAdminMediaBatch({ action, items });
-      return new Response(JSON.stringify({ ok: result.ok, result }, null, 2), {
-        status: 200,
-        headers: ADMIN_JSON_HEADERS
-      });
-    } catch (error) {
-      if (error instanceof AdminMediaBatchError) {
-        return new Response(JSON.stringify({ ok: false, errors: [error.message], code: error.code }, null, 2), {
-          status: error.status,
-          headers: ADMIN_JSON_HEADERS
-        });
-      }
-      const message = error instanceof Error ? error.message : '批量操作失败';
-      return new Response(JSON.stringify({ ok: false, errors: [message] }, null, 2), {
-        status: 500,
+  // 逐个文件串行、整体在内容写锁内完成：锁与内容保存共用（见 media-batch.ts），
+  // 这里不再自建队列，避免两条队列各写一份 content/**。
+  try {
+    const result = await runAdminMediaBatch({ action, items });
+    return new Response(JSON.stringify({ ok: result.ok, result }, null, 2), {
+      status: 200,
+      headers: ADMIN_JSON_HEADERS
+    });
+  } catch (error) {
+    if (error instanceof AdminMediaBatchError) {
+      return new Response(JSON.stringify({ ok: false, errors: [error.message], code: error.code }, null, 2), {
+        status: error.status,
         headers: ADMIN_JSON_HEADERS
       });
     }
-  });
+    const message = error instanceof Error ? error.message : '批量操作失败';
+    return new Response(JSON.stringify({ ok: false, errors: [message] }, null, 2), {
+      status: 500,
+      headers: ADMIN_JSON_HEADERS
+    });
+  }
 };

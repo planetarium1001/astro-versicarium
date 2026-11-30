@@ -1,6 +1,6 @@
 {
   "name": "astro-versicarium",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "license": "MIT",
   "description": "面向开发者的极简 Astro 写作主题：文章、项目版本、开发日志与动态共用同一套内容结构。",
@@ -40,6 +40,7 @@
     "check:image-references": "node ./scripts/check-image-references.mjs",
     "check:touch-targets": "node ./scripts/check-touch-targets.mjs",
     "check:doc-contracts": "node ./scripts/check-doc-contracts.mjs",
+    "check:perf-budget": "node ./scripts/check-perf-budget.mjs",
     "check:layout-geometry": "node ./scripts/check-layout-geometry.mjs",
     "check:viewport-overflow": "node ./scripts/check-viewport-overflow.mjs",
     "test:fixtures": "node ./scripts/refresh-client-test-fixtures.mjs",

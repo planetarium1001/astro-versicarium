@@ -23,13 +23,20 @@ import {
   isFullyCovered
 } from './font/manifest.mjs';
 import { buildFacesFromResult, buildFontPlan, groupFacesByWeight } from './font/plan.mjs';
-import { runFontOps } from './font/python.mjs';
+import {
+  TOOLCHAIN_INPUT_KEY,
+  collectFontToolchain,
+  formatToolchainSignature,
+  runFontOps
+} from './font/python.mjs';
 import { findFaceOverlaps, toRanges } from './font/unicode-ranges.mjs';
 
 /* font:subset：按角色字符集 + 源字体生成 base/DLC WOFF2、CSS 与字体清单。
    前置：tools/font-sources.json（font:fetch）、tools/charset-common.txt（font:charset）、
    tools/charset-roles.json（font:roles，需要 dist）。
-   staging：先删 public/fonts/base|dlc 再生成，避免旧哈希文件残留。 */
+   staging：先删 public/fonts/base|dlc 再生成，避免旧哈希文件残留。
+   manifest.inputs 记录字符集/源清单/管线配置哈希与 fontTools/brotli 版本（pythonToolchain），
+   后者由 font:check 校验：版本变了 WOFF2 字节就变，116 个分片会全部改名。 */
 
 const args = new Set(process.argv.slice(2));
 const PLAN_ONLY = args.has('--plan-only');
@@ -206,6 +213,9 @@ const main = async () => {
 
   let effectivePlan = plan;
   let result;
+  /* 生成这版分片实际用的 fontTools/brotli 版本：写进 manifest.inputs 供 font:check 比对。
+     版本不同会改变 WOFF2 字节（全部分片改名），所以它必须和字符集哈希一样参与过期检测。 */
+  let toolchain = null;
   if (FROM_RESULT) {
     try {
       effectivePlan = await readJson(planPath);
@@ -217,18 +227,31 @@ const main = async () => {
       );
     }
     console.log('[font:subset] --from-result: 复用已有字体分片，只重建 CSS / manifest / stamp');
+    // 复用旧分片时不跑 font_ops.py，仍要记录当前环境的版本；
+    // 若与上一版清单记录的版本不同，旧分片字节可能已与新版本不一致，显式告警而不是静默改写清单。
+    toolchain = collectFontToolchain();
+    const previousManifest = await readJson(PATHS.fontManifest).catch(() => null);
+    const recorded = previousManifest?.inputs?.[TOOLCHAIN_INPUT_KEY] ?? null;
+    const currentSignature = formatToolchainSignature(toolchain);
+    if (recorded && currentSignature && recorded !== currentSignature) {
+      console.warn(
+        `[font:subset] warning: --from-result 复用旧分片，但当前工具链（${currentSignature}）` +
+          `与清单记录的 ${recorded} 不同；分片字节可能已不一致，需要时完整重跑 npm run font:subset。`
+      );
+    }
   } else {
     await removeDir(PATHS.baseFonts);
     await removeDir(PATHS.dlcFonts);
     await ensureDir(PATHS.baseFonts);
     await ensureDir(PATHS.dlcFonts);
-    const { elapsedMs, python } = runFontOps({
+    const run = runFontOps({
       fontOpsPath: PATHS.fontOps,
       planPath,
       resultPath,
       cwd: process.cwd()
     });
-    console.log(`[font:subset] font_ops.py 完成：${python}，耗时 ${(elapsedMs / 1000).toFixed(1)}s`);
+    toolchain = run.toolchain;
+    console.log(`[font:subset] font_ops.py 完成：${run.python}，耗时 ${(run.elapsedMs / 1000).toFixed(1)}s`);
     result = await readJson(resultPath);
   }
 
@@ -241,7 +264,10 @@ const main = async () => {
     fail('字体分片校验失败，未写入 CSS/manifest。');
   }
 
-  const inputs = await collectInputHashes();
+  const inputs = {
+    ...(await collectInputHashes()),
+    [TOOLCHAIN_INPUT_KEY]: formatToolchainSignature(toolchain)
+  };
   const manifest = buildManifest({
     faces,
     plan: effectivePlan,
@@ -269,6 +295,9 @@ const main = async () => {
   );
   console.log(`- CSS: ${path.relative(process.cwd(), PATHS.baseCss)} / ${path.relative(process.cwd(), PATHS.dlcCss)}`);
   console.log(`- manifest: ${path.relative(process.cwd(), PATHS.fontManifest)}`);
+  console.log(
+    `- ${TOOLCHAIN_INPUT_KEY}: ${inputs[TOOLCHAIN_INPUT_KEY] ?? '未探测到（font:check 会提示版本元数据缺失）'}`
+  );
 
   // --clean-legacy 只清理 public/fonts 顶层的历史扁平 woff2 残留，默认保留；当前仓库已无此类文件。
   if (args.has('--clean-legacy')) {

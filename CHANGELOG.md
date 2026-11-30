@@ -6,6 +6,52 @@
 
 暂无未发布变更。
 
+## [0.2.2] - 2026-11-30
+
+一次可复核的质量收口：7 维加权审计与 12 路并行深度审计、P0/P1 修复、README 与 `docs/**` 全量重写、示例内容文案重写、历史缓存清理。没有公开端信息架构、`--accent` 与版式变化。
+
+### Added
+
+- **性能预算门禁**：新增 `scripts/check-perf-budget.mjs` 与 `npm run check:perf-budget`，只读 `dist/` 断言 HTML / JS / CSS / 字体 / 资源槽位 / 整体体积，`dist` 缺失或陈旧时给出明确提示并非 0 退出。阈值按 0.2.1 实测基线加余量，默认不并入 `verify`，先观察一轮。
+- **sitemap 过滤抽成可测模块**：`src/lib/sitemap-blog-filter.mjs` 承载「只保留最新版博客 URL」的过滤逻辑，`astro.config.mjs` 的构建钩子改调它，配套单测覆盖 `base === '/'` 与子路径部署两种形态。
+- **字体管线可复现**：新增 `requirements.txt` 锁定 `fonttools` / `brotli` 版本；`font:subset` 把工具链版本写进 `manifest.inputs`，`font:check` 对版本变化报错、对元数据缺失只警告。
+- 公开 JSON 索引补部署 base：`/blog/index.json`、`/archive/index.json` 的 `href` / `latestHref` 在子路径部署时带前缀，此前只有 HTML 链接是正确口径。
+
+### Changed
+
+- **README 与 `docs/**` 全量重写**：1 篇 README + 22 篇文档；命令、路径、配置键、字体数字与生成物逐条对照代码核实，补 0.2.1 已交付的列表视觉、排序入口收敛与品牌图链路，并记录 `check:doc-contracts` 缺失的命令行。
+- **示例内容文案重写**：`content/**` 的 22 个条目统一语气与事实口径；示例项目与「主题介绍」版本组的版本号同步到当前版本；集合结构、字段语义与公开地址未变。字体分片随新字符集重建。
+- **列表排序入口收敛（0.2.1 起）**：只保留「默认顺序 / 发布日期 / 标题」三态与系列成员的拖动＋保存；「调整系列顺序 / 撤销 / 保存系列顺序」已整组移除，`content/blog/_series-order.json` 不再读写。
+- **子路径部署守卫**：`scripts/check-deployment-base.mjs` 新增「缺部署 base 的站内 URL」检测（HTML `href` / `src` / `srcset`、JSON 字符串、CSS `url()`），修掉此前 `base=/astro-versicarium/` 构建里 18 条链接漏检、门禁仍判 OK 的问题。
+- **文章页目录入场不再改布局**：目录列从第一帧就是最终宽度，入场只做淡入与把手形变，不再用「先收起再展开」的列宽过渡（消除首屏布局位移）；点击收起 / 展开与阅读模式过渡不变。
+- **DLC 字体按需加载**：`ui.fontCoverage = 'full'` 时不再无条件加载 `fonts.dlc.generated.css`——构建期按内容字符集判断，当前示例内容不需要任何 DLC 分片，因此不输出该样式表（每页少约 138 KB / gzip 41 KB 首屏 CSS）；将来内容出现生僻字时才输出，且不加 `rel=preload`。
+- **媒体 / 图片改名只改自己的条目**：裸相对引用（`images/x.png`）的批量替换收敛到来源条目作用域，命中其它条目的同名引用时跳过并在结果里回报 `skipped` / `skippedReferences`，不再跨条目改坏图片引用。
+- **后台写盘行为收紧**：媒体 / 图片改名进入与内容保存同一把写锁并事务化（失败回滚）；`images/rename` 补同源与 JSON 写校验（415 / 403 / 400）；`projects` / `devlog` 保存改为按站点时区写回日期原文，时间点未变时不再重写 `date`、不再无意义刷新 `updatedAt` / `updateCount`；`SITE_TIMEZONE` 在编辑器与浏览器快照侧同样生效。
+- **次要文字与标签色达到 WCAG AA**：`--faint` 两套主题的对比度从 2.50:1 / 3.67:1 提到 5.31:1 / 5.74:1，标签色 `#d34` 改用 `var(--accent)`；主导航补 `<nav aria-label="站点导航">` landmark（视觉不变）。
+
+### Fixed
+
+- **子路径部署下 sitemap 丢光全部博客 URL**：sitemap 过滤钩子用「剥掉 base 的路径」去比对「已补 base 的 `/blog/index.json` href」，永远不命中，把每条 `/blog/<slug>/` 当旧版本删掉。现在两侧统一到无 base 站点路径后比对（实测 `base=/astro-versicarium/`：修复前 sitemap 里 0 条博客 URL，修复后 7 条最新版全部保留、仅删 dated 别名）。
+- **字体覆盖门禁的构建时刻漂移**：admin 概览的 `Last Build` 把构建墙钟渲进页面文本并采样进 meta 角色，字符集随「小时 / 分钟」里的数字漂移，`npm run verify` 的 `font:coverage --strict` 因此间歇性报「meta 新增 1 字: 7」。现在该时刻节点带 `data-font-role-clock`，采样时把数字归一为 0–9 全集，快照不再随构建时刻变化。
+- **公开 JSON 索引在子路径部署下指向域名根**：`/blog/index.json`、`/archive/index.json` 的站内 `href` 缺少部署 base，下游消费方会拿到错误链接。
+- **归档页内联 JSON 可被标签文案突破**：`<script type="application/json">` 的内容改为经 `escapeInlineJson` 序列化（`<`、`>`、`&`、U+2028/2029 转成 `\uXXXX`），标签里写 `</script>` 或 `<!--` 不再能提前闭合脚本块；现有内容输出逐字节不变。
+- **frontmatter 切分不再 fail-open**：BOM、混合行尾、关闭标记无尾换行三种边界不再把整篇判成「无 frontmatter」或写出 `---正文`；写回保留原文行尾，并在写回前做「还能切回来 + 正文逐字节保留 + YAML 合法」的自校验，不满足即拒绝写入。
+- **多文件写盘事务回滚不再丢文件**：备份清理移出提交 `try` 并用 `allSettled`；回滚只对「备份仍存在」的操作删新文件，避免「备份已删 + 新文件被删 → 新旧两版都没了」。
+- **集合清单读取失败不再伪装成空集合**：`listAdminCollectionSourceFiles` 不再吞异常返回 `[]`；否则后台列表会静默变空，保存顺序时把 `_order.json` 的置顶与手排次序清空。
+- **`_order.json` 坏 schema 真正回退日期序**：`schema` 不匹配、顶层字段类型错误或 JSON 坏掉时，残留的 `pinned` / `order` 不再生效，公开端与后台一致按日期排序（键级问题仍只忽略该键）；警告文案按「整份不可用」与「可局部自愈」分两档。
+- **`updatedAt` 不再能早于发布日期**：校验改为与 `date`、`publishedAt` 中较晚者比较，避免文章页与 RSS 出现「更新于」早于「发布于」。
+- **草稿条目的附件不再进构建产物**：构建期复制附件时跳过 `draft: true` 条目，草稿 PDF / zip 不会被直接下载（开发中间件行为不变）。
+
+### Known issues
+
+- `npm audit --omit=dev` 仍报 22 个漏洞（2 critical / 18 high / 2 low），集中在 astro 工具链，当前依赖版本下 `No fix available`；修复需跨大版本升级并联网更新锁文件，留待单独排期（复现命令：`npm run audit:prod`）。
+- 结构性重构留待后续版本：`src/scripts/admin-content/order-mode.ts`（约 2,900 行、单闭包 2,000 行）、`src/lib/theme-settings.ts`（约 2,500 行）等巨型模块拆分，21 个后台 endpoint 的 404 / DEV 守卫 / JSON 样板去重，字体管线增量与并行化，CI 三次完整构建收敛。本轮只记录不重构，避免发布提交里混入大范围行为风险。
+- `tools/fonts-src/`（约 240 MB）与 `.tools/`（Playwright、npm 缓存）是本机离线工作资产，不进仓库、不随主题发布。
+
+### Removed
+
+- 仓库内构建缓存与死资产：`dist/`、`.astro/`、`.DS_Store`、无引用的 `src/assets/brand-mark.svg` 与 `src/components/Icon.astro`（857 行、零导入）、可取回的 `public/images/site/` 生成缓存；仓库外历史备份与旧仓快照（约 819 MB）经确认后删除。
+
 ## [0.2.1] - 2026-11-30
 
 以作者设计的圆形徽章为唯一品牌源图，接入站点图标、作者头像、分享图与首页 hero；同时把 0.2.1 线的内容系列与列表几何改动一并收进本版。
@@ -15,7 +61,7 @@
 - **品牌图换成作者设计的圆形徽章**：唯一视觉源 `public/images/brand/versicarium-logo.png`（801×801 RGBA，不做重编码）。favicon 家族（16/32 PNG、16/32/48 三帧 ICO、180 apple-touch、192/512 PWA 与 manifest）、`favicon.svg`（内嵌 64px PNG base64，不超过 32KB，`<head>` 同时保留 PNG 兜底）、作者头像 `public/author/avatar.png`、分享图 `public/og-default.png` 与首页 hero 全部由它派生；旧的 GitHub Primer 便签本图标退役。
 - **分享图有默认回退**：`BaseLayout` 在没有页面级 `ogImage` 时回退站点默认 `/og-default.png`，只有配置 `SITE_URL` 才输出绝对地址；`og:image:alt` 与 `twitter:image:alt` 回退站点描述。此前没有任何页面输出 `og:image`。
 - 新增 `scripts/brand-images.mjs`：分享图与首页 hero 从源图可重跑，文字在脚本内栅格化成 PNG（交付物里没有 `<text>`），生成记录写在 `tools/brand-images.json`。
-- **0.2.1：内容系列可展开、可独立排序**。系列带默认折叠，展开后显示成员行（重复行没有复选框，不进入批量选择）；系列内拖动只写成员 `seriesOrder`，每组有「保存次序 / 撤销」；系列段头的「调整系列顺序」开关把系列条的次序写入独立 `content/blog/_series-order.json`，不影响 `_order.json` 的全局文章次序。
+- **0.2.1：内容系列可展开、可独立排序**。系列带默认折叠，展开后显示成员行（重复行没有复选框，不进入批量选择）；系列内拖动只改页面次序，每个系列带底部用「保存次序 / 撤销」显式写回成员 `seriesOrder`；系列之间的手工排序在本版内收敛下线（见 Changed），也不影响 `_order.json` 的全局文章次序。
 - 后台行内元信息统一成一套胶囊：系列写「系列名 · 第 N/M 篇」，版本写「版本号 · 第 N/M 版 · 最新/历史」（版本序号按 `versionOrder` / 日期升序），另有「置顶」「草稿」。三个分组的组头同构为「名称 + 稳定键 + 条目数 + 排序依据」，「版本组：」这类类型前缀不再出现在条目行内。
 - 拖拽排序补上跟手动效：按下把手立刻进入拖拽态（不再误选中文字），被拖行浮起跟随指针、原位留空标出落点，兄弟行按 FLIP 滑入新位置；系统开启「减弱动态效果」时改为直接落位。
 - 内容系列小节改为显式保存：拖动只改页面次序，组内「保存次序 / 撤销」控件点下去才写 `seriesOrder`，只 PATCH 次序有变化的成员；`?series=` 系列视图用同一套控件。
@@ -33,15 +79,6 @@
 - 版本组段明确不可拖动，组头写明「按版本顺序（date → versionOrder）」；排序模式与系列保存统一为「拖动只改本地、点保存才写盘」，保存回写不再整表重排导致页面抖动。
 - 修复展开分组后每行的「更多」面板同时绘制、遮挡条目数的问题；390px 窄屏下条目标题改为独占一行，不再被压成两三个字。
 
-### Fixed
-
-- **置顶在列表里是假生效**：`filterAdminContentItems` 在默认分支无条件按日期重排，把 `_order.json` 的「置顶 → 手工次序」整段丢弃（写盘成功、行不动，公开端已变）。现在排序是**三态**（`默认顺序` / `发布日期` / `标题`，三态都写进 URL），默认顺序直接消费 `_order.json`；只有显式 `?sort=recent` 才按日期重排。
-- 新建条目在顺序表已被写满时会掉到列表末尾：现在按发布日期**自动插入** `_order.json` 的正确位次；写盘失败会在新建弹窗里可见提示，不再只留服务端日志。
-- 开发日志编辑页「修改信息」弹窗打不开：`$derived(<工厂函数>)` 让值变成函数本身，combobox 触发 `findIndex is not a function` 并使整页空白；改为 `$derived.by`。
-- 折叠分组的「未保存」徽标在折叠后与保存入口分离（有徽标、点不到保存）：系列段不再用折叠容器承载，列表里因此不存在该状态。
-
-### Changed
-
 - 列表分组换成**两套语法**：独立文章 / 版本组是分区（版本组可折叠、组头吸顶并带「最新 v2.0 · 2026-11-25 · 草稿」摘要），内容系列是投影（一行索引带：名称 · 稳定键 · 篇数/最新日期/草稿数 · 「调整阅读次序」）。同一篇文章不再渲染两次（`?collection=blog` 行数 21 → 14）。
 - 排序依据说明从「每个组头重复」上提为「每段一次」；组头名称 12 → 13px 并收紧行高，组头高度仍是 40.25px。
 - 列表几何归一：日期列固定 64px、标题列单值化（改前 8 个 x 值 / 日期列 3 档抖动 4.37px）、成员行缩进归零、分组竖线删除、行高统一 40px、560px 断点组头不折行。
@@ -49,6 +86,13 @@
 - 信息弹窗：宽度 860 → 960px、组体 2 轨 → 6 轨按值定宽、双列空洞 2 处 → 0、字段标签行高 1.75 → 1.3、页脚 91.64 → 54px、publish 分组用 `:empty` 收起；全展开内容高 1628 → 1282px。
 - 地基 token：新增 `--admin-text-muted`（改前被引用 13 次、0 次定义，12 处 `color` 静默失效）；结构线收敛为两档并达到 3:1 对比度（`--admin-border-strong` 由 2.16:1 改为 3.11:1）。
 - 门禁：`check:touch-targets` 新增后台 `.admin-content-*` 交互目标（改前零命中；后台样式只在 DEV 加载、不进构建产物，因此从源样式按真实顺序解析）；新增 `check:doc-contracts` 校验本文与 `docs/admin.md` 的关键行为仍在。
+
+### Fixed
+
+- **置顶在列表里是假生效**：`filterAdminContentItems` 在默认分支无条件按日期重排，把 `_order.json` 的「置顶 → 手工次序」整段丢弃（写盘成功、行不动，公开端已变）。现在排序是**三态**（`默认顺序` / `发布日期` / `标题`，三态都写进 URL），默认顺序直接消费 `_order.json`；只有显式 `?sort=recent` 才按日期重排。
+- 新建条目在顺序表已被写满时会掉到列表末尾：现在按发布日期**自动插入** `_order.json` 的正确位次；写盘失败会在新建弹窗里可见提示，不再只留服务端日志。
+- 开发日志编辑页「修改信息」弹窗打不开：`$derived(<工厂函数>)` 让值变成函数本身，combobox 触发 `findIndex is not a function` 并使整页空白；改为 `$derived.by`。
+- 折叠分组的「未保存」徽标在折叠后与保存入口分离（有徽标、点不到保存）：系列段不再用折叠容器承载，列表里因此不存在该状态。
 
 ## [0.2.0] - 2026-11-09
 

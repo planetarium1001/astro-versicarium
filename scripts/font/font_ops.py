@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """fontTools 构建助手：可变字体实例化 + 按目标字节切分 + WOFF2 输出。
 
-调用方：scripts/font-subset.mjs
-  /tmp/dsh-fontenv/bin/python scripts/font/font_ops.py --plan plan.json --out result.json
+调用方：scripts/font-subset.mjs（解释器由 scripts/font/python.mjs 按
+「项目内 .venv → FONT_PYTHON → PATH 里的 python3」探测，依赖版本锁在仓库根 requirements.txt）
+  .venv/bin/python scripts/font/font_ops.py --plan plan.json --out result.json
 
 职责边界：
 - Node 端（plan.mjs）决定「哪些字、按什么顺序、目标多少字节、写到哪」；
 - 本脚本负责实测字节、拟合 core、切分 mid/meta/display/DLC、输出 WOFF2 与每块的精确 cmap；
-- 精确 cmap 回传后由 Node 生成 unicode-range / manifest，保证声明范围 == 实际覆盖。
+- 精确 cmap 回传后由 Node 生成 unicode-range / manifest，保证声明范围 == 实际覆盖；
+- 结果里回传实际使用的 fontTools/brotli/Python 版本（toolchain），与 manifest.inputs 的
+  pythonToolchain 互相印证：版本变了 WOFF2 字节就变，116 个分片会全部改名。
 
 stdout/stderr：进度写 stderr；结果写 --out 指定的 JSON 文件。
 """
@@ -21,6 +24,7 @@ import os
 import sys
 import time
 
+import fontTools
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -28,7 +32,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 try:
     import brotli  # noqa: F401  # WOFF2 压缩依赖
 except ImportError:  # pragma: no cover - 环境缺失时给出明确错误
-    sys.stderr.write("[font_ops] 缺少 brotli：请安装 fonttools[woff] 或 pip install brotli\n")
+    sys.stderr.write("[font_ops] 缺少 brotli：请安装 brotli 或 pip install -r requirements.txt\n")
     raise
 
 START_TIME = time.time()
@@ -37,6 +41,32 @@ START_TIME = time.time()
 def log(message):
     sys.stderr.write(f"[font_ops] {message}\n")
     sys.stderr.flush()
+
+
+def toolchain_report():
+    """记录实际使用的 fontTools/brotli/Python 版本（写进 result.json 供排查与对照 manifest）。"""
+    try:
+        from importlib import metadata
+    except Exception:  # pragma: no cover - 3.8 之前的兜底
+        metadata = None
+
+    def version_of(module, dist_name):
+        if metadata is not None:
+            try:
+                return metadata.version(dist_name)
+            except Exception:
+                pass
+        for attribute in ("__version__", "version"):
+            value = getattr(module, attribute, None)
+            if isinstance(value, str):
+                return value
+        return None
+
+    return {
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "fontTools": version_of(fontTools, "fonttools"),
+        "brotli": version_of(brotli, "brotli"),
+    }
 
 
 def hash_bytes(data):
@@ -377,7 +407,13 @@ def main():
         plan = json.load(handle)
 
     builder = Builder(plan)
+    toolchain = toolchain_report()
+    log(
+        f"toolchain: python={toolchain['python']} fontTools={toolchain['fontTools']} "
+        f"brotli={toolchain['brotli']}"
+    )
     result = {
+        "toolchain": toolchain,
         "sources": {
             key: {
                 "key": key,

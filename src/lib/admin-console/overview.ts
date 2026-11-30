@@ -120,6 +120,11 @@ type AdminOverviewSystemStatusItem = {
   label: string;
   value: string;
   dateTime?: string;
+  /**
+   * 值来自构建墙钟（Last Build）。字体角色采样用 `data-font-role-clock` 标记它，
+   * 把数字归一成 0–9 全集，避免 `font:coverage --strict` 随构建时刻漂移。
+   */
+  fontRoleClock?: boolean;
 };
 
 type AdminOverviewSystemStatus = {
@@ -482,7 +487,8 @@ const buildAdminOverviewSystemStatus = (
         key: 'lastBuild',
         label: 'Last Build',
         value: formatBuildDateLabel(buildDate),
-        dateTime: buildDateTime
+        dateTime: buildDateTime,
+        fontRoleClock: true
       }
     ]
   };

@@ -403,8 +403,9 @@
   display: inline-block;
 }
 
+/* 标签红跟随主题强调色：硬编码 #d34 在暗色只有 3.84:1，--accent 亮 6.42:1 / 暗 6.29:1。 */
 .bit-tag--normal {
-  color: #d34;
+  color: var(--accent);
 }
 
 .bit-tag--place {

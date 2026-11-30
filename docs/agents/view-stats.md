@@ -52,7 +52,7 @@
 
 ## 接入点
 
-- `src/scripts/view-stats.ts` 当前是空模块，只有 `export {}` 与注释。
+- `src/scripts/view-stats.ts` 当前是空模块，只有注释与 `export {}`。
 - 仓库内没有统计服务实现，也没有取数请求。
 - 取数逻辑写在这个文件里，通过 `src/lib/view-stats.ts` 的 API 写入槽位。
 - 不改槽位组件与样式；隐藏、间距与分隔符由主题控制。
@@ -62,13 +62,13 @@
 
 | 字段 | 作用 | 默认 |
 |---|---|---|
-| `showPv`、`showUv` | 是否渲染浏览量、访客数槽位 | `false`，随仓库的 `ui.json` 已开启 |
+| `showPv`、`showUv` | 是否渲染浏览量、访客数槽位 | `false`；仓库自带的 `ui.json` 已开启 |
 | `pvLabel`、`uvLabel` | 数字前缀，最多 8 个字符 | 浏览、访客 |
 | `onArticleMeta` | 文章页元信息行显示 | `true` |
 | `onIndexPages` | 列表页页脚显示 | `true` |
 
 - 默认值在 `src/lib/theme-settings.ts` 的 `DEFAULT_UI.viewStats`。
-- 字段说明与后台操作见[主题设置](../settings.md)。
+- 字段说明与后台操作见[主题设置](../settings.md#浏览数据)。
 
 ## 数字格式
 
