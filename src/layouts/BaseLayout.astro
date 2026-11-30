@@ -7,7 +7,7 @@ import globalStylesHref from '../styles/global.css?url';
 import fontsDlcHref from '../styles/fonts.dlc.generated.css?url';
 import { hasSiteUrl } from '../../site.config.mjs';
 import { createWithBase } from '../utils/format';
-import { resolveOgImageUrl } from '../utils/og-image';
+import { resolveOgImageAltText, resolveOgImageWithDefault } from '../utils/og-image';
 import {
   ADMIN_DEFAULT_SIDEBAR_NAV_MODE_STORAGE_KEY,
   ADMIN_SHOW_TOP_NAV_STORAGE_KEY,
@@ -128,10 +128,9 @@ const canonical = (hasSiteUrl && Astro.site)
   : null;
 // og:image 需要绝对地址：外链原样返回；站内路径补部署 base 后再按站点 origin 绝对化。
 // 未配置 SITE_URL 时拿不到 origin，此时不输出 og:image，twitter card 回落到 summary。
-// 未传 image 的页面不输出 og:image；只有显式配置了 ogImage 的页面才有分享图。
-const ogImage = (hasSiteUrl && Astro.site && image)
-  ? resolveOgImageUrl(image, base, Astro.site)
-  : null;
+// 未传 image 的页面用站点默认分享图；alt 显式优先，否则回退站点 description。
+const ogImage = resolveOgImageWithDefault(image, base, hasSiteUrl ? Astro.site : null);
+const ogImageAltText = resolveOgImageAltText(ogImageAlt, metaDescription);
 const faviconLinks = getSiteFaviconLinks(settings.site.favicon);
 const bodyClassNames = typeof bodyClass === 'string' ? bodyClass.split(/\s+/).filter(Boolean) : [];
 const isAdminPage = bodyClassNames.includes('admin-page');
@@ -308,12 +307,12 @@ const adminUiPrefsScriptHref = isDevAdminPage
     {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:type" content={ogType} />
     {ogImage && <meta property="og:image" content={ogImage} />}
-    {ogImage && ogImageAlt && <meta property="og:image:alt" content={ogImageAlt} />}
+    {ogImage && ogImageAltText && <meta property="og:image:alt" content={ogImageAltText} />}
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
     <meta name="twitter:title" content={fullTitle} />
     {metaDescription && <meta name="twitter:description" content={metaDescription} />}
     {ogImage && <meta name="twitter:image" content={ogImage} />}
-    {ogImage && ogImageAlt && <meta name="twitter:image:alt" content={ogImageAlt} />}
+    {ogImage && ogImageAltText && <meta name="twitter:image:alt" content={ogImageAltText} />}
     {
       deferGlobalStyles ? (
         <>

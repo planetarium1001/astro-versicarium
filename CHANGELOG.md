@@ -4,8 +4,17 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.2.1] - 2026-11-30
+
+以作者设计的圆形徽章为唯一品牌源图，接入站点图标、作者头像、分享图与首页 hero；同时把 0.2.1 线的内容系列与列表几何改动一并收进本版。
+
 ### Added
 
+- **品牌图换成作者设计的圆形徽章**：唯一视觉源 `public/images/brand/versicarium-logo.png`（801×801 RGBA，不做重编码）。favicon 家族（16/32 PNG、16/32/48 三帧 ICO、180 apple-touch、192/512 PWA 与 manifest）、`favicon.svg`（内嵌 64px PNG base64，不超过 32KB，`<head>` 同时保留 PNG 兜底）、作者头像 `public/author/avatar.png`、分享图 `public/og-default.png` 与首页 hero 全部由它派生；旧的 GitHub Primer 便签本图标退役。
+- **分享图有默认回退**：`BaseLayout` 在没有页面级 `ogImage` 时回退站点默认 `/og-default.png`，只有配置 `SITE_URL` 才输出绝对地址；`og:image:alt` 与 `twitter:image:alt` 回退站点描述。此前没有任何页面输出 `og:image`。
+- 新增 `scripts/brand-images.mjs`：分享图与首页 hero 从源图可重跑，文字在脚本内栅格化成 PNG（交付物里没有 `<text>`），生成记录写在 `tools/brand-images.json`。
 - **0.2.1：内容系列可展开、可独立排序**。系列带默认折叠，展开后显示成员行（重复行没有复选框，不进入批量选择）；系列内拖动只写成员 `seriesOrder`，每组有「保存次序 / 撤销」；系列段头的「调整系列顺序」开关把系列条的次序写入独立 `content/blog/_series-order.json`，不影响 `_order.json` 的全局文章次序。
 - 后台行内元信息统一成一套胶囊：系列写「系列名 · 第 N/M 篇」，版本写「版本号 · 第 N/M 版 · 最新/历史」（版本序号按 `versionOrder` / 日期升序），另有「置顶」「草稿」。三个分组的组头同构为「名称 + 稳定键 + 条目数 + 排序依据」，「版本组：」这类类型前缀不再出现在条目行内。
 - 拖拽排序补上跟手动效：按下把手立刻进入拖拽态（不再误选中文字），被拖行浮起跟随指针、原位留空标出落点，兄弟行按 FLIP 滑入新位置；系统开启「减弱动态效果」时改为直接落位。
@@ -14,6 +23,8 @@
 
 ### Changed
 
+- **0.2.1：站点图标生成链改成从品牌源图原生生成**：生成器优先取 `public/images/brand/versicarium-logo.png`，16/32/180/192/512 不再从 32px 放大；`<head>` 增加 16×16 标签页链接，`generated/favicon.ico` 死产物停止生成，两处 apple-touch 统一为同一张不透明暖白图（根 `/apple-touch-icon.png` 为准），根 `/favicon.ico` 由生成器重写（生成记录 `rootIco:true`）。
+- 作者头像从矢量模板图形改为品牌徽章：`public/author/avatar.png`（256×256，暖白实底），`site.config.mjs`、`page.json` 的动态默认作者与示例内容同步；`public/author/avatar.svg` 删除。
 - **0.2.1：列表去掉 3 处 7 条 1px 重分隔线**（段头下边线、版本组头上边线、置顶行下边线；其中 2 处叠成 2px），改为「段间留白 + 高对比段头 + 浅面色组容器 + 行虚线」的三套语法；置顶行用额外缩进表达归属。内容系列由「一行索引带」改为可展开的系列带，保留索引带信息与「调整阅读次序」入口。
 - 后台与文档的术语统一：`versionGroup` 的中文名由「版本线」改为「版本组」（`docs/content.md` 保留一句旧称说明）；`blog` 内容区在后台由「博客」改为「文章」，`devlog` 由「更新」改为「开发日志」；`versionOrder`、`seriesOrder` 与新增的 `projectOrder` 三个次序字段的标签直接写明方向（越大越新 / 越小越靠前 / 越小越靠前）。字段名、frontmatter 键与公开路由均未变。
 - 后台文案收敛到单一来源 `src/lib/admin-console/content-copy.ts`：集合名、字段中文名、次序方向短语与排序模式字面量不再在多个模块各写一份。

@@ -1356,3 +1356,23 @@ describe('主题台：文章元信息按语义分组', () => {
     expect(section).not.toContain('列表卡片日期');
   });
 });
+
+describe('分享图：未传 image 的页面回退站点默认 og:image', () => {
+  it('BaseLayout 用共享纯函数解析分享图与 alt，不再只看显式 image', async () => {
+    const layout = await read(BASE_LAYOUT_ASTRO);
+
+    // 只扫描关键调用与常量来源，不锁整段模板：模板结构以后还能改。
+    expect(layout).toContain("from '../utils/og-image'");
+    expect(layout).toContain('resolveOgImageWithDefault(');
+    expect(layout).toMatch(/resolveOgImageWithDefault\(\s*image,/);
+    // 没有 SITE_URL 时纯函数拿到的站点 origin 必须是 null（不输出相对地址的 og:image）
+    expect(layout).toMatch(/resolveOgImageWithDefault\([^)]*hasSiteUrl\s*\?\s*Astro\.site\s*:\s*null/);
+    // alt 回退站点描述（显式 ogImageAlt 优先）也走纯函数
+    expect(layout).toContain('resolveOgImageAltText(');
+    expect(layout).toMatch(/resolveOgImageAltText\(\s*ogImageAlt,\s*metaDescription\s*\)/);
+    // 两个 alt 位都必须用回退后的值，且 og:image 存在时才输出
+    expect(layout).toContain('content={ogImageAltText}');
+    expect(layout).toMatch(/\{ogImage && ogImageAltText && <meta property="og:image:alt"/);
+    expect(layout).toMatch(/\{ogImage && ogImageAltText && <meta name="twitter:image:alt"/);
+  });
+});

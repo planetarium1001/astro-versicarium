@@ -13,6 +13,19 @@ export const FAVICON_DEFAULT_PATHS = {
 /** 生成目录，相对项目根目录。 */
 export const FAVICON_GENERATED_DIR = path.join('public', 'images', 'site', 'generated');
 
+/**
+ * 品牌源图：仓库里落位的唯一视觉母图（801×801 RGBA）。
+ *
+ * 存在时它优先于 `site.json` 的 favicon 槽位，保证 favicon / ICO / PWA / 头像
+ * 都从同一张母图原生派生，而不是先缩到 32px 再放大。下游站没有这张图时
+ * 解析顺序与旧版完全一致。
+ */
+export const BRAND_SOURCE_IMAGE = '/images/brand/versicarium-logo.png';
+
+/** 盘上的品牌源图绝对路径；不存在时返回 null。 */
+export const resolveBrandSourceImage = (projectRoot) =>
+  resolvePublicFile(projectRoot, BRAND_SOURCE_IMAGE);
+
 /** 读取 `src/data/settings/site.json`；文件缺失或损坏时返回空对象。 */
 export const readSiteSettings = (projectRoot) => {
   try {
@@ -32,9 +45,14 @@ export const resolvePublicFile = (projectRoot, value) => {
   return existsSync(filePath) ? filePath : null;
 };
 
-/** 生成器使用的源图，顺序与渲染回退保持一致。 */
+/**
+ * 生成器使用的源图。
+ *
+ * 品牌源图优先；缺失时退回旧顺序（与渲染回退保持一致），保证下游站行为不变。
+ */
 export const resolveFaviconSourceImage = (projectRoot, favicon = {}) =>
-  resolvePublicFile(projectRoot, favicon.png)
+  resolveBrandSourceImage(projectRoot)
+  ?? resolvePublicFile(projectRoot, favicon.png)
   ?? resolvePublicFile(projectRoot, favicon.source)
   ?? resolvePublicFile(projectRoot, favicon.svg)
   ?? resolvePublicFile(projectRoot, FAVICON_DEFAULT_PATHS.png)

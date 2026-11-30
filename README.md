@@ -57,6 +57,7 @@ Versicarium 是基于 Astro 的静态站点主题，把技术文章、多版本�
 - **本地后台**：开发环境提供概览、主题、写作、资源与快照五个页面；主题设置涵盖八类，写作页带实时预览与字段检查。
 - **资源管理**：统一管理图片与附件，支持上传、批量重命名、移动、删除与整条目 ZIP 导入导出，并显示引用状态，可接入对象存储。
 - **中文字体**：字体按用途与常用程度分层，常用字随页面加载，生僻字按需下载。
+- **品牌图**：站点图标、作者头像、分享图与首页首屏图都由同一张源图 `public/images/brand/versicarium-logo.png` 派生；换源图后重跑 `node scripts/favicon.mjs` 与 `node scripts/brand-images.mjs`，全站图标、头像、`og:image` 与 hero 一起更新。
 
 ## 开始使用
 
@@ -126,6 +127,8 @@ npm run dev
 | `npm test` | 运行测试用例 |
 | `npm run new:bit` | 生成一条动态草稿 |
 | `npm run theme:update` | 按文件同步主题更新 |
+| `node scripts/favicon.mjs` | 从品牌源图生成图标、头像与 `favicon.svg` |
+| `node scripts/brand-images.mjs` | 从品牌源图生成分享图与首页首屏图 |
 | `npm run font:build` | 按当前内容重新生成字体 |
 
 ## 部署

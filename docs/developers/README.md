@@ -28,12 +28,12 @@
 | 改版本号、Release 配置、附件命名 | [release.md](release.md) |
 | 改主题同步范围或合并行为 | [provenance.md](provenance.md) |
 | 改页面结构、模块边界、样式组织 | [architecture.md](architecture.md) |
-| 改站点图标、上传限制、图标不显示 | [favicon.md](favicon.md) |
+| 改站点图标、上传限制、图标不显示、换品牌源图与分享图 | [favicon.md](favicon.md) |
 
 ## 约定
 
 - 事实以源码与 `package.json` 为准，命令、路径、版本都能在仓库核实。
-- `src/styles/fonts.generated.css`、`public/fonts/`、`tools/font-manifest.json`、`tests/fixtures/`、`dist/` 是生成物，不手改。
+- `src/styles/fonts.generated.css`、`public/fonts/`、`tools/font-manifest.json`、`tools/favicon-generated.json`、`tools/brand-images.json`、`public/images/site/generated/`、`tests/fixtures/`、`dist/` 是生成物，不手改。
 - 提交前跑 `npm run verify`，九步顺序见 [development.md](development.md#verify-的九个步骤)。
 
 使用文档见[使用文档索引](../README.md)。

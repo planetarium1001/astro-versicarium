@@ -50,21 +50,40 @@
 
 ## 生成器
 
-`predev`、`prebuild` 执行 `node ./scripts/favicon.mjs`，也可以手动运行。源图按 `favicon.png` → `favicon.source` → `favicon.svg` → `public/favicon-32x32.png` → `public/favicon.svg` 取第一个存在的文件。
+`predev`、`prebuild` 执行 `node ./scripts/favicon.mjs`，也可以手动运行。源图按 `public/images/brand/versicarium-logo.png` → `favicon.png` → `favicon.source` → `favicon.svg` → `public/favicon-32x32.png` → `public/favicon.svg` 取第一个存在的文件。品牌源图存在时（主题默认态就是这张），源图不算模板默认图，生成器会按自定义源图的规则接管根 `public/favicon.ico`。
 
-路径都按 `public/` 根目录解析；找不到源图时打印 `[favicon] no source image found`，保留现有图标并以成功状态退出。生成用 `sharp`，读取密度 `384`，按 `cover` 缩放到目标尺寸，输出 PNG：
+路径都按 `public/` 根目录解析；找不到源图时打印 `[favicon] no source image found`，保留现有图标并以成功状态退出。生成用 `sharp`，品牌源图按原始尺寸直接缩放到目标尺寸（不再从 32px 放大），输出：
 
 | 文件 | 尺寸或用途 |
 | --- | --- |
-| `favicon-16x16.png`、`favicon-32x32.png` | 标签页 |
-| `apple-touch-icon.png` | 主屏图标，180×180 |
-| `icon-192.png`、`icon-512.png` | manifest 图标 |
-| `favicon.ico` | 手工拼装 ICO，内含 16、32、48 三个尺寸 |
-| `site.webmanifest` | 名称、起始路径、主题色与图标清单 |
+| `public/favicon-32x32.png` | 标签页主入口，32×32，保留透明四角 |
+| `public/favicon.ico` | 手工拼装 ICO，内含 16、32、48 三帧，由源图直接生成 |
+| `public/apple-touch-icon.png` | 主屏图标，180×180，不透明暖白底 `#fbf0ef`，logo 内缩约 10% |
+| `public/favicon.svg` | 标签页 SVG 入口，100×100，内嵌 64px PNG base64（≤32KB），不引用外部文件 |
+| `public/author/avatar.png` | 作者头像，256×256，不透明暖白底，logo 占约 88% |
+| `public/images/site/generated/favicon-16x16.png`、`favicon-32x32.png` | 标签页生成件（16×16 用于 `<head>` 的 `sizes="16x16"` 链接） |
+| `public/images/site/generated/apple-touch-icon.png` | 与根 apple-touch 同一段代码产出、内容一致，供根路径接管回退 |
+| `public/images/site/generated/icon-192.png`、`icon-512.png` | manifest 图标，不透明暖白底，logo 内缩约 14%（maskable 安全圆） |
+| `public/images/site/generated/site.webmanifest` | 名称、起始路径、主题色与图标清单 |
+
+生成目录里不再产出 `favicon.ico`：`<head>` 的 `image/x-icon` 兜底指向根 `/favicon.ico`，生成目录的旧文件已删除。
 
 `site.webmanifest` 的 `start_url` 与 `scope` 由 `ASTRO_VERSICARIUM_BASE_PATH` 规范化得到，`name` 与 `short_name` 取 `site.json` 的 `title`，`background_color` 为 `#fffefc`，`theme_color` 为 `#b91c1c`。
 
 生成记录写两个文件：`tools/favicon-generated.json`（被跟踪）与 `public/images/site/generated/.favicon-generated.json`，内容是生成文件的存在标记、`rootIco`、`rootIcoHash` 与源图相对路径。
+
+## 品牌源图与派生图
+
+`public/images/brand/versicarium-logo.png`（801×801 RGBA）是唯一视觉源，站点图标、作者头像、分享图与首页头图都由它派生：
+
+| 产物 | 脚本 | 说明 |
+| --- | --- | --- |
+| 图标、ICO、apple-touch、PWA 图标、头像、`favicon.svg` | `node scripts/favicon.mjs` | 见上一节 |
+| `public/og-default.png`（1200×630）、`src/assets/hero.png`（2100×900） | `node scripts/brand-images.mjs` | 文字在脚本里用 SVG `<text>` 由 sharp 栅格化成 PNG；交付物只有 PNG，生成记录写在 `tools/brand-images.json` |
+
+- 两个脚本都可重跑：换源图后依次运行，再跑 `npm run build` 让字体与产物对齐。
+- `node scripts/brand-images.mjs --check` 校验产物尺寸、记录哈希与首页头图的墨迹是否落在 4.19:1 显示盒的可见带内（旧 hero 就是在这里被裁掉 44% 的）。
+- 分享图里不要用 SVG `<text>` 走交付物：`font-charset` 只扫源文件，图片内字形不受字体分片覆盖，中文字形要由脚本栅格化。
 
 ## 根 ICO 写入条件
 
@@ -97,10 +116,10 @@
 
 `getSiteFaviconLinks` 先用 `getSiteFaviconLocalFilePath` 把路径映射到 `public/` 并检查存在性，再按顺序组装链接：
 
-1. 有可用的自定义 `svg` 或 `png` 时，标签页图标只输出配置的链接；`svg` 的 `sizes` 固定为 `any`，`png` 的 `sizes` 从文件名里的 `宽x高` 提取。
+1. 有可用的自定义 `svg` 或 `png` 时，标签页图标输出配置的链接：`svg` 的 `sizes` 固定为 `any`，另外依次追加生成目录里存在的 16×16 PNG（`sizes="16x16"`）与配置的 `png`（`sizes` 从文件名里的 `宽x高` 提取）。
 2. 都没有可用文件时，输出生成目录的 16×16 与 32×32 PNG；两者都不存在时才回退 `public/favicon.svg` 与 `public/favicon-32x32.png`。
-3. 生成目录里的 `favicon.ico` 存在时追加 `image/x-icon` 链接；192、512 图标与 `site.webmanifest` 存在时追加 `icon` 与 `manifest` 链接。
-4. 主屏图标按 `appleTouchIcon`、标签页 `png`、生成目录的 `apple-touch-icon.png`、`public/apple-touch-icon.png` 顺序取第一个。
+3. 根 `/favicon.ico` 存在时追加 `image/x-icon` 链接；192、512 图标与 `site.webmanifest` 存在时追加 `icon` 与 `manifest` 链接。
+4. 主屏图标按 `appleTouchIcon`、标签页 `png`、生成目录的 `apple-touch-icon.png`、`public/apple-touch-icon.png` 顺序取第一个；根与生成目录的 apple-touch 由同一段代码产出，内容一致。
 
 `BaseLayout.astro` 用 `withBase` 给每个 `href` 补部署前缀。配置的文件不存在时该字段被忽略，继续往下回退，不会输出裂图。
 
@@ -145,6 +164,7 @@ curl -sS -o /dev/null -D - https://example.com/images/site/generated/favicon-32x
 | 修改上传限制 | `src/lib/admin-console/site-assets.ts` 的常量与校验、`AdminSiteSection.astro` 的提示文案、本页 |
 | 修改格式校验 | `src/utils/format.ts` 的 `normalizeSiteFaviconPath`、`theme-shared/validate.ts` 的错误文案、本页 |
 | 更换默认图标 | `public/` 下的默认文件、`src/utils/favicon-defaults.ts`、本页 |
+| 更换视觉源图 | `public/images/brand/versicarium-logo.png`，再跑 `node scripts/favicon.mjs`、`node scripts/brand-images.mjs`、`npm run build` |
 | 调整根路径图标接管 | `scripts/favicon-shared.mjs` 的 `resolveFaviconProbePlan`、`src/integrations/site-favicon.mjs`、本页 |
 | 调整回退顺序 | `getSiteFaviconLinks`，同步 `tests/theme-settings.test.ts` 的用例 |
 | 图标不显示 | 放行规则与缓存，见[常见问题](../faq.md) |
@@ -155,6 +175,8 @@ curl -sS -o /dev/null -D - https://example.com/images/site/generated/favicon-32x
 npm run dev        # predev 先生成图标
 ls public/images/site/generated
 cat tools/favicon-generated.json
+cat tools/brand-images.json
+node scripts/brand-images.mjs --check
 curl -sSI http://localhost:4321/favicon.ico
 curl -sSI http://localhost:4321/images/site/generated/favicon-32x32.png
 npm test

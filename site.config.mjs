@@ -31,7 +31,7 @@ export const site = {
   title: 'Versicarium',
   brandTitle: 'Versicarium',
   author: 'Planetarium',
-  authorAvatar: 'author/avatar.svg',
+  authorAvatar: 'author/avatar.png',
   description: '面向开发者的极简 Astro 写作主题：文章、项目版本、开发日志与动态共用同一套内容结构。'
 };
 

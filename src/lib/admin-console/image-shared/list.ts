@@ -139,7 +139,7 @@ const resolveFieldImageTarget = (field: AdminImageFieldContext, rawValue: string
   if (field === 'page.bits.defaultAuthor.avatar') {
     const normalized = normalizeBitsAvatarPath(value);
     if (normalized === undefined || !normalized) {
-      throw new AdminImageError('Bits 默认头像只允许相对图片路径（例如 author/avatar.webp）');
+      throw new AdminImageError('Bits 默认头像只允许相对图片路径（例如 author/avatar.png）');
     }
 
     return {

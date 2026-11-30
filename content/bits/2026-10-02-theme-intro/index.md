@@ -8,7 +8,7 @@ images:
     alt: Versicarium 模板预览
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

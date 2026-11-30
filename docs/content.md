@@ -261,7 +261,7 @@ images:
     alt: <ALT>
 author:
   name: <AUTHOR>
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 ---
 ```
 
@@ -273,6 +273,10 @@ author:
 ## 分享图
 
 `ogImage` 用于链接预览，不会显示在页面上；写条目内的相对路径（相对条目目录）或 `https://` 地址，写 `none` 时关闭。没有配置 `SITE_URL` 时不输出。
+
+- 页面级 `ogImage` 的优先级高于站点默认：`BaseLayout` 按「显式传入的图片（例如图片元数据）> frontmatter `ogImage` > 站点默认 `/og-default.png`」取第一张，只有配置了 `SITE_URL` 才输出绝对地址。
+- 站点默认分享图是 `public/og-default.png`（1200×630），由 `node scripts/brand-images.mjs` 从品牌源图 `public/images/brand/versicarium-logo.png` 生成；同一脚本也生成首页头图 `src/assets/hero.png`。
+- 分享图里的站名与题眼是脚本栅格化进 PNG 的文字，不是 SVG 文本；换文字或换源图后重跑脚本即可。
 
 ## 图片、附件与共享资源
 

@@ -576,7 +576,9 @@ describe('theme-settings revision semantics', () => {
     expect(resolved.sources.site.faviconPng).toBe('new');
     expect(getThemeSettingsReadDiagnostics(resolved)).toEqual([]);
     // 不回退默认 SVG；触摸复用同一 PNG，不写 sizes。
+    // 生成器产出的 16×16 专项图标排在 SVG 之后、32×32 PNG 之前，浏览器优先取它。
     expect(getSiteFaviconLinks(resolved.settings.site.favicon)).toEqual([
+      { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/images/site/generated/favicon-16x16.png' },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
       { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
       { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/images/site/generated/icon-192.png' },
@@ -596,7 +598,9 @@ describe('theme-settings revision semantics', () => {
     const resolved = getThemeSettings();
 
     // 只有 SVG 时没有可复用的 PNG；不回退主题默认触摸图标。
+    // 16×16 生成件排在 SVG 之前（有的浏览器按 link 顺序取第一个匹配尺寸的图标）。
     expect(getSiteFaviconLinks(resolved.settings.site.favicon)).toEqual([
+      { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/images/site/generated/favicon-16x16.png' },
       { rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: '/favicon.svg' },
       { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
       { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/images/site/generated/icon-192.png' },

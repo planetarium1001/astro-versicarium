@@ -5,7 +5,7 @@ description: 演示动态的短文本、标签与作者信息。
 tags: [写作, 示例]
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

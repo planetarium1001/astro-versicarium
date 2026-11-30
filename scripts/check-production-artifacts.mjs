@@ -348,7 +348,7 @@ const runProductionArtifactCheck = async () => {
     ? JSON.parse(readFileSync('src/data/settings/page.json', 'utf8'))
     : null;
   const { site } = await import('../site.config.mjs');
-  const rawAvatar = pageSettings?.bits?.defaultAuthor?.avatar ?? site.authorAvatar ?? 'author/avatar.webp';
+  const rawAvatar = pageSettings?.bits?.defaultAuthor?.avatar ?? site.authorAvatar ?? 'author/avatar.png';
   expect(
     typeof rawAvatar === 'string' && rawAvatar.trim().length > 0,
     'Bits default author avatar is missing from page settings / site config'

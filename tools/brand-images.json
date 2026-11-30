@@ -1,0 +1,62 @@
+{
+  "source": {
+    "path": "public/images/brand/versicarium-logo.png",
+    "width": 801,
+    "height": 801,
+    "sha256": "2808469aa9db443a3a5258243ec0d5303729bd038e17f6f30919613832dedb09"
+  },
+  "artifacts": {
+    "public/og-default.png": {
+      "width": 1200,
+      "height": 630,
+      "bytes": 96667,
+      "sha256": "ae4822c38b9126ee395e99cc578cb5a7752e61280656418c2c514e286992c4ef",
+      "inkBox": {
+        "top": 115,
+        "left": 180,
+        "right": 1032,
+        "bottom": 513
+      }
+    },
+    "src/assets/hero.png": {
+      "width": 2100,
+      "height": 900,
+      "bytes": 93732,
+      "sha256": "d6ba394eb7d100e55fc1032a630cbc6002abeee018cfee7821f71d2b07db42ff",
+      "inkBox": {
+        "top": 250,
+        "left": 208,
+        "right": 1891,
+        "bottom": 648
+      }
+    }
+  },
+  "og": {
+    "logo": {
+      "size": 400,
+      "x": 180,
+      "y": 115
+    },
+    "textColumnX": 664,
+    "ruleX": 628,
+    "fontLatin": "Georgia, Times New Roman, serif",
+    "fontCjk": "Songti SC, Noto Serif SC, STSong, serif",
+    "inkLuminanceMax": 232
+  },
+  "hero": {
+    "safeArea": {
+      "top": 200,
+      "bottom": 700,
+      "displayBox": "1091x260",
+      "displayAspect": "4.19:1"
+    },
+    "logo": {
+      "diameter": 400,
+      "centerX": 1050,
+      "centerY": 450
+    },
+    "furrowGap": 102,
+    "inkLuminanceMax": 232
+  },
+  "generatedAt": "2026-11-30T07:57:35.937Z"
+}

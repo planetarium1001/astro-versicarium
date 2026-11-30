@@ -5,7 +5,7 @@ description: 一个用于演示内容结构的最小模板。
 tags: [模板, 示例]
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 
