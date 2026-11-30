@@ -108,8 +108,8 @@ describe('admin content projects/devlog write contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    // 只有 image 变化：其余字段不产生补丁。
-    expect(payload.result.changedFields).toEqual(['image']);
+    // 只有 image 变化：其余字段不产生补丁；确有 diff 的保存按 ac-17 追加 updatedAt / updateCount。
+    expect(payload.result.changedFields).toEqual(['image', 'updatedAt', 'updateCount']);
 
     const saved = await readFile(sourcePath, 'utf8');
     const frontmatterText = /^---\n([\s\S]*?)\n---/.exec(saved)?.[1] ?? '';
@@ -118,9 +118,10 @@ describe('admin content projects/devlog write contract', () => {
     expect(frontmatterText).toMatch(/^legacyField: keep-me$/m);
     expect(saved).toContain('Project body');
 
-    // 原样再存一次：无变化即无补丁。
+    // 原样再存一次：无变化即无补丁，且磁盘字节完全不变（ac-17：无 diff 时一个自动时间字段都不写）。
     const reread = await readAdminContentEntryEditorPayload('projects', 'demo-project');
     expect('image' in reread.values ? reread.values.image : undefined).toBe('images/projects/demo/cover.webp');
+    const beforeSecond = await readFile(sourcePath, 'utf8');
     const second = await POST({
       request: createJsonRequest('http://127.0.0.1:4321/api/admin/content/entry', {
         collection: 'projects',
@@ -136,6 +137,7 @@ describe('admin content projects/devlog write contract', () => {
     const secondPayload = JSON.parse(await second.text());
     expect(secondPayload.ok).toBe(true);
     expect(secondPayload.result.changedFields).toEqual([]);
+    expect(await readFile(sourcePath, 'utf8')).toBe(beforeSecond);
   });
 
   // 项目稳定 slug：写入、清空删除、非法值拒绝，语义与 blog slug 一致。
@@ -171,7 +173,11 @@ describe('admin content projects/devlog write contract', () => {
       slug: 'content-workflow'
     });
     expect(withSlug.status).toBe(200);
-    expect(withSlug.payload.result.changedFields).toEqual(expect.arrayContaining(['slug']));
+    // 这个用例的 save 辅助函数会同时改正文与 date（既有行为），所以只按包含关系断言；
+    // 新增的自动时间字段（ac-17）同样必须在 changedFields 里。
+    expect(withSlug.payload.result.changedFields).toEqual(
+      expect.arrayContaining(['slug', 'updatedAt', 'updateCount'])
+    );
     expect(await readFile(sourcePath, 'utf8')).toMatch(/^slug: content-workflow$/m);
 
     const reread = await readAdminContentEntryEditorPayload('projects', 'demo-project');
@@ -181,7 +187,7 @@ describe('admin content projects/devlog write contract', () => {
     // 清空即删除 frontmatter.slug
     const cleared = await save('demo-project', reread.revision, { ...reread.values, slug: '' });
     expect(cleared.status).toBe(200);
-    expect(cleared.payload.result.changedFields).toEqual(['slug']);
+    expect(cleared.payload.result.changedFields).toEqual(['slug', 'updatedAt', 'updateCount']);
     expect(await readFile(sourcePath, 'utf8')).not.toMatch(/^slug:/m);
 
     // 非法 slug 在写盘前被拒绝

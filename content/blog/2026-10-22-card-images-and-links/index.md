@@ -59,7 +59,7 @@ images:
     alt: <ALT>
 author:
   name: <AUTHOR>
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 ---
 ```
 
@@ -67,7 +67,7 @@ author:
 
 - `src` 写条目内的相对路径或 `https://` 地址；`alt` 是图片说明，图片无法显示时仍有替代文本。
 - 一条动态只有文字时，`images` 整个字段可以省略。
-- 头像路径相对 `public/`，不写 `public/`，也不以 `/` 开头，不能写成网址；上面的 `author/avatar.svg` 实际指向 `public/author/avatar.svg`。
+- 头像路径相对 `public/`，不写 `public/`，也不以 `/` 开头，不能写成网址；上面的 `author/avatar.png` 实际指向 `public/author/avatar.png`。
 - 头像扩展名限 avif、gif、jpg、jpeg、png、svg、webp。
 - 不填时使用动态页设置里的默认作者；不同动态可以署名不同作者。
 
@@ -106,7 +106,7 @@ author:
 ## 常见写错
 
 - 项目图片写成 `public/images/cover.webp`：图片字段按条目目录解析，应写 `images/cover.webp`。
-- 作者头像写成 `/author/avatar.svg`：前导斜杠会被拒绝，去掉斜杠，写成 `author/avatar.svg`。
+- 作者头像写成 `/author/avatar.png`：前导斜杠会被拒绝，去掉斜杠，写成 `author/avatar.png`。
 - 把 `ogImage` 写在项目或动态条目上：分享图只属于文章集合。
 - 末尾链接组前没有空行：会按普通段落渲染，不会按链接组渲染。
 - 在 `blog` 里等末尾链接组生效：这套机制只对项目与开发日志生效。

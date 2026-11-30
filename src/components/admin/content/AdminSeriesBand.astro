@@ -1,0 +1,239 @@
+---
+import type { AdminContentIndexItem } from '../../../lib/admin-console/content';
+import { getAdminContentSeriesViewHref } from '../../../lib/admin-console/content';
+import type { AdminContentSeriesGroup } from '../../../lib/admin-console/content-series';
+import {
+  ADMIN_CONTENT_SERIES_BAND_COPY,
+  ADMIN_CONTENT_SERIES_INDEX_COPY,
+  ADMIN_CONTENT_SERIES_ORDER_COPY,
+  getAdminContentSeriesIndexMetaLabel
+} from '../../../lib/admin-console/content-copy';
+import { createWithBase } from '../../../utils/format';
+import AdminIcon from '../AdminIcon.astro';
+import ContentRow from './ContentRow.astro';
+
+/**
+ * 列表里的「内容系列」折叠带（ac-6 / ac-7 / ac-9 / ac-12 / ac-13）。
+ *
+ * 一个 `<li>` = 一个系列 = **一个独立 order unit**：
+ * - 默认折叠（不写 `open`）：折叠态列表行数不变（14 行），展开才多出该系列的成员行；
+ * - 展开区是 `<ol data-admin-order-unit="series:<slug>" data-admin-order-series-list="<slug>">`，
+ *   成员的 `seriesOrder` 落点（`entryId`）与展示单元键（`key`）都由 `group.rows` 直接给出；
+ * - 每组的保存 / 撤销控件紧跟成员 `<ol>`（`data-admin-order-actions-scope="<slug>"`），
+ *   `src/scripts/admin-content/order-mode.ts` 按 unit scope 解析，绝不复用页面级单例；
+ * - 成员行用 `ContentRow mode="series-list"`：有把手、有位次，**没有复选框**
+ *   （`ContentRow` 里把手与批量复选框二选一），因此批量选择不会因为重复行而算重。
+ *
+ * 行为全部在 `order-mode.ts`，这里只负责 DOM 与可访问结构；中文文案全部来自
+ * `content-copy.ts`（`scripts/font-charset.mjs` 会扫 `.astro`，裸写新字会让字体门禁红）。
+ */
+type Props = {
+  group: AdminContentSeriesGroup<AdminContentIndexItem>;
+};
+
+const { group } = Astro.props as Props;
+
+const base = import.meta.env.BASE_URL ?? '/';
+const withBase = createWithBase(base);
+
+const metaLabel = getAdminContentSeriesIndexMetaLabel({
+  total: group.total,
+  latestDateLabel: group.latestDateLabel,
+  draftCount: group.draftCount
+});
+const viewHref = withBase(getAdminContentSeriesViewHref(group.slug));
+---
+
+<li
+  class="admin-content-series admin-content-series--band"
+  data-admin-content-series-group={group.slug}
+>
+  <details class="admin-content-series-details">
+    <summary
+      class="admin-content-series-head admin-content-series-head--band"
+      title={ADMIN_CONTENT_SERIES_BAND_COPY.summaryTitle(group.name, group.total)}
+    >
+      <span class="admin-content-series-head__title">
+        {/* 类型标签必须可见：系列带与版本组组头几何相同，肉眼区分只能靠这枚标签。 */}
+        <span class="admin-content-series-band__kind">{ADMIN_CONTENT_SERIES_BAND_COPY.kind}</span>
+        <strong class="admin-content-series-head__name">{group.name}</strong>
+        <code
+          class="admin-content-series-band__slug"
+          title={ADMIN_CONTENT_SERIES_INDEX_COPY.slugTitle(group.slug)}
+        >{group.slug}</code>
+      </span>
+      {/* 元信息 + 脏徽标成簇：窄屏整簇落到第二行，篇数/日期/草稿数一次读全。 */}
+      <span class="admin-content-series-band__meta">
+        <span class="admin-content-series-band__count">{metaLabel}</span>
+        <span
+          class="admin-content-series-head__dirty"
+          data-admin-order-dirty
+          hidden>{ADMIN_CONTENT_SERIES_ORDER_COPY.unsavedBadge}</span>
+      </span>
+      <a
+        class="admin-content-series-band__link"
+        href={viewHref}
+        title={ADMIN_CONTENT_SERIES_INDEX_COPY.linkTitle(group.name)}
+      >{ADMIN_CONTENT_SERIES_INDEX_COPY.link}</a>
+      <span class="admin-content-series-head__chevron" aria-hidden="true">
+        <AdminIcon name="chevron-down" size={14} />
+      </span>
+    </summary>
+    <ol
+      class="admin-content-series-versions admin-content-order-list"
+      data-admin-order-unit={`series:${group.slug}`}
+      data-admin-order-series-list={group.slug}
+      aria-label={ADMIN_CONTENT_SERIES_BAND_COPY.membersLabel(group.name)}
+    >
+      {
+        group.rows.map((row) => (
+          <ContentRow
+            item={row.item}
+            mode="series-list"
+            position={row.position}
+            positionTotal={group.total}
+            orderKey={row.key}
+            orderEntryId={row.entryId}
+            seriesOrder={row.seriesOrder}
+          />
+        ))
+      }
+    </ol>
+  </details>
+    <div
+      class="admin-content-series-actions"
+      hidden
+      data-admin-order-actions="series"
+      data-admin-order-actions-scope={group.slug}
+    >
+      <p
+        class="admin-content-series-actions__status"
+        data-admin-order-status
+        data-state="idle"
+        hidden
+      ></p>
+      <span class="admin-content-series-actions__count" data-admin-order-count></span>
+      <button
+        type="button"
+        class="admin-btn admin-btn--ghost admin-btn--compact"
+        data-admin-order-undo
+        disabled>{ADMIN_CONTENT_SERIES_ORDER_COPY.undo}</button>
+      <button
+        type="button"
+        class="admin-btn admin-btn--secondary admin-btn--compact"
+        data-admin-order-save
+        disabled>{ADMIN_CONTENT_SERIES_ORDER_COPY.save}</button>
+    </div>
+</li>
+
+<style>
+  /* 系列折叠带的样式只补「类型标签 / 常显 slug / 组头元信息」的排布与窄屏让位：
+     组头的底色、吸顶、圆角、内距、字号与 chevron 旋转都复用
+     `src/styles/components/admin/content/console.css` 的 `.admin-content-series-head*`，
+     不在这里复制一份（视觉契约仍由 console.css 的测试守）。 */
+
+  /* 相邻系列带之间留一条**行虚线**（不是结构线）：去重线后层级靠
+     「浅面色容器 + 虚线节奏」表达，折叠态两条带才不会糊成一整块。 */
+  .admin-content-series--band {
+    border-block-end: 1px dashed var(--admin-border);
+  }
+
+  /* 类型标签（「内容系列」）：11px、muted、放宽字距，字号严格小于组名（13px/600），
+     不与版本组头的 `__series`（mono 标识）抢同一视觉位置。 */
+  .admin-content-series-band__kind {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-2xs);
+    font-weight: 500;
+    letter-spacing: var(--admin-tracking-wide);
+    white-space: nowrap;
+  }
+
+  /* 系列标识常显（版本组头的 `__series` 折叠时会隐藏）：系列 slug 是进入 `?series=` 视图的
+     心智锚点，折叠态也要能看见；窄屏再让位（见下方媒体查询）。 */
+  .admin-content-series-band__slug {
+    color: var(--admin-text-muted);
+    font-family: var(--admin-font-mono);
+    font-size: var(--admin-text-2xs);
+    overflow-wrap: anywhere;
+  }
+
+  /* 组头右侧的元信息簇：`margin-inline-start: auto` 把它和后面的「调整阅读次序 + chevron」
+     一起推到右端，左侧留给「类型标签 + 名称 + 标识」。 */
+  .admin-content-series-band__meta {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  .admin-content-series-band__count {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-2xs);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-content-series-band__link {
+    flex: 0 0 auto;
+    align-self: center;
+    color: var(--accent);
+    font-size: var(--admin-text-2xs);
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  /* 组头是 baseline 对齐（版本组沿用），但系列带的链接与 chevron 是两种不同字号的
+     独立 flex item：让它们的基线参与对齐会把行盒顶高 3px（实测 39.25 → 42.25），
+     组头高度就和版本组对不上了。这两个 item 改为居中对齐，行盒回到 19.25。 */
+  .admin-content-series-head--band .admin-content-series-head__chevron {
+    align-self: center;
+  }
+
+  @media (max-width: 560px) {
+    /* 窄屏与版本组同一口径：slug 是低频技术标识，让位给「类型标签 + 名称 + 元信息」。 */
+    .admin-content-series-band__slug {
+      display: none;
+    }
+
+    /* 组头排两行（ac-11：系列 summary 不超过两行）：
+       第一行 = 类型标签 + 名称 + 「调整阅读次序」+ chevron，第二行 = 元信息整簇。
+       390 下内容宽仅 232px，元信息（篇数 · 最新日期 · 草稿数，实测 177.58px）与链接
+       挤在同一行会把「N 篇草稿」截成省略号；独占一行后两行都能读全、且不横向溢出。 */
+    .admin-content-series-band__meta {
+      order: 3;
+      flex: 1 1 100%;
+      gap: 4px;
+      margin-inline-start: 0;
+    }
+
+    .admin-content-series-band__link {
+      order: 1;
+      margin-inline-start: auto;
+    }
+
+    /* 标题让位：名称可被省略号截断，链接与 chevron 才不会被挤到第三行。 */
+    .admin-content-series-head--band .admin-content-series-head__title {
+      flex: 1 1 auto;
+      max-inline-size: 100%;
+      min-inline-size: 0;
+    }
+
+    .admin-content-series-head--band .admin-content-series-head__chevron {
+      order: 2;
+    }
+  }
+
+  @media (max-width: 444px) {
+    /* console.css 在 444px 及以下给版本组头加了 `flex-wrap: nowrap`（防摘要换行把组头顶高），
+       系列带的元信息簇必须能换行，否则 390 下必然横向溢出；用带专属类覆盖回来。 */
+    .admin-content-series-head--band {
+      flex-wrap: wrap;
+    }
+  }
+</style>

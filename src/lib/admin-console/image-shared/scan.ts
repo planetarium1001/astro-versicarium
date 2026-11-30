@@ -203,7 +203,7 @@ const resolvePublicImageContentRef = (
   return { collection: collection as ContentCollectionKey, slug };
 };
 
-/** 反推出的展示标签，例如 `博客 · 2026-04-26-theme-console-配置指南`。 */
+/** 反推出的展示标签，例如 `文章 · 2026-04-26-theme-console-配置指南`。 */
 const getPublicImageContentLabel = (
   assetPath: string
 ): string | null => {

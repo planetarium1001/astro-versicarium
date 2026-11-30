@@ -1,0 +1,331 @@
+/* 发布 / 冲突 / 本机备份 / 页头写入反馈
+   只在本文件里加样式，由 edit-core.css @import；不新增样式入口。
+   颜色一律走 --admin-* token（暗色自动跟随）。 */
+
+/* ---- 页头：状态徽标 / 发布按钮 / 问题面板 ---- */
+.admin-editor-publish__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.admin-editor-publish__badge[data-admin-publish-badge='draft'] {
+  border-color: var(--admin-status-warning-border, var(--admin-border));
+  color: var(--admin-status-warning-text, var(--admin-text));
+  background: var(--admin-status-warning-soft, var(--admin-surface-soft));
+}
+
+.admin-editor-publish__badge[data-admin-publish-badge='published'] {
+  border-color: var(--admin-status-success-border, var(--admin-border));
+  color: var(--admin-status-success-text, var(--admin-text));
+  background: var(--admin-status-success-soft, var(--admin-surface-soft));
+}
+
+.admin-editor-publish__issues {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-editor-publish__issues-trigger[data-state='error'] {
+  color: var(--admin-status-danger-text, var(--admin-text));
+}
+
+.admin-editor-publish__issues-trigger[data-state='warn'] {
+  color: var(--admin-status-warning-text, var(--admin-text));
+}
+
+.admin-editor-publish__issues-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  inline-size: min(360px, calc(100vw - 24px));
+  max-block-size: min(40vh, 320px);
+  padding: 10px 12px;
+  overflow: auto;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  box-shadow: var(--admin-shadow-popover, 0 8px 24px rgb(0 0 0 / 12%));
+  white-space: normal;
+}
+
+.admin-editor-publish__issues-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-editor-publish__issue-label {
+  font-weight: 600;
+  margin-inline-end: 6px;
+}
+
+.admin-editor-publish__issue-message {
+  color: var(--admin-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-editor-publish__issues-copy {
+  margin: 0;
+  font-size: var(--admin-text-xs, 12px);
+  color: var(--admin-text-muted);
+}
+
+.admin-editor-publish__body-dirty,
+.admin-editor-shell__body-dirty {
+  color: var(--admin-status-warning-text, var(--admin-text-muted));
+  font-size: var(--admin-text-xs, 12px);
+  white-space: nowrap;
+}
+
+/* ---- 发布回执条 / 备份恢复条（页头之下、工作区之上） ---- */
+.admin-editor-publish-receipt,
+.admin-editor-backup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  background: var(--admin-surface-soft);
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+}
+
+.admin-editor-publish-receipt[data-admin-publish-receipt='published'] {
+  border-color: var(--admin-status-success-border, var(--admin-border));
+}
+
+.admin-editor-publish-receipt__text,
+.admin-editor-backup-banner__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-editor-publish-receipt__actions,
+.admin-editor-backup-banner__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.admin-editor-publish-receipt__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--admin-text-xs, 12px);
+  color: var(--admin-text-muted);
+}
+
+/* ---- 发布对话框 ---- */
+.admin-editor-publish-dialog__panel,
+.admin-editor-conflict-dialog__panel {
+  inline-size: min(520px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  overflow: auto;
+}
+
+.admin-editor-publish-dialog__body,
+.admin-editor-conflict-dialog__body {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-editor-publish-dialog__summary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.admin-editor-publish-dialog__summary > div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.admin-editor-publish-dialog__summary dt {
+  min-inline-size: 5em;
+  color: var(--admin-text-muted);
+}
+
+.admin-editor-publish-dialog__summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-editor-publish-dialog__fieldset,
+.admin-editor-conflict-dialog__fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+}
+
+.admin-editor-publish-dialog__option,
+.admin-editor-conflict-dialog__option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.admin-editor-publish-dialog__copy,
+.admin-editor-conflict-dialog__copy {
+  margin: 0;
+  color: var(--admin-text-muted);
+}
+
+.admin-editor-publish-dialog__checklist {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-editor-publish-dialog__checklist-title,
+.admin-editor-conflict-dialog__section-title {
+  margin: 0;
+  font-size: var(--admin-text-sm, 13px);
+  font-weight: 600;
+}
+
+.admin-editor-publish-dialog__checklist-list,
+.admin-editor-conflict-dialog__field-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-editor-publish-dialog__checklist-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: flex-start;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--admin-border);
+}
+
+.admin-editor-publish-dialog__checklist-item[data-level='blocker'] {
+  border-inline-start-color: var(--admin-status-danger-border, var(--admin-border));
+}
+
+.admin-editor-publish-dialog__checklist-item[data-level='warning'] {
+  border-inline-start-color: var(--admin-status-warning-border, var(--admin-border));
+}
+
+.admin-editor-publish-dialog__checklist-item[data-level='info'] {
+  border-inline-start-color: var(--admin-border);
+}
+
+.admin-editor-publish-dialog__footnote {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-xs, 12px);
+}
+
+.admin-editor-publish-dialog__error,
+.admin-editor-conflict-dialog__error,
+.admin-editor-conflict-dialog__notice {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-editor-publish-dialog__error,
+.admin-editor-conflict-dialog__error {
+  color: var(--admin-status-danger-text, var(--admin-text));
+}
+
+.admin-editor-conflict-dialog__field {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-editor-conflict-dialog__field-label {
+  font-weight: 600;
+}
+
+.admin-editor-conflict-dialog__field-value {
+  color: var(--admin-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---- 预览「页面信息」条 ---- */
+.admin-editor-preview-meta {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--admin-surface-soft);
+  border-block-end: 1px solid var(--admin-border);
+}
+
+.admin-editor-preview-meta__kicker {
+  margin: 0;
+  font-size: var(--admin-text-xs, 12px);
+  color: var(--admin-text-muted);
+}
+
+.admin-editor-preview-meta__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.admin-editor-preview-meta__row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--admin-text-xs, 12px);
+}
+
+.admin-editor-preview-meta__row dt {
+  min-inline-size: 4.5em;
+  color: var(--admin-text-muted);
+}
+
+.admin-editor-preview-meta__row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-editor-preview-meta__row dd[data-state='missing'] {
+  color: var(--admin-status-warning-text, var(--admin-text-muted));
+}
+
+/* ---- 窄屏：按钮整行、面板贴边 ---- */
+@media (max-width: 560px) {
+  .admin-editor-publish-receipt__actions,
+  .admin-editor-backup-banner__actions,
+  .admin-modal__actions {
+    inline-size: 100%;
+    margin-inline-start: 0;
+  }
+
+  .admin-editor-publish-receipt__actions > *,
+  .admin-editor-backup-banner__actions > * {
+    flex: 1 1 auto;
+  }
+
+  .admin-editor-publish-dialog__panel,
+  .admin-editor-conflict-dialog__panel,
+  .admin-editor-publish__issues-panel {
+    inline-size: calc(100vw - 24px);
+  }
+}

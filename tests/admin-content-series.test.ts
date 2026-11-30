@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applySeriesOrderToGroups,
   buildAdminContentListProjectGroups,
   buildAdminContentListProjectSections,
   buildAdminContentListSections,
   buildAdminContentListVersionGroups,
   buildAdminContentSeriesBadges,
+  buildAdminContentSeriesGroups,
   compareAdminContentVersions,
   getAdminContentGroupDisplayTitle,
   getAdminContentSeriesBadgeLabel,
@@ -41,7 +43,7 @@ const withStates = (items: ReturnType<typeof version>[]) => {
   const states = resolveAdminContentVersionGroupStates(items);
   return items.map((item) => ({
     ...item,
-    ...(states.get(item.id) ?? { isLatestVersion: true, versionGroupSize: 1 })
+    ...(states.get(item.id) ?? { isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 })
   }));
 };
 
@@ -77,7 +79,7 @@ const withProjectStates = (items: ReturnType<typeof projectVersion>[]) => {
   const states = resolveAdminContentProjectVersionStates(items);
   return items.map((item) => ({
     ...item,
-    ...(states.get(item.id) ?? { isLatestVersion: true, versionGroupSize: 1 })
+    ...(states.get(item.id) ?? { isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 })
   }));
 };
 
@@ -93,8 +95,9 @@ describe('admin-console/content-series version groups', () => {
 
     const states = resolveAdminContentVersionGroupStates(items);
 
-    expect(states.get('post-v2')).toEqual({ isLatestVersion: true, versionGroupSize: 2 });
-    expect(states.get('post-v1')).toEqual({ isLatestVersion: false, versionGroupSize: 2 });
+    // versionIndex 是升序序号：最早版 = 1，最新版 = versionGroupSize（倒序索引取反）。
+    expect(states.get('post-v2')).toEqual({ isLatestVersion: true, versionGroupSize: 2, versionIndex: 2 });
+    expect(states.get('post-v1')).toEqual({ isLatestVersion: false, versionGroupSize: 2, versionIndex: 1 });
   });
 
   it('uses versionOrder then entryId to break date ties', () => {
@@ -121,8 +124,8 @@ describe('admin-console/content-series version groups', () => {
     const states = resolveAdminContentVersionGroupStates(items);
     const groups = buildAdminContentListVersionGroups(withStates(items));
 
-    expect(states.get('single-a')).toEqual({ isLatestVersion: true, versionGroupSize: 1 });
-    expect(states.get('single-b')).toEqual({ isLatestVersion: true, versionGroupSize: 1 });
+    expect(states.get('single-a')).toEqual({ isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 });
+    expect(states.get('single-b')).toEqual({ isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 });
     expect(groups).toEqual([
       {
         kind: 'entry',
@@ -177,7 +180,7 @@ describe('admin-console/content-series version groups', () => {
     expect(standaloneSection).toMatchObject({
       kind: 'standalone',
       key: 'standalone',
-      label: '单篇文章',
+      label: '独立文章',
       count: 2
     });
     if (standaloneSection?.kind !== 'standalone') throw new Error('expected a standalone section');
@@ -349,9 +352,9 @@ describe('admin-console/content-series projects', () => {
 
     const states = resolveAdminContentProjectVersionStates(items);
 
-    expect(states.get('demo-v2')).toEqual({ isLatestVersion: true, versionGroupSize: 2 });
-    expect(states.get('demo-v1')).toEqual({ isLatestVersion: false, versionGroupSize: 2 });
-    expect(states.get('single')).toEqual({ isLatestVersion: true, versionGroupSize: 1 });
+    expect(states.get('demo-v2')).toEqual({ isLatestVersion: true, versionGroupSize: 2, versionIndex: 2 });
+    expect(states.get('demo-v1')).toEqual({ isLatestVersion: false, versionGroupSize: 2, versionIndex: 1 });
+    expect(states.get('single')).toEqual({ isLatestVersion: true, versionGroupSize: 1, versionIndex: 1 });
   });
 
   it('uses versionOrder when project versions share a date', () => {
@@ -475,5 +478,201 @@ describe('getAdminContentGroupDisplayTitle', () => {
   it('escapes regex characters in the version name', () => {
     expect(getAdminContentGroupDisplayTitle('Demo: v1.0 (latest)', 'demo', 'v1.0 (latest)'))
       .toBe('Demo');
+  });
+});
+
+type SeriesGroupInput = {
+  id: string;
+  series: string | null;
+  seriesName?: string | null;
+  seriesOrder?: number | null;
+  versionGroup?: string | null;
+  orderKey?: string | null;
+  dateText?: string | null;
+  title?: string;
+};
+
+const seriesGroupItem = ({
+  id,
+  series,
+  seriesName = null,
+  seriesOrder = null,
+  versionGroup = null,
+  orderKey = null,
+  dateText = '2026-01-01',
+  title = id
+}: SeriesGroupInput) => ({
+  id,
+  versionGroup,
+  title,
+  versionName: null,
+  date: dateText ? new Date(`${dateText}T00:00:00+08:00`) : null,
+  versionOrder: null,
+  isLatestVersion: true,
+  versionGroupSize: 1,
+  versionIndex: 1,
+  series,
+  seriesName,
+  seriesOrder,
+  orderKey
+});
+
+describe('admin-console/content-series 内容系列分组（列表系列层）', () => {
+  it('按 series 聚合成组，成员按 seriesOrder 升序，members 与 rows 一一对应', () => {
+    const groups = buildAdminContentSeriesGroups([
+      seriesGroupItem({ id: 'd3', series: 'admin-ux-demo', seriesName: '后台体验演示', seriesOrder: 3 }),
+      seriesGroupItem({ id: 'd1', series: 'admin-ux-demo', seriesName: '后台体验演示', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'd2', series: 'admin-ux-demo', seriesName: '后台体验演示', seriesOrder: 2 }),
+      seriesGroupItem({ id: 'standalone', series: null })
+    ]);
+
+    expect(groups).toHaveLength(1);
+    const [group] = groups;
+    expect(group).toMatchObject({ slug: 'admin-ux-demo', name: '后台体验演示', total: 3 });
+    expect(group!.rows.map((row) => row.item.id)).toEqual(['d1', 'd2', 'd3']);
+    expect(group!.rows.map((row) => row.entryId)).toEqual(['d1', 'd2', 'd3']);
+    expect(group!.rows.map((row) => row.position)).toEqual([1, 2, 3]);
+    // members 是代表条目，与 rows 同序同长度（渲染与拖拽都不会各算一套）。
+    expect(group!.members.map((item) => item.id)).toEqual(group!.rows.map((row) => row.item.id));
+  });
+
+  it('空系列不产出分组：没有 series / 纯空白 slug / 空列表都没有组', () => {
+    expect(buildAdminContentSeriesGroups([
+      seriesGroupItem({ id: 'a', series: null }),
+      seriesGroupItem({ id: 'b', series: '   ' })
+    ])).toEqual([]);
+    expect(buildAdminContentSeriesGroups([])).toEqual([]);
+  });
+
+  it('未设置 seriesOrder 的成员排在已排序成员之后，再按 date 升序 → id', () => {
+    const groups = buildAdminContentSeriesGroups([
+      seriesGroupItem({ id: 'no-order-late', series: 's', seriesOrder: null, dateText: '2026-02-01' }),
+      seriesGroupItem({ id: 'ordered', series: 's', seriesOrder: 5, dateText: '2026-03-01' }),
+      seriesGroupItem({ id: 'no-order-early', series: 's', seriesOrder: null, dateText: '2026-01-01' })
+    ]);
+
+    expect(groups[0]!.rows.map((row) => row.item.id))
+      .toEqual(['ordered', 'no-order-early', 'no-order-late']);
+  });
+
+  it('同一版本组收敛成一行：代表条目取最新版，行键复用 orderKey', () => {
+    const groups = buildAdminContentSeriesGroups([
+      seriesGroupItem({
+        id: 'layout-v1',
+        series: 'theme',
+        versionGroup: 'layout',
+        orderKey: 'versionGroup:layout',
+        seriesOrder: 20,
+        dateText: '2026-01-01'
+      }),
+      seriesGroupItem({
+        id: 'layout-v2',
+        series: 'theme',
+        versionGroup: 'layout',
+        orderKey: 'versionGroup:layout',
+        seriesOrder: 20,
+        dateText: '2026-02-01'
+      }),
+      seriesGroupItem({ id: 'intro', series: 'theme', seriesOrder: 10, dateText: '2026-03-01' })
+    ]);
+
+    const [group] = groups;
+    expect(group!.total).toBe(2);
+    expect(group!.rows.map((row) => row.key)).toEqual(['single:intro', 'versionGroup:layout']);
+    const versionRow = group!.rows.find((row) => row.key === 'versionGroup:layout')!;
+    expect(versionRow.entryId).toBe('layout-v2');
+    expect(group!.rows.map((row) => row.position)).toEqual([1, 2]);
+  });
+
+  it('组顺序取系列首次出现的位置；显示名取阅读次序里第一个非空 seriesName，缺省回退 slug', () => {
+    const groups = buildAdminContentSeriesGroups([
+      seriesGroupItem({ id: 'b1', series: 'beta', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'a1', series: 'alpha', seriesName: '阿尔法', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'b2', series: 'beta', seriesName: '', seriesOrder: 2 }),
+      seriesGroupItem({ id: 'a2', series: 'alpha', seriesName: '另一个名字', seriesOrder: 2 })
+    ]);
+
+    expect(groups.map((group) => group.slug)).toEqual(['beta', 'alpha']);
+    expect(groups.map((group) => group.name)).toEqual(['beta', '阿尔法']);
+  });
+
+  it('纯函数：不改动入参顺序', () => {
+    const items = [
+      seriesGroupItem({ id: 'x', series: 's', seriesOrder: 20 }),
+      seriesGroupItem({ id: 'y', series: 's', seriesOrder: 10 })
+    ];
+
+    buildAdminContentSeriesGroups(items);
+
+    expect(items.map((item) => item.id)).toEqual(['x', 'y']);
+  });
+});
+
+describe('admin-console/content-series 系列之间排序（可选 order）', () => {
+  const buildOrderedGroups = (order?: readonly string[] | null) => {
+    const items = [
+      seriesGroupItem({ id: 'b1', series: 'beta', seriesName: '贝塔', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'a1', series: 'alpha', seriesName: '阿尔法', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'c1', series: 'gamma', seriesName: '伽马', seriesOrder: 1 }),
+      seriesGroupItem({ id: 'b2', series: 'beta', seriesName: '贝塔', seriesOrder: 2 })
+    ];
+    return buildAdminContentSeriesGroups(items, order);
+  };
+
+  it('不传 order 时保持「成员首次出现序」：与没有系列间排序功能时完全一致（ac-17）', () => {
+    expect(buildOrderedGroups().map((group) => group.slug)).toEqual(['beta', 'alpha', 'gamma']);
+    expect(buildOrderedGroups(undefined).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+    expect(buildOrderedGroups(null).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+  });
+
+  it('传 order 时按文件次序重排系列条，组内成员次序与阅读位次不变', () => {
+    const groups = buildOrderedGroups(['gamma', 'beta', 'alpha']);
+
+    expect(groups.map((group) => group.slug)).toEqual(['gamma', 'beta', 'alpha']);
+    const beta = groups[1]!;
+    expect(beta.rows.map((row) => row.item.id)).toEqual(['b1', 'b2']);
+    expect(beta.rows.map((row) => row.position)).toEqual([1, 2]);
+    expect(beta.total).toBe(2);
+  });
+
+  it('未列出的系列按原分组次序稳定追加末尾；空 order 等同首次出现序', () => {
+    expect(buildOrderedGroups(['gamma']).map((group) => group.slug))
+      .toEqual(['gamma', 'beta', 'alpha']);
+    expect(buildOrderedGroups([]).map((group) => group.slug))
+      .toEqual(['beta', 'alpha', 'gamma']);
+  });
+
+  it('纯函数 applySeriesOrderToGroups：失效 slug 过滤并进 issues，重复项只认首次，空白项忽略', () => {
+    const groups = buildOrderedGroups();
+
+    const result = applySeriesOrderToGroups(groups, ['gamma', 'deleted-series', 'beta', 'gamma', '  ']);
+
+    expect(result.groups.map((group) => group.slug)).toEqual(['gamma', 'beta', 'alpha']);
+    expect(result.issues.unknownSlugs).toEqual(['deleted-series']);
+    expect(result.issues.appendedSlugs).toEqual(['alpha']);
+  });
+
+  it('纯函数 applySeriesOrderToGroups：不传 order 时原样返回且不改入参', () => {
+    const groups = buildOrderedGroups();
+    const result = applySeriesOrderToGroups(groups);
+
+    expect(result.groups).toEqual(groups);
+    expect(result.issues).toEqual({ unknownSlugs: [], appendedSlugs: [] });
+    // 返回的是新数组：调用方改返回值不会污染入参。
+    result.groups.pop();
+    expect(groups).toHaveLength(3);
+  });
+
+  it('传 order 时不改入参 items 的顺序（纯函数）', () => {
+    const items = [
+      seriesGroupItem({ id: 'a', series: 'alpha' }),
+      seriesGroupItem({ id: 'b', series: 'beta' })
+    ];
+
+    buildAdminContentSeriesGroups(items, ['beta', 'alpha']);
+
+    expect(items.map((item) => item.series)).toEqual(['alpha', 'beta']);
   });
 });

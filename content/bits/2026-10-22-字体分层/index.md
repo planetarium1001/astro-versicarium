@@ -8,7 +8,7 @@ images:
     alt: 文章页，右侧目录与浮动按钮
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

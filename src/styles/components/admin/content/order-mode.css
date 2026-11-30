@@ -1,0 +1,522 @@
+/* 手工排序 / 系列视图 / 置顶开关的样式。
+   只消费既有 admin token；吸底条层级用局部兜底变量，避免为一行 z-index 去改 shell.css。
+
+   拖拽体感（ac-28 / ac-29）由四层组成：
+   1. `html[data-admin-order-armed]`：按下的**同一帧**就禁选，不等 6px 阈值；
+   2. 被拖行 `[data-admin-order-dragging]` = 占位槽：保留块级高度、虚线圈出落点，不再画邻行插入线；
+   3. `body` 上的 `.admin-content-drag-ghost`：跟手浮层（fixed + translate3d，JS 写入位移）；
+   4. `[data-admin-order-syncing]`：服务端回写重排期间关掉行过渡（保存后不抖）。 */
+
+.admin-content-order-list {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 0;
+  /* 可排序列表整块禁选：拖动时不会出现半截高亮；排序模式下也不需要复制行文本。 */
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* 系列成员列表（缩进 / 竖线等布局在 console.css，这里只加禁选与纵向滚动语义）。 */
+.admin-content-series-versions {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* 排序把手：桌面 20×28 格子，命中区用 ::before 撑到 24×24；触摸/笔 44px。 */
+.admin-content-order-grip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 28px;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  border-radius: 4px;
+}
+
+.admin-content-order-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  margin: auto;
+}
+
+.admin-content-order-grip:hover {
+  color: var(--text);
+}
+
+.admin-content-order-grip:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+.admin-content-order-grip:active,
+.admin-content-order-grip[data-admin-order-armed="true"],
+.admin-content-order-grip[data-admin-order-lifted="true"] {
+  cursor: grabbing;
+}
+
+.admin-content-order-grip[data-admin-order-handle-disabled] {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.admin-content-order-grip[data-admin-order-lifted="true"] {
+  color: var(--text);
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .admin-content-order-grip {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .admin-content-order-grip__icon {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+}
+
+.admin-content-order-position {
+  color: var(--faint);
+  font-family: var(--admin-font-mono);
+  font-size: var(--admin-text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* armed：按下的同一帧就禁选并给「已抓住」手势。
+   html 级规则保证鼠标划过其它行也不会开始选文本（选区一旦产生，后面的
+   user-select:none 不会撤销它——这正是旧实现误选中半屏文本的原因）。 */
+html[data-admin-order-armed="true"],
+html[data-admin-order-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 占位（被拖行）：保留块级高度 + 虚线圈出落点 + 无背景。
+   用 outline（不占布局）而不是 border，避免拖动中途行高变化导致跳格。 */
+.admin-content-item--order[data-admin-order-dragging="true"],
+.admin-content-item--series-list[data-admin-order-dragging="true"] {
+  opacity: 0.32;
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--admin-border-strong);
+  outline-offset: -1px;
+  border-radius: 6px;
+}
+
+/* 拖动期间行操作与行内链接一律不可点：松手前的误点不该跳走页面。 */
+html[data-admin-order-dragging="true"] .admin-content-item__actions,
+html[data-admin-order-dragging="true"] .admin-content-item__actions *,
+html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
+  pointer-events: none;
+}
+
+/* 跟手浮层：布局位置与尺寸由 JS 取源行 rect，位移由 translate3d 写。
+   z-index 100：高于吸底条（60）、低于下拉菜单/日期面板（80/82）。 */
+.admin-content-drag-ghost {
+  position: fixed;
+  z-index: 100;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  list-style: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--admin-surface);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--text) 18%, transparent);
+  will-change: transform;
+}
+
+.admin-content-drag-ghost > * {
+  block-size: 100%;
+  margin: 0;
+}
+
+/* 浮层行的列宽只服务「把手 + 日期 + 标题 + 胶囊」——
+   它不再是列表里的 5 列（位次与动作列已被移除），沿用列表模板会让日期和标题挤进同一格而重叠。 */
+.admin-content-drag-ghost .admin-content-item {
+  grid-template-columns: 20px max-content minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 0;
+  background: transparent;
+}
+
+/* 浮层里的日期列与标题都按列表同一套 token 呈现，避免看起来像另一个组件。 */
+.admin-content-drag-ghost .admin-content-row-meta {
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  letter-spacing: var(--admin-tracking-wide);
+}
+
+.admin-content-drag-ghost .admin-content-row-title {
+  font-size: var(--admin-text-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.admin-content-drag-ghost .admin-content-item__actions {
+  visibility: hidden;
+}
+
+/* 服务端回写 / 撤销重排期间：关掉行的过渡，避免「保存成功后整列滑一下」。 */
+[data-admin-order-syncing="true"] .admin-row,
+[data-admin-order-syncing="true"] .admin-row * {
+  transition: none !important;
+}
+
+/* 忙态：整块不可拖动，光标给出提示（旧实现只写 data-admin-order-busy 属性、零视觉）。 */
+[data-admin-order-busy="true"] .admin-content-order-grip {
+  cursor: progress;
+}
+
+/* 键盘拾起：行也给出与占位同形的反馈（旧实现只有把手有圈，行没动静）。 */
+.admin-content-item--order[data-admin-order-lifted="true"],
+.admin-content-item--series-list[data-admin-order-lifted="true"] {
+  outline: 1px dashed var(--admin-focus-border);
+  outline-offset: -1px;
+  background: var(--admin-surface-soft);
+  border-radius: 6px;
+}
+
+/* 系列小节的显式保存控件（每个系列一块，紧跟成员 <ol>）。 */
+.admin-content-series-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px var(--admin-row-table-padding-inline);
+  border-block-start: 1px dashed var(--admin-border-strong);
+}
+
+.admin-content-series-actions__count {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--admin-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content-series-actions__status {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-2xs);
+  line-height: 1.5;
+}
+
+.admin-content-series-actions__status[data-state="error"] {
+  color: var(--admin-status-danger-text);
+}
+
+.admin-content-series-actions__status[data-state="success"] {
+  color: var(--admin-status-success-text);
+}
+
+.admin-content-series-actions .admin-btn {
+  margin-inline-start: auto;
+  min-height: 26px;
+  padding-inline: 8px;
+  border-radius: 4px;
+  font-size: var(--admin-text-xs);
+  line-height: 1.15;
+}
+
+.admin-content-series-actions .admin-btn + .admin-btn {
+  margin-inline-start: 0;
+}
+
+.admin-content-series-actions__status[hidden] {
+  display: none;
+}
+
+/* 组头脏徽标：`[hidden]` 由客户端切换（该组有未保存次序时显示）。 */
+.admin-content-series-head__dirty,
+[data-admin-order-dirty] {
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--admin-status-danger-accent) 40%, var(--border) 60%);
+  border-radius: 4px;
+  background: var(--admin-status-danger-bg);
+  color: var(--admin-status-danger-text);
+  font-size: var(--admin-text-2xs);
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* 行内“旧类型前缀 / 旧徽标”的三个 class（.admin-content-order-row-prefix /
+   .admin-content-order-row-meta / .admin-content-row-mark--pin）已随 chip 重构删除：
+   行内只允许一枚 `.admin-content-chip`，样式在 console.css。 */
+
+/* 排序模式横幅：一行说明 + 退出链接，替换筛选工具栏。 */
+.admin-content-order-mode,
+.admin-content-series-view {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.admin-content-order-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px var(--admin-row-table-padding-inline);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 6px;
+  background: var(--admin-surface-soft);
+}
+
+.admin-content-order-banner__text {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-xs);
+  line-height: 1.6;
+}
+
+.admin-content-order-banner__text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 吸底条：固定在视口底部，排序模式给列表留 84px 防遮挡。 */
+.admin-content-console--manual-order {
+  padding-block-end: 84px;
+}
+
+.admin-content-order-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--admin-z-order-bar, 60);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--admin-border-strong);
+  background: var(--admin-surface);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.admin-content-order-bar__count {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--admin-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content-order-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.admin-content-order-bar__status {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--admin-text-2xs);
+  line-height: 1.5;
+}
+
+.admin-content-order-bar__status[data-state="error"] {
+  color: var(--admin-status-danger-text);
+}
+
+.admin-content-order-bar__status[data-state="success"] {
+  color: var(--admin-status-success-text);
+}
+
+@media (max-width: 560px) {
+  .admin-content-order-bar {
+    gap: 4px 8px;
+    padding-inline: 12px;
+  }
+
+  .admin-content-order-bar__actions {
+    margin-inline-start: 0;
+    flex: 1 1 100%;
+  }
+
+  .admin-content-series-actions .admin-btn {
+    margin-inline-start: 0;
+  }
+}
+
+/* 行内置顶开关（ac-28 / ac-29）：
+   - 视觉盒 24×24（图标 16×16），命中区由 ::before 覆盖层提供，不占布局、不改行高；
+   - 覆盖层 = 48px 宽 × 行高 40px：**垂直方向刻意不越出行框**——行高 40px、相邻行的开关
+     垂直相邻，越界 2px 就能点到邻行的按钮（误操作比「小目标」更糟）。所以这里给的是
+     48×40（改前 22×22），而不是 48×48；
+   - 颜色用 --muted（亮 7.57:1 / 暗 >6:1），改前 --faint 只有 2.50:1（非文本 3:1 不达）。
+   桌面与触摸共用同一套盒；触摸端 ::before 关闭（44px 盒已达标，再叠 40px 反而与邻行重叠）。 */
+.admin-content-pin-toggle {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.admin-content-pin-toggle::before {
+  content: "";
+  position: absolute;
+  inset-block: -8px;
+  inset-inline: -12px;
+}
+
+.admin-content-pin-toggle:hover {
+  color: var(--text);
+  background: var(--admin-surface-muted);
+}
+
+.admin-content-pin-toggle:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 2px;
+}
+
+.admin-content-pin-toggle[aria-pressed="true"] {
+  color: var(--admin-status-success-text);
+}
+
+/* ac-28：图形与 `aria-pressed` 同源。SSR 的 `fill` 是**呈现属性**（特异度 0），
+   下面两条作者规则双向覆盖它——客户端只改 aria-pressed / data-pinned，不碰 fill，
+   因此不存在「属性已切换、图标还是旧的」这种竞态（改前 14 枚图钉全部 svgFill:none
+   而 4 枚 aria-pressed=true，同屏「空心钉 + 已置顶」。） */
+.admin-content-pin-toggle[aria-pressed="true"] path {
+  fill: currentColor;
+}
+
+.admin-content-pin-toggle[aria-pressed="false"] path {
+  fill: none;
+}
+
+.admin-content-pin-toggle__icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+@media (pointer: coarse) {
+  .admin-content-pin-toggle {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  /* 触摸端 44px 盒本身即命中区：覆盖层必须关掉，否则 40px 高的框会压到邻行。 */
+  .admin-content-pin-toggle::before {
+    content: none;
+  }
+}
+
+/* 减弱动效：JS 侧已把 FLIP / ghost 收拢的时长归零，这里补掉装饰性阴影。
+   行为（ghost 跟手、行排序、落点占位）完全不变，只是没有过渡。 */
+@media (prefers-reduced-motion: reduce) {
+  .admin-content-drag-ghost {
+    box-shadow: none;
+  }
+
+  .admin-content-order-list,
+  .admin-content-series-versions {
+    scroll-behavior: auto;
+  }
+}
+
+/* ---- 置顶区（ac-32）与整组控件（ac-30 / ac-31） ----
+
+   置顶单元在 SSR 里仍按 `_order.json` 排在列表最前（单元 01 的权威顺序），但没有分区标题、
+   行级零差异。客户端把置顶单元**移动**到一个新 subhead 之下（同一个 DOM 实例，不重渲染），
+   这里只负责「看起来是一个区」：
+   - 分区标题：label 用 --text（唯一需要作者立刻看见的段落标题），左侧 3px 强调条与置顶行色条同线；
+   - 置顶行：浅绿底 + 左侧 3px 色条（都在 inset/背景层，零位移）；
+   - 行级颜色本身不承担「这是置顶」的全部信息（底色 vs 页面 1.33:1），所以同时有 chip + 分区归属。 */
+.admin-content-item[data-admin-content-pinned="true"],
+.admin-content-series[data-admin-content-pinned="true"] {
+  background: var(--admin-status-success-bg);
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
+}
+
+.admin-content-list-subhead--pinned {
+  align-items: center;
+  /* 与置顶行的 3px 色条对齐；用 inset 阴影而不是 border，避免整列内容右移 3px。 */
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
+  color: var(--text);
+}
+
+.admin-content-list-subhead--pinned .admin-content-list-subhead__label {
+  color: var(--text);
+}
+
+/* 失效置顶键提示（ac-35）：与段级 hint 同一位置，但允许换行并换成警告色。 */
+.admin-content-pinned-issue {
+  max-inline-size: 46ch;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--admin-status-warning-text);
+}
+
+.admin-content-unpin-all {
+  flex: 0 0 auto;
+}
+
+.admin-content-unpin-all[hidden],
+.admin-content-pinned-issue[hidden] {
+  display: none;
+}
+
+/* 版本组的整组置顶控件行：组头 `<summary>` 之后、`</details>` 之外的兄弟节点。
+   留在折叠壳里时 rect 恒为 0×0（改前 4/14 个按钮点不到）；移出后折叠态也可见可点。
+   padding-block 8px 让 24px 的按钮恰好落在一个 40px 高的行里——覆盖层才不会压到邻行。 */
+.admin-content-series-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* 0.2.1：去掉 3.11:1 的下边线（只删段头/组头会留下两条孤儿强线，用户要求一起删）。
+     归属改由 12px 额外缩进表达：置顶行与组头/下一组头不再等距。 */
+  padding: 8px var(--admin-row-table-padding-inline) 8px calc(var(--admin-row-table-padding-inline) + 12px);
+  border-bottom: 0;
+}
+
+.admin-content-series-pin__label {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-text-xs);
+  letter-spacing: var(--admin-tracking-wide);
+}
+
+/* 置顶组的色条画在控件行与成员行上，组头保持中性，避免「组头也像置顶行」。 */
+.admin-content-series[data-admin-content-pinned="true"] .admin-content-series-pin {
+  border-bottom-color: color-mix(in srgb, var(--admin-status-success-accent) 38%, var(--border) 62%);
+}
+
+/* 组头自己有不透明底色（吸顶需要），所以置顶组的组头要单独上色，否则「组被置顶了」
+   在组头这一行上完全看不出来。 */
+.admin-content-series[data-admin-content-pinned="true"] > .admin-content-series-details > .admin-content-series-head {
+  background: var(--admin-status-success-bg);
+  box-shadow: inset 3px 0 0 0 var(--admin-status-success-accent);
+}

@@ -5,6 +5,9 @@
  * 用法：`SITE_URL=... npm run build && node ./scripts/check-touch-targets.mjs`
  */
 
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import process from 'node:process';
 import {
   collectDistStyleSources,
@@ -16,6 +19,10 @@ import {
 
 const ROOT = process.cwd();
 const MIN_TAP_PX = 44;
+// 后台控制台只在 DEV 下渲染，admin 样式**不进产物**（`dist` 里没有 `.admin-content-*` 规则），
+// 所以后台上限只能从源样式按真实加载顺序解析；阈值取 WCAG 2.5.8（AA）的 24×24，
+// 并对最高频的行内控件（置顶开关）单独要求 44（ac-29）。
+const ADMIN_MIN_TAP_PX = 24;
 
 // 有 hitOverlay 的目标视觉尺寸可以更小，有效热区以覆盖层为准。
 const TARGETS = [
@@ -69,6 +76,65 @@ const TARGETS = [
   }
 ];
 
+/**
+ * 后台 `.admin-content-*` 交互目标的源样式清单（ac-38）。
+ *
+ * `check:touch-targets` 改前对后台零命中：admin 样式只在 DEV 页面加载、不进 `dist`，
+ * 产物里根本找不到这些选择器。这里按页面真实的样式加载顺序读源文件（`index.astro`：
+ * shell.css 先、content/index.css 后），用同一套「声明 → 生效值」口径判尺寸。
+ *
+ * 尺寸口径：
+ * - 直接声明 `inline-size` / `block-size` / `min-height` 等；或
+ * - `::before` 覆盖层用负 `inset-inline` / `inset-block` 撑开（有效热区 = 视觉盒 + 2×偏移量）。
+ * `exception` 是**显式**的允许项，必须写清理由，输出里会打印出来（不允许静默放过）。
+ */
+const ADMIN_TARGETS = [
+  {
+    selector: '.admin-content-pin-toggle',
+    axis: 'inline',
+    base: 'inline-size',
+    note: '列表行内置顶开关（视觉 24px，热区由 ::before 覆盖层撑开）',
+    overlay: { selector: '.admin-content-pin-toggle:before', inset: 'inset-inline' },
+    min: MIN_TAP_PX
+  },
+  {
+    selector: '.admin-content-pin-toggle',
+    axis: 'block',
+    base: 'block-size',
+    note: '列表行内置顶开关（垂直方向）',
+    overlay: { selector: '.admin-content-pin-toggle:before', inset: 'inset-block' },
+    min: MIN_TAP_PX,
+    exception: '行高 40px 是 ac-11 的硬约束；垂直热区刻意等于行高，避免与相邻行同名控件重叠误点（design.md §4）'
+  },
+  {
+    selector: '.admin-content-filter-trigger',
+    property: 'min-height',
+    note: '筛选下拉触发器'
+  },
+  {
+    selector: '.admin-content-bulk-trigger',
+    property: 'min-height',
+    note: '批量操作触发器'
+  },
+  {
+    selector: '.admin-content-order-grip',
+    axis: 'block',
+    base: 'block-size',
+    note: '排序拖拽把手（垂直）'
+  },
+  {
+    selector: '.admin-content-order-grip',
+    axis: 'inline',
+    base: 'inline-size',
+    note: '排序拖拽把手（水平）',
+    exception: '拖拽把手不是点按目标；WCAG 2.5.8 对拖拽操作有豁免，窄闸门换来 40px 行内不挤压标题列'
+  }
+];
+
+// 后台内容的样式加载顺序（与 index.astro 的 stylesHref 一致）。
+const ADMIN_STYLE_ENTRY = 'src/styles/components/admin/content/index.css';
+const ADMIN_SHELL = 'src/styles/components/admin/shell.css';
+
 // 解析 var() 链（--float-button-size → var(--tap-min-h) → 44px）。
 // 不做这一步会把 `width: var(--float-button-size)` 误判为不可解析。
 const resolveValue = (value, variables, depth = 0) => {
@@ -80,9 +146,150 @@ const resolveValue = (value, variables, depth = 0) => {
   });
 };
 
+// 按 @import 顺序展开后台样式的真实加载顺序（shell.css 先，index.css 的 @import 依次展开）。
+const collectAdminStyleSources = async (root) => {
+  const sources = [];
+  const push = async (relativePath) => {
+    const full = path.join(root, relativePath);
+    if (!existsSync(full)) return null;
+    const css = await readFile(full, 'utf8');
+    sources.push({ label: relativePath, css });
+    return css;
+  };
+
+  await push(ADMIN_SHELL);
+  const entryCss = await push(ADMIN_STYLE_ENTRY);
+  if (!entryCss) return sources;
+
+  const baseDir = path.dirname(ADMIN_STYLE_ENTRY);
+  for (const match of entryCss.matchAll(/@import\s+"([^"]+)";/g)) {
+    await push(path.posix.normalize(path.posix.join(baseDir, match[1])));
+  }
+  return sources;
+};
+
+/**
+ * 去掉 `@media` 块：后台段的断言目标是**基础态**尺寸。
+ * 媒体查询里的粗指针规则（`@media (pointer: coarse)` 把把手放到 44px）若被当成生效值，
+ * 会掩盖基础态的 24/28px，闸门就变成「永远通过」。
+ */
+const stripAtRuleBlocks = (css) => {
+  let output = '';
+  let index = 0;
+  for (;;) {
+    const at = css.indexOf('@media', index);
+    if (at === -1) {
+      output += css.slice(index);
+      return output;
+    }
+    output += css.slice(index, at);
+    let cursor = css.indexOf('{', at);
+    if (cursor === -1) return output;
+    cursor += 1;
+    let level = 1;
+    while (cursor < css.length && level > 0) {
+      if (css[cursor] === '{') level += 1;
+      else if (css[cursor] === '}') level -= 1;
+      cursor += 1;
+    }
+    index = cursor;
+  }
+};
+
+// 负偏移量 → 视觉盒两侧各外扩多少（`inset-block: -8px` → 8）。
+const parseInsetOffset = (value) => {
+  const tokens = value.trim().split(/\s+/);
+  const first = tokens[0] ?? '';
+  const negative = /^-\d+(\.\d+)?px$/.test(first) ? Number.parseFloat(first) : null;
+  return negative === null ? null : Math.abs(negative);
+};
+
+const checkAdminTargets = async () => {
+  const sources = await collectAdminStyleSources(ROOT);
+  if (sources.length === 0) return { lines: [], problems: [] };
+
+  // 注释必须先剥掉：`collectOrderedDeclarations` 不做注释处理，紧贴规则前的块注释
+  // 会被并进选择器文本（产物 CSS 已无注释，所以只有源样式这条路会踩）。
+  const ordered = collectOrderedDeclarations(
+    sources.map((source) => ({
+      ...source,
+      css: stripAtRuleBlocks(source.css).replace(/\/\*[\s\S]*?\*\//g, ' ')
+    }))
+  );
+  const bySelector = toSelectorTable(ordered);
+  const variables = new Map();
+  for (const { property, value } of ordered) {
+    if (property.startsWith('--')) variables.set(property, value);
+  }
+
+  const lookup = (selector, property) => {
+    const raw = bySelector.get(normalizePseudoSelector(selector))?.get(property);
+    if (!raw) return null;
+    const resolved = resolveValue(raw, variables);
+    return { raw, resolved, px: parsePx(resolved) };
+  };
+
+  const problems = [];
+  const lines = [`[check-touch-targets] 后台源样式 ${sources.length} 个（${sources.map((item) => item.label).join(' → ')}）`];
+
+  for (const target of ADMIN_TARGETS) {
+    const limit = target.min ?? ADMIN_MIN_TAP_PX;
+    const note = `${target.note}·下限 ${limit}px`;
+    if (target.property) {
+      const found = lookup(target.selector, target.property);
+      if (!found) {
+        problems.push(`${target.selector} 未声明 ${target.property}（${note}）`);
+        continue;
+      }
+      if (found.px === null) {
+        problems.push(`${target.selector} 的 ${target.property} 无法解析为 px：${found.raw}`);
+        continue;
+      }
+      if (found.px < limit && !target.exception) {
+        problems.push(`${target.selector} 的 ${target.property} 生效值 ${found.px}px < ${limit}px（${note}）`);
+        continue;
+      }
+      lines.push(`  ${target.selector} { ${target.property}: ${found.resolved} } = ${found.px}px（${note}${target.exception ? `；例外：${target.exception}` : ''}）`);
+      continue;
+    }
+
+    const base = lookup(target.selector, target.base);
+    if (!base || base.px === null) {
+      problems.push(`${target.selector} 未声明可解析的 ${target.base}（${note}）`);
+      continue;
+    }
+    let px = base.px;
+    let via = `${target.base} ${base.resolved}`;
+    if (target.overlay) {
+      const overlay = lookup(target.overlay.selector, target.overlay.inset);
+      const offset = overlay ? parseInsetOffset(overlay.resolved) : null;
+      if (offset === null) {
+        problems.push(`${target.overlay.selector} 的 ${target.overlay.inset} 无法解析为负偏移：${overlay?.raw ?? '未声明'}`);
+        continue;
+      }
+      px = base.px + offset * 2;
+      via = `${base.resolved} + 2×${offset}px 覆盖层`;
+    }
+    if (px < limit && !target.exception) {
+      problems.push(`${target.selector} 的 ${target.axis} 有效热区 ${px}px < ${limit}px（${via}）`);
+      continue;
+    }
+    lines.push(`  ${target.selector} ${target.axis} = ${px}px（${via}；${note}${target.exception ? `；例外：${target.exception}` : ''}）`);
+  }
+
+  return { lines, problems };
+};
+
 const main = async () => {
+  // 后台段先跑：它只读源样式，不依赖 dist，产物缺失时也能给出后台结论。
+  const admin = await checkAdminTargets();
   const sources = await collectDistStyleSources(ROOT);
   if (sources.length === 0) {
+    if (admin.lines.length > 0) console.error(admin.lines.join('\n'));
+    if (admin.problems.length > 0) {
+      console.error('\n[check-touch-targets] 后台触控目标不达标：');
+      for (const problem of admin.problems) console.error(`  - ${problem}`);
+    }
     console.error('[check-touch-targets] 未找到 dist 产物，请先 `SITE_URL=... npm run build`。');
     process.exit(1);
   }
@@ -124,15 +331,18 @@ const main = async () => {
     lines.push(`  ${selector} { ${property}: ${resolved} } = ${px}px（${note}）`);
   }
 
-  if (problems.length > 0) {
-    console.error(lines.join('\n'));
+  const allProblems = [...problems, ...admin.problems];
+  const allLines = [...lines, ...admin.lines];
+
+  if (allProblems.length > 0) {
+    console.error(allLines.join('\n'));
     console.error('\n[check-touch-targets] 以下触控目标不达标：');
-    for (const problem of problems) console.error(`  - ${problem}`);
+    for (const problem of allProblems) console.error(`  - ${problem}`);
     process.exit(1);
   }
 
-  console.log(lines.join('\n'));
-  console.log(`[check-touch-targets] OK（${TARGETS.length} 项全部 >= ${MIN_TAP_PX}px）`);
+  console.log(allLines.join('\n'));
+  console.log(`[check-touch-targets] OK（前台 ${TARGETS.length} 项 >= ${MIN_TAP_PX}px；后台 ${ADMIN_TARGETS.length} 项 >= 各自下限）`);
 };
 
 await main();

@@ -8,7 +8,7 @@ images:
     alt: 后台主题设置，亮色
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

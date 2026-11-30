@@ -10,7 +10,9 @@ import type {
   MarkdownToolId
 } from '../markdown/markdown-tools';
 import type { MarkdownHighlightTheme } from '../markdown/editor-markdown-highlight';
-import EditorActionMenu from './EditorActionMenu.svelte';
+import EditorActionMenu, { type WritePanelProps } from './EditorActionMenu.svelte';
+import type { PublishState } from '../../../../lib/admin-console/content-publish-checklist';
+import { ADMIN_CONTENT_ACTION_COPY } from '../../../../lib/admin-console/content-copy';
 import EditorToolbar, { type EditorToolbarPreset } from '../markdown/EditorToolbar.svelte';
 
 type Props = {
@@ -58,6 +60,14 @@ type Props = {
   downloadLabel?: string;
   deleteLabel?: string;
   showDelete?: boolean;
+  publishEnabled?: boolean | undefined;
+  publishState?: PublishState | undefined;
+  conflict?: boolean | undefined;
+  publicHref?: string | undefined;
+  writePanel?: WritePanelProps | undefined;
+  onPublish?: (() => void | Promise<void>) | undefined;
+  onUnpublish?: ((event: MouseEvent) => void | Promise<void>) | undefined;
+  onResolveConflict?: (() => void) | undefined;
   onApplyTool: (toolId: MarkdownToolId) => void;
   onApplyHeading: (level: MarkdownHeadingLevel) => void;
   onApplyCallout: (calloutType: MarkdownCalloutType) => void;
@@ -118,10 +128,18 @@ let {
   actionLabel = '内容操作',
   moreLabel = '更多内容操作',
   saveLabel = '保存内容',
-  resetLabel = '还原更改',
+  resetLabel = ADMIN_CONTENT_ACTION_COPY.resetAll,
   downloadLabel = '下载源文件',
   deleteLabel = '删除内容',
   showDelete = true,
+  publishEnabled = false,
+  publishState = 'published',
+  conflict = false,
+  publicHref = '',
+  writePanel = undefined,
+  onPublish = undefined,
+  onUnpublish = undefined,
+  onResolveConflict = undefined,
   onApplyTool,
   onApplyHeading,
   onApplyCallout,
@@ -205,6 +223,14 @@ let {
   {downloadLabel}
   {deleteLabel}
   {showDelete}
+  publishEnabled={publishEnabled}
+  publishState={publishState}
+  conflict={conflict}
+  publicHref={publicHref}
+  {writePanel}
+  {onPublish}
+  {onUnpublish}
+  {onResolveConflict}
   {onSave}
   {onReset}
   {onDownload}

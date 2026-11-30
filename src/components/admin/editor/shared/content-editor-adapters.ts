@@ -12,6 +12,10 @@ import {
   getAdminAboutWriteFieldLabel,
   isAdminAboutFrontmatterIssuePath
 } from '../../../../lib/admin-console/content-about-contract';
+import {
+  ADMIN_CONTENT_COLLECTION_FIELD_COPY,
+  getAdminContentOrderLabel
+} from '../../../../lib/admin-console/content-copy';
 import { hasOwn } from '../../../../lib/admin-console/content-entry-utils';
 
 type ContentEditorCapabilities = {
@@ -193,66 +197,21 @@ const DEVLOG_FRONTMATTER_ISSUE_PATHS = new Set([
   'draft'
 ]);
 
-const PROJECTS_FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: '标题',
-  subtitle: '副标题',
-  description: '描述',
-  type: '类型',
-  icon: '图标',
-  image: '展示图',
-  slug: '稳定 slug',
-  date: '日期',
-  draft: '草稿状态',
-  body: '正文'
-};
+const PROJECTS_FIELD_LABELS: Readonly<Record<string, string>> =
+  ADMIN_CONTENT_COLLECTION_FIELD_COPY.projects;
 
-const DEVLOG_FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: '标题',
-  date: '日期',
-  project: '项目',
-  projectSlug: '项目 slug',
-  kind: '类型标签',
-  description: '摘要',
-  draft: '草稿状态',
-  body: '正文'
-};
+const DEVLOG_FIELD_LABELS: Readonly<Record<string, string>> =
+  ADMIN_CONTENT_COLLECTION_FIELD_COPY.devlog;
 
 const BLOG_FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: '标题',
-  description: '摘要',
-  date: '日期',
-  publishedAt: '发布时间',
-  updatedAt: '更新日期',
-  tags: '标签',
-  draft: '草稿状态',
-  slug: '链接别名',
-  versionGroup: '版本线',
-  versionLabel: '版本标签',
-  versionName: '版本名称',
-  versionSummary: '版本摘要',
-  versionOrder: '版本顺序',
-  series: '系列',
-  seriesName: '系列名称',
-  seriesOrder: '系列次序',
-  ogImage: '分享图',
-  ogImageAlt: '分享图描述',
-  badge: '徽标',
-  body: '正文'
+  ...ADMIN_CONTENT_COLLECTION_FIELD_COPY.blog,
+  // 三个次序字段的标签自带方向，错误列表与字段标签用同一份写法。
+  versionOrder: getAdminContentOrderLabel('versionOrder'),
+  seriesOrder: getAdminContentOrderLabel('seriesOrder')
 };
 
-const BITS_FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: '标题',
-  description: '摘要',
-  date: '时间',
-  tags: '标签',
-  draft: '草稿状态',
-  authorName: '作者名称',
-  authorAvatar: '作者头像',
-  author: '作者',
-  images: '图片',
-  imagesText: '图片',
-  body: '正文'
-};
+const BITS_FIELD_LABELS: Readonly<Record<string, string>> =
+  ADMIN_CONTENT_COLLECTION_FIELD_COPY.bits;
 
 const buildContentEditorCapabilities = (
   collection: AdminContentWriteCollectionKey,

@@ -8,7 +8,7 @@ images:
     alt: 首页，亮色，左侧导航与首屏导语
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

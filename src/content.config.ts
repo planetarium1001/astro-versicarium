@@ -22,7 +22,11 @@ const orderRule = z.number().int().min(0);
 const baseFields = {
   date: z.unknown(),
   draft: z.boolean().default(false),
-  entry: z.boolean().optional()
+  entry: z.boolean().optional(),
+  /** 创建时间：新建条目时由写入计划自动写一次，之后作者可手改；缺失按「未知」处理。 */
+  createdAt: z.unknown().optional(),
+  /** 保存次数：只在确有 diff 的保存里 +1，作者手改则不计数；缺失按 0 处理。 */
+  updateCount: orderRule.optional()
 };
 
 const blogVersionFields = {
@@ -206,7 +210,7 @@ const bitsAuthorAvatar = z
     if (normalized === undefined) {
       ctx.addIssue({
         code: 'custom',
-        message: 'author.avatar 只允许相对图片路径（例如 author/avatar.svg），不要带 public/、不要以 / 开头，也不要使用 URL、..、?、#'
+        message: 'author.avatar 只允许相对图片路径（例如 author/avatar.png），不要带 public/、不要以 / 开头，也不要使用 URL、..、?、#'
       });
     }
   })

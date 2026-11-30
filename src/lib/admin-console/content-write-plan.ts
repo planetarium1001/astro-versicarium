@@ -1,4 +1,5 @@
 import { normalizeBitsAvatarPath } from '../../utils/format';
+import { formatSiteNowDateTimeText } from './datetime-field';
 import {
   parseBlogDateInput,
   parseBlogPublishedAtInput
@@ -63,6 +64,166 @@ type AdminWritePlan = {
   changedFields: string[];
   patches: FrontmatterPatch[];
   bodyText?: string;
+};
+
+/** 由写入计划自动维护的时间字段：作者可手改，手改即不计数。 */
+export const AUTO_TIME_FIELD_NAMES = ['createdAt', 'updatedAt', 'updateCount'] as const;
+
+export type AutoTimeFieldName = (typeof AUTO_TIME_FIELD_NAMES)[number];
+
+const AUTO_TIME_FIELD_SET: ReadonlySet<string> = new Set(AUTO_TIME_FIELD_NAMES);
+
+export type ResolveAutoTimeFieldsInput = {
+  /** 磁盘上的 frontmatter；`null` / `undefined` 表示这是一次创建。 */
+  disk?: Record<string, unknown> | null;
+  /** 本次提交要落盘的 frontmatter（可以已经带作者手改的恢复字段）。 */
+  next: Record<string, unknown>;
+  /** 站点时区的「此刻」文本，例如 `2026-11-27 18:05`。 */
+  now: string;
+};
+
+export type ResolveAutoTimeFieldsResult = {
+  /** 补好自动字段后的提交值（不修改入参对象）。 */
+  next: Record<string, unknown>;
+  /** 本次被自动写入的字段（`createdAt` → `updatedAt` → `updateCount` 次序）。 */
+  touched: AutoTimeFieldName[];
+  /** 作者显式改过、因此既没被覆盖也没计数的字段。 */
+  manualEdited: AutoTimeFieldName[];
+  /** 是否按「创建」处理（磁盘上还没有这个条目）。 */
+  created: boolean;
+  /** 除自动字段外是否存在实质 diff。 */
+  hasDiff: boolean;
+};
+
+const normalizeAutoTimeText = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+/** 磁盘上的 `updateCount`：缺失或非法值按 0（回滚/老文件的共同口径）。 */
+const readAutoUpdateCount = (value: unknown): number => {
+  const parsed = typeof value === 'number' ? value : Number(normalizeAutoTimeText(value));
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+};
+
+/** 去掉自动字段后的可比较快照：`undefined` 与「字段缺失」等价，避免无意义 diff。 */
+const buildDiffSnapshot = (frontmatter: Record<string, unknown>): Record<string, unknown> => {
+  const snapshot: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(frontmatter)) {
+    if (AUTO_TIME_FIELD_SET.has(key)) continue;
+    if (value === undefined) continue;
+    snapshot[key] = typeof value === 'string' ? value.trim() : value;
+  }
+  return snapshot;
+};
+
+/**
+ * 时间字段的自动维护（纯函数，可单独测试）。
+ *
+ * - 创建（磁盘上没有该条目）：`createdAt = now`、`updateCount = 0`；
+ * - 保存且确有 diff：`updatedAt = now`、`updateCount = (旧值 ?? 0) + 1`；
+ * - 无 diff：一个字段都不写（避免「打开再保存」产生无意义 diff）；
+ * - 提交值显式改了 `updatedAt` / `updateCount`：保留作者的值、不覆盖也不计数；
+ * - 缺失值按未知 / 0 处理，`createdAt` 缺失时不会补造历史。
+ */
+export const resolveAutoTimeFields = ({
+  disk = null,
+  next,
+  now
+}: ResolveAutoTimeFieldsInput): ResolveAutoTimeFieldsResult => {
+  const current = disk ?? null;
+  const created = current === null;
+  const result: Record<string, unknown> = { ...next };
+  const touched: AutoTimeFieldName[] = [];
+  const manualEdited: AutoTimeFieldName[] = [];
+
+  if (created) {
+    if (result.createdAt === undefined) {
+      result.createdAt = now;
+      touched.push('createdAt');
+    }
+    if (result.updateCount === undefined) {
+      result.updateCount = 0;
+      touched.push('updateCount');
+    } else if (result.updateCount !== 0) {
+      manualEdited.push('updateCount');
+    }
+    return { next: result, touched, manualEdited, created: true, hasDiff: true };
+  }
+
+  // 磁盘上已有的 createdAt 原样带回（编辑弹窗的提交值通常不含它，别让一次保存把它抹掉）。
+  if (result.createdAt === undefined && current.createdAt !== undefined) {
+    result.createdAt = current.createdAt;
+  }
+
+  const hasDiff = JSON.stringify(buildDiffSnapshot(current))
+    !== JSON.stringify(buildDiffSnapshot(result));
+
+  const manualUpdatedAt = result.updatedAt !== undefined
+    && normalizeAutoTimeText(result.updatedAt) !== normalizeAutoTimeText(current.updatedAt);
+  const manualUpdateCount = result.updateCount !== undefined
+    && JSON.stringify(result.updateCount) !== JSON.stringify(current.updateCount);
+
+  if (manualUpdatedAt) manualEdited.push('updatedAt');
+  if (manualUpdateCount) manualEdited.push('updateCount');
+
+  // 作者显式改了时间字段就整块交还作者：不覆盖、不计数（两个键同时改也只记一次手改）。
+  if (manualEdited.length > 0) {
+    return { next: result, touched, manualEdited, created: false, hasDiff };
+  }
+
+  if (!hasDiff) {
+    return { next: result, touched, manualEdited, created: false, hasDiff: false };
+  }
+
+  result.updatedAt = now;
+  result.updateCount = readAutoUpdateCount(current.updateCount) + 1;
+  touched.push('updatedAt', 'updateCount');
+
+  return { next: result, touched, manualEdited, created: false, hasDiff: true };
+};
+
+/** 把顶层 patch 应用到磁盘 frontmatter，得到「这次要落盘的记录」；含嵌套路径时放弃自动时间字段。 */
+const readRecordAfterTopLevelPatches = (
+  record: Record<string, unknown>,
+  patches: readonly FrontmatterPatch[]
+): Record<string, unknown> | null => {
+  const next: Record<string, unknown> = { ...record };
+  for (const patch of patches) {
+    if (patch.path.length !== 1) return null;
+    const key = String(patch.path[0]);
+    if (patch.action === 'delete') {
+      delete next[key];
+    } else {
+      next[key] = patch.value;
+    }
+  }
+  return next;
+};
+
+/**
+ * 保存路径的自动时间字段接线：真有 diff 才补 `updatedAt` / `updateCount`。
+ *
+ * 无 diff（打开再保存）、作者手改时间字段、或 patch 含嵌套路径（无法可靠重放）时原样返回。
+ */
+const withAutoTimeFields = (
+  state: AdminContentSourceState,
+  plan: AdminWritePlan
+): AdminWritePlan => {
+  if (plan.issues.length > 0 || plan.changedFields.length === 0) return plan;
+  const nextRecord = readRecordAfterTopLevelPatches(state.rawFrontmatter, plan.patches);
+  if (!nextRecord) return plan;
+  const auto = resolveAutoTimeFields({
+    disk: state.rawFrontmatter,
+    next: nextRecord,
+    now: formatSiteNowDateTimeText()
+  });
+  if (auto.touched.length === 0) return plan;
+  const changedFields = [...plan.changedFields];
+  const patches = [...plan.patches];
+  for (const field of auto.touched) {
+    changedFields.push(field);
+    patches.push({ path: [field], value: auto.next[field], action: 'set' });
+  }
+  return { ...plan, changedFields, patches };
 };
 
 type FrontmatterDiffField = {
@@ -209,7 +370,7 @@ export const buildBitsFrontmatterFromValues = (
     issues.push(
       createIssue(
         'authorAvatar',
-        'author.avatar 只允许相对图片路径（例如 author/avatar.webp），不要带 public/、不要以 / 开头，也不要使用 URL、..、?、#'
+        'author.avatar 只允许相对图片路径（例如 author/avatar.png），不要带 public/、不要以 / 开头，也不要使用 URL、..、?、#'
       )
     );
   }
@@ -504,12 +665,12 @@ const buildBlogWritePlan = async (
     changedFields.push('body');
   }
 
-  return {
+  return withAutoTimeFields(state, {
     issues: [],
     changedFields,
     patches,
     ...(bodyInput !== undefined ? { bodyText: bodyInput } : {})
-  };
+  });
 };
 
 const getCurrentOptionalText = (
@@ -537,12 +698,12 @@ const buildTextFieldWritePlan = (
     changedFields.push('body');
   }
 
-  return {
+  return withAutoTimeFields(state, {
     issues: [],
     changedFields,
     patches,
     ...(bodyInput !== undefined ? { bodyText: bodyInput } : {})
-  };
+  });
 };
 
 const parseProjectsOptionalDate = (

@@ -126,3 +126,18 @@
   border-top: 1px solid var(--admin-row-divider);
   border-radius: 0 0 3px 3px;
 }
+
+/* 页脚常驻保存时间：与页头唯一 live region 分工，这里不参与播报。 */
+.admin-editor-shell__footer-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.admin-editor-shell__saved-at {
+  margin: 0;
+  font-size: var(--admin-text-xs, 12px);
+  color: var(--admin-text-muted);
+}

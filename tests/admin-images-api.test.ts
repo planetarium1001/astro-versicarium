@@ -493,7 +493,7 @@ describe('admin images api', () => {
       expect.arrayContaining([
         expect.objectContaining({
           value: 'content/blog/guide',
-          label: '博客 · 附件映射测试',
+          label: '文章 · 附件映射测试',
           count: 1
         })
       ])
@@ -512,7 +512,7 @@ describe('admin images api', () => {
           value: 'content/blog/guide/guide-assets/hero.png',
           origin: 'content',
           owner: 'content/blog/guide',
-          ownerLabel: '博客 · 附件映射测试'
+          ownerLabel: '文章 · 附件映射测试'
         })
       ])
     );
@@ -891,7 +891,7 @@ describe('admin images api', () => {
     expect(payload.ok).toBe(false);
     expect(payload.errors).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('当前仅支持博客 / 项目 / 更新正文图片或动态配图上传')
+        expect.stringContaining('当前只支持文章 / 项目 / 开发日志的正文图片与动态配图上传')
       ])
     );
     await expect(readFile(path.join(tempRoot, 'content', 'about', 'about-shot.png'))).rejects.toThrow();

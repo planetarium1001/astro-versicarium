@@ -1,4 +1,5 @@
 import { CONTENT_ROOT } from '../../../../site.config.mjs';
+import { ADMIN_CONTENT_COLLECTION_COPY } from '../content-copy';
 import type { AdminImageBrowseGroup, AdminImageOrigin, AdminImageScopeKey } from '../image-contract';
 import type { AdminImageBrowseFilterOption, AdminImageBrowseResolvedGroup } from '../image-browse';
 import type { AdminImageCloudListItem } from '../image-cloud-storage';
@@ -100,10 +101,10 @@ export const MARKDOWN_EXT_RE = /\.(?:md|mdx)$/i;
 export const RELATIVE_CONTENT_ASSET_RE = /!\[[^\]]*]\(([^)]+)\)|<img[^>]+src=["']([^"']+)["']/g;
 
 export const CONTENT_COLLECTION_LABELS = {
-  blog: '博客',
-  projects: '项目',
-  bits: '动态',
-  devlog: '更新'
+  blog: ADMIN_CONTENT_COLLECTION_COPY.blog.label,
+  projects: ADMIN_CONTENT_COLLECTION_COPY.projects.label,
+  bits: ADMIN_CONTENT_COLLECTION_COPY.bits.label,
+  devlog: ADMIN_CONTENT_COLLECTION_COPY.devlog.label
 } as const;
 export const OWNER_PATH_SEPARATORS = ['/', '.', '-', '_'] as const;
 export const ADMIN_IMAGE_SCAN_ROOTS = [

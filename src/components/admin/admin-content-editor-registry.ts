@@ -11,6 +11,12 @@ import {
 } from '../../lib/admin-console/content-editor-payload';
 import type { BitsCardAuthorInput } from '../../lib/bits-card-view-model';
 import {
+  buildAdminContentSeriesOptions,
+  buildAdminVersionGroupOptions,
+  buildAdminProjectOptions,
+  type AdminContentDialogOptions
+} from '../../lib/admin-console/content-series-options';
+import {
   loadAdminContentSourceIndex,
   loadAdminContentSourceManifest
 } from '../../lib/admin-console/content-source-index';
@@ -76,6 +82,9 @@ type BuildBaseIslandPropsInput<Payload extends AdminContentWorkspaceEditorPayloa
   payload: Payload;
   endpoints: AdminContentEditorEndpoints;
   returnHref: string;
+  /** 前台地址（含 base）与弹窗选项：只有列表型集合的壳层消费。 */
+  publicHref?: string | undefined;
+  dialogOptions?: AdminContentDialogOptions | null | undefined;
 };
 
 type BuildListIslandPropsInput = BuildBaseIslandPropsInput<
@@ -236,7 +245,9 @@ const buildListEditorIslandProps = ({
   payload,
   endpoints,
   returnHref,
-  initialArticleInfoOpen
+  initialArticleInfoOpen,
+  publicHref = '',
+  dialogOptions = null
 }: BuildListIslandPropsInput): BlogEditorShellProps => ({
   collection: payload.collection,
   ...endpoints,
@@ -247,7 +258,9 @@ const buildListEditorIslandProps = ({
   revision: payload.revision,
   initialFrontmatter: payload.values,
   initialBody: payload.bodyText,
-  initialArticleInfoOpen
+  initialArticleInfoOpen,
+  publicHref,
+  dialogOptions
 });
 
 /** blog 额外带目录条目；projects / devlog 没有目录，不进入岛属性。 */
@@ -409,13 +422,29 @@ export const getAdminContentEditorStyleSlots = (
 ): readonly AdminContentEditorStyleSlot[] =>
   getAdminContentEditorPageRegistration(collection).styleSlots;
 
+/** 编辑器页的弹窗选项：与列表页同一套 builder，零新增接口。 */
+export const loadAdminContentEditorDialogOptions = async (): Promise<AdminContentDialogOptions> => {
+  const manifest = await loadAdminContentSourceManifest();
+  const [blogItems, projectItems] = await Promise.all([
+    loadAdminContentSourceIndex(manifest, 'blog'),
+    loadAdminContentSourceIndex(manifest, 'projects')
+  ]);
+  return {
+    series: buildAdminContentSeriesOptions(blogItems),
+    versionGroups: buildAdminVersionGroupOptions(blogItems),
+    projects: buildAdminProjectOptions(projectItems)
+  };
+};
+
 export const buildAdminContentEditorIslandProps = ({
   payload,
   endpoints,
   returnHref,
   defaultAuthor,
   outlines,
-  initialArticleInfoOpen
+  initialArticleInfoOpen,
+  publicHref = '',
+  dialogOptions = null
 }: {
   payload: AdminContentWorkspaceEditorPayload;
   endpoints: AdminContentEditorEndpoints;
@@ -423,6 +452,8 @@ export const buildAdminContentEditorIslandProps = ({
   defaultAuthor: BitsCardAuthorInput;
   outlines: AdminContentEditorOutlines;
   initialArticleInfoOpen: boolean;
+  publicHref?: string | undefined;
+  dialogOptions?: AdminContentDialogOptions | null | undefined;
 }): AdminContentEditorIslandProps => {
   if (payload.collection === 'blog') {
     return CONTENT_EDITOR_PAGE_REGISTRY.blog.buildIslandProps({
@@ -430,7 +461,9 @@ export const buildAdminContentEditorIslandProps = ({
       endpoints,
       returnHref,
       BlogOutlineItems: outlines.BlogOutlineItems,
-      initialArticleInfoOpen
+      initialArticleInfoOpen,
+      publicHref,
+      dialogOptions
     });
   }
 
@@ -439,7 +472,9 @@ export const buildAdminContentEditorIslandProps = ({
       payload,
       endpoints,
       returnHref,
-      initialArticleInfoOpen
+      initialArticleInfoOpen,
+      publicHref,
+      dialogOptions
     });
   }
 

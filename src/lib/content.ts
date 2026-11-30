@@ -4,17 +4,25 @@ import {
   type CollectionKey
 } from 'astro:content';
 import { existsSync } from 'node:fs';
-import { flattenEntryIdToSlug } from '../utils/slug-rules';
 import { deriveMarkdownText, truncateText } from '../utils/excerpt';
 import {
   buildBlogRouting,
   getBlogEntryHrefMap,
+  getBlogStableSlug,
   getBlogVersionInfo,
   type BlogRouteInfo,
   type BlogRoutingResult
 } from './blog-routing';
 import { buildBlogSeriesIndex, type BlogSeriesGroup } from './blog-series';
 import { getContentImageSrc } from './content-image';
+import {
+  applyContentOrder,
+  hasContentOrderKeys,
+  resolveContentOrderKey,
+  type ContentOrderCollection,
+  type ContentOrderDoc
+} from './content-order';
+import { readContentOrderDocFile } from './content-entry-files';
 import { deriveEntryDescription, renderEntryBody } from './entry-body';
 import {
   buildProjectGroups,
@@ -96,6 +104,27 @@ const orderBlogVersions = (a: BlogEntry, b: BlogEntry): number => {
   return a.id.localeCompare(b.id, 'en');
 };
 
+/**
+ * 手工顺序表（`_order.json`）的读取入口：页面、后台与测试共用。
+ * 文件缺失或损坏时返回空表（= 现状的日期序），不会抛错。
+ */
+export const getContentOrderDoc = async (
+  collection: ContentOrderCollection
+): Promise<ContentOrderDoc> => (await readContentOrderDocFile(collection)).doc;
+
+/** blog 列表项的排序单元：一个版本组一个键，组内按日期倒序（即输入次序）。 */
+const BLOG_ORDER_ACCESSOR = {
+  key: (item: BlogListItem): string => resolveContentOrderKey(item.entry, 'blog'),
+  time: (item: BlogListItem): number => item.entry.data.date.valueOf()
+};
+
+/** 项目排序单元：一个项目一个键，时间取最新版日期。 */
+const PROJECT_ORDER_ACCESSOR = {
+  key: (group: ProjectGroup<ProjectsEntry>): string => group.orderKey,
+  time: (group: ProjectGroup<ProjectsEntry>): number => group.latest.entry.data.date.valueOf(),
+  supportsPinned: false
+};
+
 /** projects：列表型集合，无详情路由，公开定位为 `/projects/#<anchor>`（旧调用保留）。 */
 export const getVisibleProjects = async (
   options: AnchorListQueryOptions = {}
@@ -136,6 +165,19 @@ export const getVisibleProjectGroups = async (
 ): Promise<ProjectGroup<ProjectsEntry>[]> => buildProjectGroups(await getVisibleProjects(options));
 
 /**
+ * 按 `content/projects/_order.json` 排好序的项目分组：`/projects/` 与后台项目列表共用。
+ * 顺序表缺失或损坏时保持日期倒序（现状）。
+ */
+export const getOrderedVisibleProjectGroups = async (
+  options: AnchorListQueryOptions = {}
+): Promise<ProjectGroup<ProjectsEntry>[]> => {
+  const groups = await getVisibleProjectGroups(options);
+  const doc = await getContentOrderDoc('projects');
+  if (!hasContentOrderKeys(doc)) return groups;
+  return applyContentOrder(groups, doc, PROJECT_ORDER_ACCESSOR).ordered;
+};
+
+/**
  * 项目弹窗视图模型：每个文档版本一份正文与元信息；legacy `versions[]` 只有元数据，
  * 不生成额外弹窗。devlog 通过稳定 slug / 旧 entry.id / 唯一显示名解析到项目。
  */
@@ -144,7 +186,7 @@ export const getVisibleProjectDialogItems = async (
 ): Promise<ProjectDialogItem[]> => {
   const query = options.includeDraft === undefined ? {} : { includeDraft: options.includeDraft };
   const [groups, devlogs] = await Promise.all([
-    getVisibleProjectGroups(query),
+    getOrderedVisibleProjectGroups(query),
     getVisibleDevlogs(query)
   ]);
   const base = options.base ?? (import.meta.env.BASE_URL || '/');
@@ -210,8 +252,7 @@ type BlogDerivedText = {
   excerpt: string;
 };
 
-export const getBlogSlug = (entry: BlogEntry) =>
-  entry.data.slug ?? flattenEntryIdToSlug(entry.id);
+export const getBlogSlug = (entry: BlogEntry) => getBlogStableSlug(entry);
 
 export type BlogListItem = {
   entry: BlogEntry;
@@ -317,7 +358,7 @@ export async function getVisibleBlogRouting(
 /**
  * 同系列文章索引：文章页侧栏、列表卡片与筛选面板共用，同一版本组只占一行。
  * 条目需要的系列名 / 阅读序号 / 成员总数都从这里反查（`buildEntrySeriesLookup`），
- * `BlogListItem` 因此只带版本线信息，同一件事不在两处各存一份。
+ * `BlogListItem` 因此只带版本组信息，同一件事不在两处各存一份。
  */
 export async function getVisibleBlogSeriesIndex(
   options: BlogQueryOptions = {}
@@ -339,7 +380,7 @@ export async function getVisibleBlogListItems(
     }
   }
 
-  return entries.map((entry) => {
+  const items = entries.map((entry) => {
     const info = getBlogVersionInfo(routing, entry);
     return {
       entry,
@@ -351,6 +392,13 @@ export async function getVisibleBlogListItems(
       versionCount: versionCountByEntryId.get(entry.id) ?? 1
     } satisfies BlogListItem;
   });
+
+  // `/blog/`、首页与 `/blog/index.json` 共享同一份手工顺序；
+  // `/archive/`、RSS、sitemap 走 `getVisibleblogs`，仍按日期序（见 docs/content.md）。
+  // 空表 / 缺失 = 完全保持现状（含版本组成员按日期散布的原样），不做多余重排。
+  const doc = await getContentOrderDoc('blog');
+  if (!hasContentOrderKeys(doc)) return items;
+  return applyContentOrder(items, doc, BLOG_ORDER_ACCESSOR).ordered;
 }
 
 export async function getVisibleBlogRouteEntries(

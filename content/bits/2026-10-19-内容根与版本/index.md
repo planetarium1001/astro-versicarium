@@ -8,7 +8,7 @@ images:
     alt: 项目版本弹窗，列出同一项目的全部版本
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

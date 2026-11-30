@@ -30,6 +30,12 @@ export declare const FAVICON_DEFAULT_PATHS: {
 /** 生成目录，相对项目根目录。 */
 export declare const FAVICON_GENERATED_DIR: string;
 
+/** 品牌源图在 `public/` 下的绝对路径（仓库里落位的唯一视觉母图）。 */
+export declare const BRAND_SOURCE_IMAGE: string;
+
+/** 盘上的品牌源图绝对路径；不存在时返回 null。 */
+export declare const resolveBrandSourceImage: (projectRoot: string) => string | null;
+
 export declare const readSiteSettings: (projectRoot: string) => SiteSettings;
 
 export declare const resolvePublicFile: (

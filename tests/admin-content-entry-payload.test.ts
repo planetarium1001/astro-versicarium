@@ -91,7 +91,8 @@ describe('admin content entry payload contract', () => {
     expect(response.status).toBe(200);
     const payload = JSON.parse(await response.text());
     expect(payload.ok).toBe(true);
-    expect(payload.result.changedFields).toEqual(['title']);
+    // ac-17：确有 diff 的保存会自动刷新 updatedAt 并 updateCount+1。
+    expect(payload.result.changedFields).toEqual(['title', 'updatedAt', 'updateCount']);
   });
 
   it('loads legacy blog datetime dates for compatibility', async () => {

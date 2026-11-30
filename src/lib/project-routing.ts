@@ -55,6 +55,8 @@ export type ProjectVersionItem<TEntry extends ProjectEntryLike = ProjectEntryLik
 
 export type ProjectGroup<TEntry extends ProjectEntryLike = ProjectEntryLike> = {
   key: string;
+  /** `_order.json` 里的排序键（`slug:<slug>` / `single:<entryId>`），与 `key` 同源但带类型前缀。 */
+  orderKey: string;
   slug: string | null;
   title: string;
   subtitle: string | null;
@@ -133,7 +135,12 @@ export const getProjectDatedAnchor = (entry: Pick<ProjectEntryLike, 'id'>): stri
  * 目录名与 slug 相同（例如 `content/projects/<slug>/`）时仍是有效稳定键；
  * 只有 slug 本身写成 `YYYY-MM-DD-title` 才按单版本处理。
  */
-export const getProjectStableSlug = (entry: ProjectEntryLike): string | null => {
+export type ProjectStableSlugEntry = {
+  id: string;
+  data: { slug?: string | undefined };
+};
+
+export const getProjectStableSlug = (entry: ProjectStableSlugEntry): string | null => {
   const slug = entry.data.slug?.trim();
   if (!slug) return null;
   if (isDateFormProjectSlug(slug)) return null;
@@ -144,10 +151,16 @@ export const getProjectStableSlug = (entry: ProjectEntryLike): string | null => 
 export const getProjectLatestAnchor = (entry: ProjectEntryLike): string =>
   getProjectStableSlug(entry) ?? getProjectDatedAnchor(entry);
 
-export const getProjectGroupKey = (entry: ProjectEntryLike): string => {
+export const getProjectGroupKey = (entry: ProjectStableSlugEntry): string => {
   const slug = getProjectStableSlug(entry);
   return slug ? `slug:${slug}` : `single:${entry.id}`;
 };
+
+/**
+ * 展示单元（项目）在 `_order.json` 里的键：与 `getProjectGroupKey` 同一算法。
+ * `ProjectGroup.key` 保持不带前缀（DOM id / 解析器映射沿用旧值），排序键走这里。
+ */
+export const getProjectOrderKey = getProjectGroupKey;
 
 /** 保持与现有 `/projects/#<anchor>` 未编码风格一致，兼容 CJK。 */
 export const getProjectHref = (anchor: string): string => `/projects/#${anchor}`;
@@ -351,6 +364,7 @@ export const buildProjectGroups = <TEntry extends ProjectEntryLike>(
 
     return {
       key: stableSlug ?? latest.id,
+      orderKey: getProjectOrderKey(latest),
       slug: stableSlug,
       title: latest.data.title,
       subtitle: latest.data.subtitle?.trim() || null,

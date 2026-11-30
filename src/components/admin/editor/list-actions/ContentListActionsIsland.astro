@@ -3,6 +3,7 @@ import BitsCreateAction from './BitsCreateAction.svelte';
 import ContentActionStatus from './ContentActionStatus.svelte';
 import ContentListActions from './ContentListActions.svelte';
 import type { BitsCardAuthorInput } from '../../../../lib/bits-card-view-model';
+import type { AdminContentDialogOptions } from '../../../../lib/admin-console/content-series-options';
 
 type Props = {
   base?: string;
@@ -11,6 +12,11 @@ type Props = {
   createVersionEndpoint: string;
   deleteEndpoint: string;
   bitsDefaultAuthor?: BitsCardAuthorInput;
+  /**
+   * 信息 / 新建弹窗的选择器选项：列表页 SSR 从同一次 `pageData` 派生
+   * （`buildAdminContentSeriesOptions` 等），弹窗不新增任何网络请求。
+   */
+  dialogOptions?: AdminContentDialogOptions;
 };
 
 const props = Astro.props;

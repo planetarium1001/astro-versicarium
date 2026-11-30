@@ -4,21 +4,75 @@ import {
   getAdminContentCollectionCapability,
   getAdminContentEntryEditHref,
   getAdminContentEntryListHref,
-  getAdminContentPublicFallbackLabel
+  getAdminContentPublicFallbackLabel,
+  getAdminContentSeriesViewHref
 } from '../../../lib/admin-console/content';
 import { ADMIN_CONTENT_EXPORT_API_PATH } from '../../../lib/admin-console/admin-api-paths';
 import { getAdminContentSeriesBadgeLabel } from '../../../lib/admin-console/content-series';
+import {
+  getAdminContentSeriesChipTitle,
+  getAdminContentVersionChipLabel,
+  getAdminContentVersionChipTitle
+} from '../../../lib/admin-console/content-copy';
+// 把手可访问名与客户端重算共用同一份模板，避免 SSR 与拖动后文案不一致。
+import { getAdminContentOrderGripLabel } from '../../../scripts/admin-content/order-mode';
 import { isAdminContentDeletableCollectionKey } from '../../../lib/admin-console/content-delete-contract';
 import { createWithBase, formatISODate } from '../../../utils/format';
 import AdminIcon from '../AdminIcon.astro';
+import AdminContentOrderGrip from './AdminContentOrderGrip.astro';
 
 type Props = {
   item: AdminContentIndexItem;
+  /**
+   * list = 普通列表行（复选框 + 行操作）；
+   * order = `?order=manual` 排序模式（把手 + 位次，无复选框与行操作，标题为纯文本）；
+   * series = `?series=<slug>` 系列视图（常驻把手，拖拽写 frontmatter `seriesOrder`）；
+   * series-list = 列表里的「内容系列」小节成员行（把手 + 位次，同时保留 list 的行操作「编辑 / 更多」）。
+   */
+  mode?: 'list' | 'order' | 'series' | 'series-list';
+  /** 1-based 位次（order / series 模式）。 */
+  position?: number;
+  /** 同单元总行数（把手 aria-label 用）。 */
+  positionTotal?: number;
+  /** 是否已置顶（blog 普通列表的行内开关）。未传 = 页面没有顺序快照，不渲染开关。 */
+  pinned?: boolean | undefined;
+  /** 排序模式的展示单元键（`_order.json` key）；series 模式为版本组键。 */
+  orderKey?: string | null;
+  /** series 模式下的代表条目 id：`seriesOrder` 只写在代表条目上。 */
+  orderEntryId?: string | null;
+  /** series 模式下当前 frontmatter `seriesOrder`。 */
+  seriesOrder?: number | null;
+  /**
+   * 排序模式的展示单元聚合 chip（版本组「2 个版本」/ 项目「项目标识：x · 3 个版本」）。
+   * 行内不再有任何类型前缀：这是排序模式唯一的「这一行代表什么单元」提示。
+   */
+  unitChip?: { label: string; title: string } | null;
 };
 
-const { item } = Astro.props as Props;
+const {
+  item,
+  mode = 'list',
+  position,
+  positionTotal,
+  pinned,
+  orderKey = null,
+  orderEntryId = null,
+  seriesOrder = null,
+  unitChip = null
+} = Astro.props as Props;
+
 const base = import.meta.env.BASE_URL ?? '/';
 const withBase = createWithBase(base);
+
+const isListMode = mode === 'list';
+const isOrderMode = mode === 'order';
+// series 与 series-list 共用同一套拖拽标记（data-order-entry-id / data-order-series-order）。
+const isSeriesMode = mode === 'series' || mode === 'series-list';
+const isSeriesListMode = mode === 'series-list';
+const showsOrderControls = !isListMode;
+// 系列小组里的成员行既要能拖（把手），又要保留普通列表的「编辑 / 更多」行动作；
+// 普通列表行则仍然渲染复选框而不是把手。
+const showsRowActions = isListMode || isSeriesListMode;
 
 const capability = getAdminContentCollectionCapability(item.collection);
 const editPath = getAdminContentEntryEditHref(item.collection, item.id);
@@ -58,7 +112,9 @@ const showVersionMeta = item.collection === 'blog'
   ? Boolean(item.versionGroup)
   : item.collection === 'projects' && Boolean(item.projectSlug) && item.versionGroupSize > 1;
 
-// 真系列徽标：与版本标记并列但语义独立，只表达「系列里的第几篇」，不出现最新/历史。
+// 真系列 chip：与版本 chip 并列但语义独立，只表达「系列里的第几篇」，不出现最新/历史。
+// 点击 chip → 系列筛选视图（`?collection=blog&series=<slug>`），该视图常驻排序把手。
+// 可见短标签 aria-hidden，可访问名走 sr-only 全句（含类型词），删掉可见前缀也不丢语义。
 const seriesBadgeLabel = item.collection === 'blog'
   && item.series
   && item.seriesIndex !== null
@@ -69,6 +125,66 @@ const seriesBadgeLabel = item.collection === 'blog'
       total: item.seriesTotal
     })
   : null;
+const seriesChipTitle = seriesBadgeLabel && item.series
+  ? getAdminContentSeriesChipTitle({
+      series: item.series,
+      name: item.seriesName,
+      index: item.seriesIndex!,
+      total: item.seriesTotal!
+    })
+  : null;
+const seriesViewHref = item.series ? withBase(getAdminContentSeriesViewHref(item.series)) : null;
+
+// 版本 chip：一枚胶囊承载「版本号 · 第 N/M 版 · 最新/历史」，取代旧的两枚并列徽标。
+// N 来自源索引的 `versionIndex`（升序，最早 = 1），不在这里用 isLatestVersion 反推。
+const versionChipLabel = showVersionMeta
+  ? getAdminContentVersionChipLabel({
+      versionLabel: item.versionLabel,
+      index: item.versionIndex,
+      total: item.versionGroupSize,
+      isLatest: item.isLatestVersion
+    })
+  : null;
+const versionChipTitle = showVersionMeta
+  ? getAdminContentVersionChipTitle({
+      // projects 没有 `versionGroup`：项目 slug 就是它的版本分组稳定键。
+      versionGroup: item.versionGroup ?? item.projectSlug ?? item.id,
+      versionLabel: item.versionLabel,
+      versionName: item.versionName,
+      index: item.versionIndex,
+      total: item.versionGroupSize,
+      isLatest: item.isLatestVersion
+    })
+  : null;
+// `--version` chip 的首段（版本号）用等宽字体：从完整文案里切出前缀，不另写一份文案规则。
+const versionChipMonoPrefix = versionChipLabel ? (item.versionLabel?.trim() ?? '') : '';
+const versionChipHasMonoPrefix = versionChipMonoPrefix.length > 0
+  && versionChipLabel !== null
+  && versionChipLabel.startsWith(versionChipMonoPrefix);
+const versionChipText = versionChipHasMonoPrefix
+  ? versionChipLabel!.slice(versionChipMonoPrefix.length)
+  : versionChipLabel;
+
+// 排序 / 系列模式的位次与把手：作者只看 1..N，落库值（×10）不出现在 UI。
+const resolvedPosition = position ?? 1;
+const resolvedPositionTotal = positionTotal ?? Math.max(position ?? 1, 1);
+const gripLabel = getAdminContentOrderGripLabel({
+  title: item.title,
+  index: resolvedPosition,
+  total: resolvedPositionTotal,
+  noun: item.collection === 'projects' ? '个' : '篇'
+});
+const gripDisabled = resolvedPositionTotal <= 1;
+const showPinToggle = isListMode
+  && item.collection === 'blog'
+  && Boolean(item.orderKey)
+  && pinned !== undefined;
+const isPinned = pinned === true;
+// 置顶 chip 常驻 DOM + `hidden` 切换：客户端（置顶开关 / 归属弹窗）按 hidden 更新，
+// 条件渲染会让「取消置顶后再置顶」的徽标永远回不来。
+const showsPinChip = isOrderMode || isListMode;
+const pinActionLabel = isPinned ? '取消置顶' : '置顶';
+const orderPinnedAttribute = isOrderMode && isPinned ? 'true' : undefined;
 
 const getContentPublicLinkLabel = (): string => {
   if (capability.fixedPage) return `转到${capability.label}`;
@@ -85,66 +201,141 @@ const getContentInfoActionLabel = (): string => {
 ---
 
 <li
-  class="admin-row admin-row--plain admin-row--interactive admin-row--table admin-content-item"
+  class:list={[
+    'admin-row',
+    'admin-row--plain',
+    'admin-row--table',
+    'admin-content-item',
+    isListMode && 'admin-row--interactive',
+    showsOrderControls && !isSeriesListMode && 'admin-content-item--order',
+    isSeriesMode && 'admin-content-item--series',
+    isSeriesListMode && 'admin-content-item--series-list'
+  ]}
   data-collection={item.collection}
   data-admin-content-item
+  data-admin-order-item={showsOrderControls ? true : undefined}
+  data-order-id={showsOrderControls ? orderKey : undefined}
+  data-order-pinned={orderPinnedAttribute}
+  data-admin-content-pinned={isListMode && isPinned ? 'true' : undefined}
+  data-order-entry-id={isSeriesMode ? orderEntryId ?? item.id : undefined}
+  data-order-series-order={isSeriesMode && seriesOrder !== null ? String(seriesOrder) : undefined}
+  data-order-title={showsOrderControls ? item.title : undefined}
 >
-  <label class="admin-content-bulk-select" title={bulkCheckboxLabel}>
-    <input
-      class="admin-content-bulk-checkbox"
-      type="checkbox"
-      data-admin-content-bulk-entry={hasBulkIdentity ? true : undefined}
-      data-collection={hasBulkIdentity ? item.collection : undefined}
-      data-entry-id={hasBulkIdentity ? item.id : undefined}
-      data-relative-path={hasBulkIdentity ? item.relativePath : undefined}
-      data-title={hasBulkIdentity ? item.title : undefined}
-      disabled={!hasBulkIdentity}
-      aria-label={bulkCheckboxLabel}
-    />
-  </label>
+  {
+    showsOrderControls ? (
+      <>
+        <AdminContentOrderGrip label={gripLabel} disabled={gripDisabled} />
+        <span class="admin-content-order-position" data-admin-order-position aria-hidden="true">
+          {resolvedPosition}
+        </span>
+      </>
+    ) : (
+      <label class="admin-content-bulk-select" title={bulkCheckboxLabel}>
+        <input
+          class="admin-content-bulk-checkbox"
+          type="checkbox"
+          data-admin-content-bulk-entry={hasBulkIdentity ? true : undefined}
+          data-collection={hasBulkIdentity ? item.collection : undefined}
+          data-entry-id={hasBulkIdentity ? item.id : undefined}
+          data-relative-path={hasBulkIdentity ? item.relativePath : undefined}
+          data-title={hasBulkIdentity ? item.title : undefined}
+          disabled={!hasBulkIdentity}
+          aria-label={bulkCheckboxLabel}
+        />
+      </label>
+    )
+  }
   <p class="admin-content-row-meta">
     <span data-admin-content-row-date>{rowDateLabel}</span>
   </p>
 
+  {/* 行内元信息：标题 → [排序模式聚合 chip] → 系列 chip → 版本 chip → 置顶 → 草稿 → [archive off] → 源文件异常。
+      类型只由分区标题表达，行内没有「版本组：」这类前缀（ac-25）。 */}
   <div class="admin-content-item__title-row">
-    <a class="admin-content-row-title" href={entryTitleHref} data-admin-content-row-title>{item.collection === 'devlog' && item.project ? <span class="admin-content-row-project">{`${item.project}: `}</span> : null}{item.title}</a>
     {
-      showVersionMeta ? (
-        <>
-          {item.versionLabel ? (
-            <span
-              class="admin-content-row-version"
-              data-admin-content-row-version
-              title={item.versionName ?? undefined}
-            >
-              {item.versionLabel}
-            </span>
-          ) : null}
-          <span
-            class:list={[
-              'admin-content-row-mark',
-              item.isLatestVersion
-                ? 'admin-content-row-mark--latest'
-                : 'admin-content-row-mark--history'
-            ]}
-            data-admin-content-row-version-state={item.isLatestVersion ? 'latest' : 'history'}
-          >
-            {item.isLatestVersion ? '最新' : '历史'}
-          </span>
-        </>
-      ) : null
+      isListMode ? (
+        <a class="admin-content-row-title" href={entryTitleHref} data-admin-content-row-title
+        >{item.collection === 'devlog' && item.project ? <span class="admin-content-row-project">{`${item.project}: `}</span> : null}{item.title}</a>
+      ) : (
+        <span class="admin-content-row-title" data-admin-content-row-title>{item.title}</span>
+      )
     }
     {
-      seriesBadgeLabel ? (
+      unitChip ? (
         <span
-          class="admin-content-row-mark admin-content-row-mark--series"
-          data-admin-content-row-series={item.series ?? undefined}
-          title={`内容系列 ${item.series}（有序阅读集合，与版本组无关）`}
+          class="admin-content-chip admin-content-chip--unit"
+          data-admin-content-chip="unit"
+          title={unitChip.title}
         >
-          {seriesBadgeLabel}
+          <span class="admin-sr-only">{unitChip.title}</span>
+          <span aria-hidden="true">{unitChip.label}</span>
         </span>
       ) : null
     }
+    {
+      seriesBadgeLabel && seriesChipTitle ? (
+        <a
+          class="admin-content-chip admin-content-chip--series"
+          href={seriesViewHref ?? undefined}
+          data-admin-content-chip="series"
+          data-admin-content-row-series={item.series ?? undefined}
+          title={seriesChipTitle}
+        >
+          <span class="admin-sr-only">{seriesChipTitle}</span>
+          <span aria-hidden="true">{seriesBadgeLabel}</span>
+        </a>
+      ) : null
+    }
+    {
+      versionChipLabel && versionChipTitle ? (
+        <span
+          class:list={[
+            'admin-content-chip',
+            'admin-content-chip--version',
+            item.isLatestVersion
+              ? 'admin-content-chip--version-latest'
+              : 'admin-content-chip--version-history'
+          ]}
+          data-admin-content-chip="version"
+          data-admin-content-row-version
+          data-admin-content-row-version-state={item.isLatestVersion ? 'latest' : 'history'}
+          title={versionChipTitle}
+        >
+          <span class="admin-sr-only">{versionChipTitle}</span>
+          <span aria-hidden="true">{versionChipHasMonoPrefix ? <span class="admin-content-chip__num">{versionChipMonoPrefix}</span> : null}{versionChipText}</span>
+        </span>
+      ) : null
+    }
+    {
+      showsPinChip ? (
+        <span
+          class="admin-content-chip admin-content-chip--pin"
+          data-admin-content-chip="pin"
+          data-admin-content-row-pin
+          data-order-key={item.orderKey ?? undefined}
+          title="已置顶，位于列表最前"
+          hidden={!isPinned}
+        >
+          置顶
+        </span>
+      ) : null
+    }
+    <span
+      class="admin-content-chip admin-content-chip--draft"
+      data-admin-content-chip="draft"
+      data-admin-content-row-draft
+      hidden={!item.isDraft}
+    >
+      草稿
+    </span>
+    <span
+      class="admin-content-chip admin-content-chip--archive"
+      data-admin-content-chip="archive"
+      data-admin-content-row-archive
+      hidden={item.archive !== false}
+    >
+      [archive off]
+    </span>
     {
       item.sourceError && sourceErrorPanelId ? (
         <details class="admin-content-source-error">
@@ -167,106 +358,139 @@ const getContentInfoActionLabel = (): string => {
         </details>
       ) : null
     }
-    <span
-      class="admin-content-row-mark admin-content-row-mark--draft"
-      hidden={!item.isDraft}
-    >
-      [draft]
-    </span>
-    <span
-      class="admin-content-row-mark admin-content-row-mark--archive"
-      data-admin-content-row-archive
-      hidden={item.archive !== false}
-    >
-      [archive off]
-    </span>
+    {
+      showPinToggle ? (
+        <button
+          type="button"
+          class="admin-content-pin-toggle"
+          data-admin-content-pin
+          data-order-key={item.orderKey ?? undefined}
+          data-order-title={item.title}
+          data-pinned={isPinned ? 'true' : 'false'}
+          aria-pressed={isPinned ? 'true' : 'false'}
+          aria-label={`${pinActionLabel} ${item.title}`}
+          title={isPinned ? '取消置顶，按日期插回' : '置顶到列表最前'}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" class="admin-content-pin-toggle__icon">
+            <path
+              d="M6 2.2h4l-.6 3.4 2.1 1.9v1.2H8.9V12l-.9 1.4-.9-1.4V8.7H4.5V7.5l2.1-1.9z"
+              fill={isPinned ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              stroke-width="1.1"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="admin-sr-only">{pinActionLabel}</span>
+        </button>
+      ) : null
+    }
   </div>
 
-  <div class="admin-content-item__actions">
-    {capability.writable ? (
-      <a class="admin-btn admin-btn--secondary admin-btn--compact" href={editHref}>
-        编辑
-      </a>
-    ) : (
-      <span
-        class="admin-btn admin-btn--secondary admin-btn--compact is-disabled"
-        aria-disabled="true"
-        title={capability.readonlyReason ?? '当前内容暂不支持编辑'}
-      >
-        待接入
-      </span>
-    )}
-    <details class="admin-content-item__more">
-      <summary class="admin-btn admin-btn--ghost admin-btn--compact">更多</summary>
-      <div class="admin-content-more-panel" aria-label="内容操作">
-        <a
-          class:list={[
-            'admin-content-menu-item',
-            !articleInfoHref && 'is-disabled'
-          ]}
-          href={articleInfoHref ?? undefined}
-          data-admin-content-info-action={supportsListInfoAction ? true : undefined}
-          data-collection={supportsListInfoAction ? item.collection : undefined}
-          data-entry-id={supportsListInfoAction ? item.id : undefined}
-          aria-disabled={articleInfoHref ? undefined : 'true'}
-          title={articleInfoHref ? undefined : capability.readonlyReason ?? '当前内容暂不支持编辑'}
-          tabindex={articleInfoHref ? undefined : '-1'}
-        >
-          <AdminIcon name="admin-page" size={14} />
-          <span>{getContentInfoActionLabel()}</span>
-        </a>
-        <a
-          class:list={[
-            'admin-content-menu-item',
-            !publicHref && 'is-disabled'
-          ]}
-          href={publicHref ?? undefined}
-          data-admin-content-row-public-link
-          aria-disabled={publicHref ? undefined : 'true'}
-          title={publicHref ? undefined : publicFallbackLabel}
-          tabindex={publicHref ? undefined : '-1'}
-        >
-          <AdminIcon name="link" size={14} />
-          <span>{getContentPublicLinkLabel()}</span>
-        </a>
-        {item.collection === 'blog' ? (
-          <button
-            type="button"
-            class="admin-content-menu-item"
-            data-admin-content-create-version-action
-            data-entry-id={item.id}
-          >
-            <AdminIcon name="admin-page" size={14} />
-            <span>新建版本</span>
-          </button>
-        ) : null}
-        <a
-          class="admin-content-menu-item"
-          href={exportHref}
-          data-admin-content-export-action
-        >
-          <AdminIcon name="download" size={14} />
-          <span>导出</span>
-        </a>
-        {isAdminContentDeletableCollectionKey(item.collection) ? (
-          <button
-            type="button"
-            class="admin-content-menu-item admin-content-menu-item--danger"
-            data-admin-content-delete-action
-            data-collection={item.collection}
-            data-entry-id={item.id}
-            data-relative-path={item.relativePath}
-          >
-            <AdminIcon name="trash" size={14} />
-            <span>删除</span>
-          </button>
+  {
+    showsRowActions ? (
+      <div class="admin-content-item__actions">
+        {capability.writable ? (
+          <a class="admin-btn admin-btn--secondary admin-btn--compact" href={editHref}>
+            编辑
+          </a>
         ) : (
-          <span class="admin-content-menu-item admin-content-menu-item--danger is-disabled" aria-disabled="true" title={deleteUnsupportedReason}>
-            <AdminIcon name="trash" size={14} />
-            <span>删除</span>
+          <span
+            class="admin-btn admin-btn--secondary admin-btn--compact is-disabled"
+            aria-disabled="true"
+            title={capability.readonlyReason ?? '当前内容暂不支持编辑'}
+          >
+            待接入
           </span>
         )}
+        <details class="admin-content-item__more">
+          <summary class="admin-btn admin-btn--ghost admin-btn--compact">更多</summary>
+          <div class="admin-content-more-panel" aria-label="内容操作">
+            <a
+              class:list={[
+                'admin-content-menu-item',
+                !articleInfoHref && 'is-disabled'
+              ]}
+              href={articleInfoHref ?? undefined}
+              data-admin-content-info-action={supportsListInfoAction ? true : undefined}
+              data-collection={supportsListInfoAction ? item.collection : undefined}
+              data-entry-id={supportsListInfoAction ? item.id : undefined}
+              aria-disabled={articleInfoHref ? undefined : 'true'}
+              title={articleInfoHref ? undefined : capability.readonlyReason ?? '当前内容暂不支持编辑'}
+              tabindex={articleInfoHref ? undefined : '-1'}
+            >
+              <AdminIcon name="admin-page" size={14} />
+              <span>{getContentInfoActionLabel()}</span>
+            </a>
+            {
+              // 单元 05 的归属快捷操作挂点：这里只给稳定标记与按钮，对话框由 U5 实现。
+              item.collection === 'blog' || item.collection === 'projects' ? (
+                <button
+                  type="button"
+                  class="admin-content-menu-item"
+                  data-admin-content-membership-trigger
+                  data-collection={item.collection}
+                  data-entry-id={item.id}
+                  data-entry-title={item.title}
+                >
+                  <AdminIcon name="waypoints" size={14} />
+                  <span>归属…</span>
+                </button>
+              ) : null
+            }
+            <a
+              class:list={[
+                'admin-content-menu-item',
+                !publicHref && 'is-disabled'
+              ]}
+              href={publicHref ?? undefined}
+              data-admin-content-row-public-link
+              aria-disabled={publicHref ? undefined : 'true'}
+              title={publicHref ? undefined : publicFallbackLabel}
+              tabindex={publicHref ? undefined : '-1'}
+            >
+              <AdminIcon name="link" size={14} />
+              <span>{getContentPublicLinkLabel()}</span>
+            </a>
+            {item.collection === 'blog' ? (
+              <button
+                type="button"
+                class="admin-content-menu-item"
+                data-admin-content-create-version-action
+                data-entry-id={item.id}
+              >
+                <AdminIcon name="admin-page" size={14} />
+                <span>新建版本</span>
+              </button>
+            ) : null}
+            <a
+              class="admin-content-menu-item"
+              href={exportHref}
+              data-admin-content-export-action
+            >
+              <AdminIcon name="download" size={14} />
+              <span>导出</span>
+            </a>
+            {isAdminContentDeletableCollectionKey(item.collection) ? (
+              <button
+                type="button"
+                class="admin-content-menu-item admin-content-menu-item--danger"
+                data-admin-content-delete-action
+                data-collection={item.collection}
+                data-entry-id={item.id}
+                data-relative-path={item.relativePath}
+              >
+                <AdminIcon name="trash" size={14} />
+                <span>删除</span>
+              </button>
+            ) : (
+              <span class="admin-content-menu-item admin-content-menu-item--danger is-disabled" aria-disabled="true" title={deleteUnsupportedReason}>
+                <AdminIcon name="trash" size={14} />
+                <span>删除</span>
+              </span>
+            )}
+          </div>
+        </details>
       </div>
-    </details>
-  </div>
+    ) : null
+  }
 </li>

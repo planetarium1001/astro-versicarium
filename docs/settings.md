@@ -143,21 +143,27 @@
 
 ## 站点图标
 
+- 主题自带一套从品牌源图派生的图标：标签页（`/favicon.svg` 与 16、32 像素 PNG）、主屏（180 像素）、安装（192、512 像素）、旧格式 ICO 与 `site.webmanifest`。
+- 图标由 `node scripts/favicon.mjs` 从源图生成，`predev` 与 `prebuild` 会自动运行；源图优先取 `public/images/brand/versicarium-logo.png`，没有这个文件时按 `site.json` 的 `favicon.png`、`favicon.source`、`favicon.svg`、模板默认图标依次回退。
+- `favicon.svg` 内嵌 64 像素 PNG（base64，不超过 32KB），`<head>` 同时保留 PNG 链接兜底；16 像素另有独立的标签页链接。
 - 后台上传 PNG：正方形，宽高偏差不超过 2%，边长 16–512 像素，不超过 256KB。
 - 只传标签页图标即可，触摸图标留空时沿用同一张。
 - 想用 SVG：把文件放进 `public/`，再在站点设置的图标路径里填写文件名。
 - 图标路径不是模板默认值（`/favicon.svg`、`/favicon-32x32.png`）且文件存在时，根路径的 `/favicon-32x32.png`、`/apple-touch-icon.png` 会换成自定义图标；未配置自定义 SVG 时 `/favicon.svg` 返回 404。用自定义 PNG 作源图时，`/favicon.ico` 也会换成该图标。
-- 路径保持模板默认值时不触发接管。
+- 路径保持模板默认值时不触发接管。两处 apple-touch（根 `public/apple-touch-icon.png` 与 `public/images/site/generated/apple-touch-icon.png`）由同一段代码产出、内容一致，根文件为准。
 - 上传、替换源图或修改图标路径后重启 `npm run dev` 或重新构建；生成器只在 `predev` 与 `prebuild` 运行。
 
 图标按源图生成这些尺寸：
 
-| 尺寸 | 用途 |
-|---|---|
-| 16 与 32 像素 | 浏览器标签页 |
-| 180 像素 | 手机主屏 |
-| 192 与 512 像素 | 安装到桌面后的图标 |
-| 旧格式图标 | 老浏览器与直接访问图标地址 |
+| 尺寸 | 用途 | 落点 |
+|---|---|---|
+| 16 与 32 像素 | 浏览器标签页 | 根 `public/favicon-32x32.png`；16 像素在 `public/images/site/generated/favicon-16x16.png` |
+| 180 像素 | 手机主屏 | 根 `public/apple-touch-icon.png`，不透明暖白底，内缩约 10% |
+| 192 与 512 像素 | 安装到桌面后的图标 | `public/images/site/generated/`，不透明暖白底，内缩约 14%（满足 maskable 安全圆） |
+| 16/32/48 三帧 ICO | 老浏览器与直接访问 `/favicon.ico` | 根 `public/favicon.ico` |
+| SVG | 支持矢量图标入口的浏览器 | 根 `public/favicon.svg`（内嵌 64 像素 PNG，非矢量重绘） |
+
+作者头像、分享图与首页头图也从同一张品牌源图派生，见[内容与图片](content.md#分享图)与[开发者文档](developers/favicon.md#品牌源图与派生图)。
 
 <details>
 <summary>site.json 的图标路径</summary>

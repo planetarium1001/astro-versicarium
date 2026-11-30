@@ -22,8 +22,10 @@ import { getThemeSettings } from '../../lib/theme-settings';
 import { createWithBase } from '../../utils/format';
 import {
   buildAdminContentEditorIslandProps,
-  getAdminContentEditorPageRegistration
+  getAdminContentEditorPageRegistration,
+  loadAdminContentEditorDialogOptions
 } from './admin-content-editor-registry';
+import { getAdminContentEntryPublicPath } from '../../lib/admin-console/content-publish-checklist';
 import {
   loadAdminContentEditDevState
 } from './admin-content-edit-dev-state';
@@ -83,6 +85,25 @@ const adminImageMetaEndpoint = withBase(ADMIN_IMAGE_META_API_PATH);
 const editorReturnHref = editorRegistration
   ? editorRegistration.resolveReturnHref({ withBase, collectionHref })
   : collectionHref;
+/** 页头「前台查看」与发布回执共用这一个地址（含 base）。 */
+const editorPublicHref = selectedEntryEditorPayload
+  ? withBase(getAdminContentEntryPublicPath({
+      collection: selectedEntryEditorPayload.collection,
+      entryId: selectedEntryEditorPayload.entryId,
+      slug: 'slug' in selectedEntryEditorPayload.values
+        ? String(selectedEntryEditorPayload.values.slug ?? '')
+        : '',
+      versionGroup: 'versionGroup' in selectedEntryEditorPayload.values
+        ? String(selectedEntryEditorPayload.values.versionGroup ?? '')
+        : ''
+    }))
+  : '';
+const editorDialogOptions = selectedEntryEditorPayload
+  && (selectedEntryEditorPayload.collection === 'blog'
+    || selectedEntryEditorPayload.collection === 'projects'
+    || selectedEntryEditorPayload.collection === 'devlog')
+  ? await loadAdminContentEditorDialogOptions()
+  : null;
 const editorIslandProps = selectedEntryEditorPayload && contentEditDevState
   ? buildAdminContentEditorIslandProps({
       payload: selectedEntryEditorPayload,
@@ -90,7 +111,9 @@ const editorIslandProps = selectedEntryEditorPayload && contentEditDevState
       returnHref: editorReturnHref,
       defaultAuthor: bitsDefaultAuthor,
       outlines: contentEditDevState.outlines,
-      initialArticleInfoOpen
+      initialArticleInfoOpen,
+      publicHref: editorPublicHref,
+      dialogOptions: editorDialogOptions
     })
   : null;
 const contentConsoleSubtitle = selectedEntryEditorPayload

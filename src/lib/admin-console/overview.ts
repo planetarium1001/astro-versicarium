@@ -13,6 +13,7 @@ import {
   type BlogEntry
 } from '../content';
 import { collectTagSummary, getTagPath } from '../tags';
+import { ADMIN_CONTENT_COLLECTION_COPY } from './content-copy';
 import { compareByNullableDateDesc } from './content-shared';
 import { formatDateTimeInTimeZone, formatISODateInTimeZone } from '../../utils/format';
 import { getSiteTimezone } from '../../utils/site-timezone';
@@ -165,18 +166,14 @@ type RecentSource = {
 };
 
 const COLLECTION_LABELS: Record<AdminOverviewCollectionKey, string> = {
-  blog: '博客',
-  projects: '项目',
-  bits: '动态',
-  devlog: '更新'
+  blog: ADMIN_CONTENT_COLLECTION_COPY.blog.label,
+  projects: ADMIN_CONTENT_COLLECTION_COPY.projects.label,
+  bits: ADMIN_CONTENT_COLLECTION_COPY.bits.label,
+  devlog: ADMIN_CONTENT_COLLECTION_COPY.devlog.label
 };
 
-const COLLECTION_DETAILS: Record<AdminOverviewCollectionKey, string> = {
-  blog: '文章',
-  projects: '项目',
-  bits: '动态',
-  devlog: '更新'
-};
+/** 列表里紧跟标题的一句说明，与集合名同源，避免两处各写一份漂移。 */
+const COLLECTION_DETAILS = COLLECTION_LABELS;
 
 const RECENT_LIMIT = 6;
 const TOP_TAG_LIMIT = 6;

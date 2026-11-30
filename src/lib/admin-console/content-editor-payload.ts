@@ -31,7 +31,7 @@ export type AdminBlogEditorValues = {
   tagsText: string;
   draft: boolean;
   slug: string;
-  /** 版本线稳定键（frontmatter `versionGroup`），多版本内容共用。 */
+  /** 版本组稳定键（frontmatter `versionGroup`），多版本内容共用。 */
   versionGroup: string;
   versionLabel: string;
   versionName: string;

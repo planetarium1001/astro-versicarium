@@ -1,4 +1,9 @@
+import { ADMIN_CONTENT_COLLECTION_COPY } from './content-copy';
+
 export type AdminContentCollectionKey = 'blog' | 'projects' | 'bits' | 'devlog' | 'about';
+
+/** 支持手工排序的内容区：`_order.json` 只有 blog / projects 两张表。 */
+export type AdminContentManualOrderCollection = 'blog' | 'projects';
 
 type AdminContentFixedPageCapability = {
   entryId: 'index';
@@ -21,6 +26,8 @@ type AdminContentCollectionCapability = {
   multiEntry: boolean;
   articleFilters: boolean;
   pagination: boolean;
+  /** 手工排序载体：blog / projects 为 `_order.json`；其余 null（没有手工序）。 */
+  manualOrder: AdminContentManualOrderCollection | null;
   bodySearch: boolean;
   bodyImageUpload: boolean;
   imageUpload: boolean;
@@ -40,7 +47,7 @@ export const ADMIN_CONTENT_COLLECTION_KEYS = [
 const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
   blog: {
     collection: 'blog',
-    label: '博客',
+    label: ADMIN_CONTENT_COLLECTION_COPY.blog.label,
     consoleSectionHref: '/blog/',
     fixedPage: null,
     visible: true,
@@ -53,6 +60,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
     multiEntry: true,
     articleFilters: true,
     pagination: true,
+    manualOrder: 'blog',
     bodySearch: true,
     bodyImageUpload: true,
     imageUpload: true,
@@ -62,7 +70,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
   },
   projects: {
     collection: 'projects',
-    label: '项目',
+    label: ADMIN_CONTENT_COLLECTION_COPY.projects.label,
     consoleSectionHref: '/projects/',
     fixedPage: null,
     visible: true,
@@ -75,6 +83,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
     multiEntry: true,
     articleFilters: true,
     pagination: true,
+    manualOrder: 'projects',
     bodySearch: true,
     bodyImageUpload: true,
     imageUpload: true,
@@ -84,7 +93,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
   },
   bits: {
     collection: 'bits',
-    label: '动态',
+    label: ADMIN_CONTENT_COLLECTION_COPY.bits.label,
     consoleSectionHref: '/bits/',
     fixedPage: null,
     visible: true,
@@ -97,6 +106,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
     multiEntry: true,
     articleFilters: true,
     pagination: true,
+    manualOrder: null,
     bodySearch: true,
     bodyImageUpload: false,
     imageUpload: true,
@@ -106,7 +116,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
   },
   devlog: {
     collection: 'devlog',
-    label: '更新',
+    label: ADMIN_CONTENT_COLLECTION_COPY.devlog.label,
     consoleSectionHref: '/devlog/',
     fixedPage: null,
     visible: true,
@@ -119,6 +129,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
     multiEntry: true,
     articleFilters: true,
     pagination: true,
+    manualOrder: null,
     bodySearch: true,
     bodyImageUpload: true,
     imageUpload: true,
@@ -128,7 +139,7 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
   },
   about: {
     collection: 'about',
-    label: '关于',
+    label: ADMIN_CONTENT_COLLECTION_COPY.about.label,
     consoleSectionHref: '/about/',
     fixedPage: {
       entryId: 'index',
@@ -144,12 +155,13 @@ const ADMIN_CONTENT_COLLECTION_CAPABILITIES = {
     multiEntry: false,
     articleFilters: false,
     pagination: false,
+    manualOrder: null,
     bodySearch: true,
     bodyImageUpload: false,
     imageUpload: false,
     imagePicker: false,
     readonlyReason: null,
-    deleteUnsupportedReason: 'about 是固定单页内容，不支持从 Content Console 删除'
+    deleteUnsupportedReason: '关于页是固定单页，不能在这里删除'
   }
 } as const satisfies Record<AdminContentCollectionKey, AdminContentCollectionCapability>;
 
@@ -232,3 +244,14 @@ export const isAdminContentDraftStatusCollectionKey = (value: string): value is 
 
 export const isAdminContentCreatableCollectionKey = (value: string): value is AdminContentCreatableCollectionKey =>
   isAdminContentCollectionKey(value) && getAdminContentCollectionCapability(value).create;
+
+/** 手工排序载体：blog / projects 返回集合名，其余 null；`_order.json` 由此决定渲染入口。 */
+export const getAdminContentManualOrderCollection = (
+  collection: AdminContentCollectionKey
+): AdminContentManualOrderCollection | null =>
+  getAdminContentCollectionCapability(collection).manualOrder;
+
+export const isAdminContentManualOrderCollection = (
+  value: string
+): value is AdminContentManualOrderCollection =>
+  value === 'blog' || value === 'projects';

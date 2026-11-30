@@ -1,9 +1,6 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
-import type {
-  AdminContentIssue,
-  AdminContentWriteResult
-} from './content-editor-client';
+import type { AdminContentIssue } from './content-editor-client';
 import type {
   EditorSidePanelLayout,
   EditorViewMode
@@ -24,6 +21,7 @@ import type { MarkdownHighlightTheme } from '../markdown/editor-markdown-highlig
 import BodyEditor from './BodyEditor.svelte';
 import EditorSidePanels from '../markdown/EditorSidePanels.svelte';
 import PreviewPane from './PreviewPane.svelte';
+import PreviewMetaStrip from './PreviewMetaStrip.svelte';
 import PreviewStatusBar from './PreviewStatusBar.svelte';
 
 type Props = {
@@ -37,11 +35,10 @@ type Props = {
   effectiveViewMode: EditorViewMode;
   bodyLineCount: number;
   bodyCharCount: number;
-  errors: readonly string[];
-  issues: readonly AdminContentIssue[];
+  errors?: readonly string[];
+  issues?: readonly AdminContentIssue[];
   previewError: string;
   previewWarnings: readonly string[];
-  writeResult: AdminContentWriteResult | null;
   syncScrollEnabled: boolean;
   scrollSyncToggleLabel: string;
   scrollSyncControlDisabled: boolean;
@@ -52,6 +49,9 @@ type Props = {
   previewHtml: string;
   previewBusy: boolean;
   previewArticleClass?: string;
+  /** 预览顶部「页面信息」条：未保存的 frontmatter 与前台地址。 */
+  previewMetaValues?: Record<string, unknown> | null;
+  previewMetaPublicHref?: string;
   sidePanelsVisible: boolean;
   sidePanelLayout: EditorSidePanelLayout;
   outlinePanelId: string;
@@ -96,11 +96,10 @@ let {
   effectiveViewMode,
   bodyLineCount,
   bodyCharCount,
-  errors,
-  issues,
+  errors = [],
+  issues = [],
   previewError,
   previewWarnings,
-  writeResult,
   syncScrollEnabled,
   scrollSyncToggleLabel,
   scrollSyncControlDisabled,
@@ -111,6 +110,8 @@ let {
   previewHtml,
   previewBusy,
   previewArticleClass = '',
+  previewMetaValues = null,
+  previewMetaPublicHref = '',
   sidePanelsVisible,
   sidePanelLayout,
   outlinePanelId,
@@ -184,7 +185,6 @@ let {
       {issues}
       {previewError}
       {previewWarnings}
-      {writeResult}
       {syncScrollEnabled}
       {scrollSyncToggleLabel}
       {scrollSyncControlDisabled}
@@ -194,6 +194,9 @@ let {
       onScrollToTop={onScrollToTop}
     />
     <div class="admin-editor-shell__pane admin-editor-shell__pane--preview" hidden={effectiveViewMode === 'edit'}>
+      {#if previewMetaValues}
+        <PreviewMetaStrip values={previewMetaValues} publicHref={previewMetaPublicHref} />
+      {/if}
       {#if previewContent}
         {@render previewContent()}
       {:else}

@@ -78,6 +78,7 @@ const createItem = (overrides: Partial<AdminContentIndexItem> = {}): AdminConten
     versionOrder: null,
     versionGroupSize: 1,
     isLatestVersion: true,
+    versionIndex: 1,
     series: null,
     seriesName: null,
     seriesOrder: null,
@@ -376,12 +377,12 @@ describe('admin-console/content', () => {
       hasNext: false
     });
     expect(pageData.collectionOptions).toEqual([
-      { value: 'all', label: '全部内容', count: 6 },
-      { value: 'blog', label: '博客', count: 2 },
+      { value: 'all', label: '全部内容区', count: 6 },
+      { value: 'blog', label: '文章', count: 2 },
       { value: 'projects', label: '项目', count: 1 },
       { value: 'bits', label: '动态', count: 1 },
-      { value: 'devlog', label: '更新', count: 1 },
-      { value: 'about', label: '关于', count: 1 }
+      { value: 'devlog', label: '开发日志', count: 1 },
+      { value: 'about', label: '关于页', count: 1 }
     ]);
     expect('tagOptions' in pageData).toBe(false);
     expect(pageData.sections).toHaveLength(1);
@@ -636,7 +637,13 @@ describe('admin-console/content', () => {
       isLatestVersion: versionOrder === 2,
       date: new Date(`2026-05-0${versionOrder}T00:00:00.000Z`)
     }));
-    setSourceItems({ blog: [...standalone, ...seriesA, ...seriesB], bits: [], about: [] });
+    // 源索引的生产契约是「已排好」（date 倒序 → versionOrder 倒序）；mock 必须按契约交付，
+    // 否则断言到的是 mock 的声明顺序，而不是列表顺序的权威来源（manual 模式下不再二次重排）。
+    setSourceItems({
+      blog: [...standalone, ...seriesA.slice().reverse(), ...seriesB.slice().reverse()],
+      bits: [],
+      about: []
+    });
     setSourceCounts({ blog: 14, bits: 0, about: 0 });
 
     const pageData = await getAdminContentConsolePageData(new URLSearchParams());
@@ -950,7 +957,7 @@ describe('admin-console/content', () => {
       draft: 'all',
       tag: '',
       year: null,
-      sort: 'recent',
+      sort: 'manual',
       page: 1
     });
     expect(pageData.pagination).toBeNull();
@@ -994,5 +1001,328 @@ describe('admin-console/content', () => {
     expect(mockedSourceIndex.loadAdminContentSourceIndexWithBody).toHaveBeenCalledWith(defaultManifest, 'about');
     expect(pageData.filteredCount).toBe(1);
     expect(pageData.sections[0]?.items[0]?.collection).toBe('about');
+  });
+});
+
+describe('admin-console/content 内容系列层（seriesGroups）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSourceItems({});
+    setSourceCounts();
+    mockedSourceIndex.loadAdminContentSourceManifest.mockResolvedValue(defaultManifest);
+    mockedSourceIndex.getAdminContentSourceCounts.mockImplementation(() => sourceCounts);
+    mockedSourceIndex.loadAdminContentSourceIndex.mockImplementation(async (_manifest, collection) =>
+      sourceItemsByCollection[collection].map(toSourceItem)
+    );
+    mockedSourceIndex.loadAdminContentSourceIndexWithBody.mockImplementation(async (_manifest, collection) =>
+      bodyItemsByCollection[collection].map(toSourceItemWithBody)
+    );
+  });
+
+  const demoItem = (
+    order: number,
+    overrides: Partial<AdminContentIndexItem> = {}
+  ): AdminContentIndexItem => createItem({
+    id: `demo-${order}`,
+    publicEntryId: `demo-${order}`,
+    title: `Demo ${order}`,
+    series: 'admin-ux-demo',
+    seriesName: '后台体验演示',
+    seriesOrder: order,
+    orderKey: `slug:demo-${order}`,
+    date: new Date(`2026-11-${String(19 + order)}T00:00:00.000Z`),
+    dateLabel: `2026-11-${String(19 + order)}`,
+    ...overrides
+  });
+
+  it('只聚合 blog 条目并按 seriesOrder 排序：独立文章不产生空系列，projects 不进入系列层', async () => {
+    const projectWithSeries = createItem({
+      collection: 'projects',
+      collectionLabel: '项目',
+      id: 'project-with-series',
+      publicEntryId: 'project-with-series',
+      projectSlug: 'project-with-series',
+      series: 'admin-ux-demo',
+      seriesName: '后台体验演示',
+      seriesOrder: 1
+    });
+    setSourceItems({
+      blog: [
+        demoItem(3),
+        demoItem(1),
+        demoItem(4),
+        demoItem(2),
+        createItem({ id: 'plain', publicEntryId: 'plain', title: 'Plain', series: null, seriesOrder: null })
+      ],
+      projects: [projectWithSeries]
+    });
+    setSourceCounts({ blog: 5, projects: 1 });
+
+    const blogPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+
+    expect(blogPage.seriesGroups).toHaveLength(1);
+    const [group] = blogPage.seriesGroups;
+    expect(group).toMatchObject({ slug: 'admin-ux-demo', name: '后台体验演示', total: 4 });
+    expect(group!.rows.map((row) => row.item.id)).toEqual(['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+    expect(group!.rows.map((row) => row.position)).toEqual([1, 2, 3, 4]);
+    // 系列成员与列表里可见的条目是同一批对象，不会重复加载或另造一份。
+    expect(group!.members.map((item) => item.id)).toEqual(['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+    expect(overview.seriesGroups.map((entry) => entry.slug)).toEqual(['admin-ux-demo']);
+    expect(overview.seriesGroups[0]!.rows.every((row) => row.item.collection === 'blog')).toBe(true);
+  });
+
+  it('空系列不出现；非 blog scope 的系列层恒为空', async () => {
+    setSourceItems({
+      blog: [createItem({ id: 'plain', publicEntryId: 'plain', series: null, seriesName: null, seriesOrder: null })]
+    });
+
+    const blogPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    const projectsPage = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'projects']]));
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+
+    expect(blogPage.seriesGroups).toEqual([]);
+    expect(projectsPage.seriesGroups).toEqual([]);
+    expect(overview.seriesGroups).toEqual([]);
+  });
+
+  it('同一版本组在系列里只占一行：代表条目取最新版，entryId 是 seriesOrder 的落点', async () => {
+    const versionMembers = [1, 2].map((versionOrder) => createItem({
+      id: `layout-v${versionOrder}`,
+      publicEntryId: `layout-v${versionOrder}`,
+      title: `Layout: v${versionOrder}`,
+      versionGroup: 'layout',
+      versionName: `v${versionOrder}`,
+      versionOrder,
+      versionGroupSize: 2,
+      isLatestVersion: versionOrder === 2,
+      orderKey: 'versionGroup:layout',
+      series: 'theme-build-notes',
+      seriesName: '主题搭建手记',
+      seriesOrder: 20,
+      date: new Date(`2026-10-0${versionOrder}T00:00:00.000Z`)
+    }));
+    setSourceItems({
+      blog: [
+        ...versionMembers,
+        createItem({
+          id: 'intro',
+          publicEntryId: 'intro',
+          title: 'Intro',
+          orderKey: 'slug:intro',
+          series: 'theme-build-notes',
+          seriesName: '主题搭建手记',
+          seriesOrder: 10,
+          date: new Date('2026-10-03T00:00:00.000Z')
+        })
+      ]
+    });
+    setSourceCounts({ blog: 3 });
+
+    const pageData = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    const [group] = pageData.seriesGroups;
+
+    expect(group!.total).toBe(2);
+    expect(group!.rows.map((row) => row.item.id)).toEqual(['intro', 'layout-v2']);
+    expect(group!.rows.map((row) => row.key)).toEqual(['slug:intro', 'versionGroup:layout']);
+    expect(group!.rows[1]!.entryId).toBe('layout-v2');
+    // 列表里的两段语义不受影响：版本组段仍是 1 行组头 + 2 个版本行。
+    const versionGroupSection = buildAdminContentListSections(
+      pageData.sections.find((section) => section.collection === 'blog')?.items ?? []
+    ).find((section) => section.kind === 'version-group');
+    expect(versionGroupSection?.kind === 'version-group' && versionGroupSection.count).toBe(1);
+  });
+
+  it('筛选 / 搜索 / 排序 / 单系列视图中不叠加系列层（避免对可见子集重编号）', async () => {
+    setSourceItems({ blog: [demoItem(1), demoItem(2)] });
+    setSourceCounts({ blog: 2 });
+
+    const narrowedParamSets = [
+      [['collection', 'blog'], ['draft', 'draft']],
+      [['collection', 'blog'], ['tag', 'admin']],
+      [['collection', 'blog'], ['year', '2026']],
+      [['q', 'demo']],
+      [['collection', 'blog'], ['order', 'manual']],
+      [['collection', 'blog'], ['series', 'admin-ux-demo']]
+    ];
+
+    for (const params of narrowedParamSets) {
+      const pageData = await getAdminContentConsolePageData(new URLSearchParams(params));
+      expect(pageData.seriesGroups).toEqual([]);
+    }
+
+    const unfiltered = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    expect(unfiltered.seriesGroups).toHaveLength(1);
+  });
+
+  it('系列成员不受分页窗口截断：翻页后仍给出整组成员，避免重编号撞上看不见的成员', async () => {
+    const newerEntries = Array.from({ length: 22 }, (_, index) => createItem({
+      id: `newer-${String(index + 1).padStart(2, '0')}`,
+      publicEntryId: `newer-${String(index + 1).padStart(2, '0')}`,
+      title: `Newer ${index + 1}`,
+      date: new Date(2026, 5, 1 + index)
+    }));
+    const seriesEntries = [1, 2, 3].map((order) => createItem({
+      id: `old-demo-${order}`,
+      publicEntryId: `old-demo-${order}`,
+      title: `Old demo ${order}`,
+      orderKey: `slug:old-demo-${order}`,
+      series: 'admin-ux-demo',
+      seriesName: '后台体验演示',
+      seriesOrder: order,
+      date: new Date(`2026-01-0${order}T00:00:00.000Z`)
+    }));
+    setSourceItems({ blog: [...newerEntries, ...seriesEntries] });
+    setSourceCounts({ blog: 25 });
+
+    const pageData = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+
+    expect(pageData.pagination?.totalPages).toBe(2);
+    expect(pageData.sections[0]?.items).toHaveLength(20);
+    expect(pageData.seriesGroups).toHaveLength(1);
+    expect(pageData.seriesGroups[0]!.rows.map((row) => row.item.id))
+      .toEqual(['old-demo-1', 'old-demo-2', 'old-demo-3']);
+  });
+});
+
+/**
+ * ac-2 / ac-3 / ac-5：列表顺序的权威来源。
+ *
+ * 背景（缺陷）：`content.ts` 的 `filterAdminContentItems` 在默认分支无条件按日期重排，
+ * 把 `content-source-index` 已经算好的 `pinned → order → date` 整段丢弃；而 `sort` 的默认值
+ * 恰好也是 `'recent'`、URL 又从不携带 `sort=recent`，导致「默认」与「显式选发布日期」不可区分。
+ * 契约：`sort` 三态 `manual`（默认，消费源索引顺序）/ `recent`（URL 显式）/ `title`。
+ */
+describe('admin-console/content: 列表顺序权威（ac-2 / ac-3 / ac-5）', () => {
+  /** 三个条目：日期序与「置顶序」刻意相反，任何一次静默重排都会被抓到。 */
+  const createOrderFixture = () => [
+    createItem({
+      id: 'pinned-oldest',
+      publicEntryId: 'pinned-oldest',
+      title: 'Pinned Oldest',
+      orderKey: 'slug:pinned-oldest',
+      date: new Date('2026-01-01T00:00:00.000Z'),
+      dateLabel: '2026-01-01'
+    }),
+    createItem({
+      id: 'middle',
+      publicEntryId: 'middle',
+      title: 'Middle Entry',
+      orderKey: 'slug:middle',
+      date: new Date('2026-02-01T00:00:00.000Z'),
+      dateLabel: '2026-02-01'
+    }),
+    createItem({
+      id: 'newest',
+      publicEntryId: 'newest',
+      title: 'Newest Entry',
+      orderKey: 'slug:newest',
+      date: new Date('2026-03-01T00:00:00.000Z'),
+      dateLabel: '2026-03-01'
+    })
+  ];
+
+  const baseFilterState = (overrides: Record<string, unknown> = {}) => ({
+    collection: 'blog' as const,
+    query: '',
+    queryTokens: [] as string[],
+    draft: 'all' as const,
+    tag: '',
+    year: null as number | null,
+    entryId: '',
+    page: 1,
+    ...overrides
+  });
+
+  it('sort 三态从 URL 归一：缺省 = manual，显式值原样保留，非法值回落 manual', () => {
+    const stateOf = (params: [string, string][]) =>
+      getAdminContentFilterState(new URLSearchParams([['collection', 'blog'], ...params]));
+
+    // 修复前这里恒为 'recent'，「默认」与「显式选发布日期」不可区分。
+    expect(stateOf([]).sort).toBe('manual');
+    expect(stateOf([['sort', 'recent']]).sort).toBe('recent');
+    expect(stateOf([['sort', 'title']]).sort).toBe('title');
+    expect(stateOf([['sort', 'manual']]).sort).toBe('manual');
+    expect(stateOf([['sort', 'bogus']]).sort).toBe('manual');
+  });
+
+  it('manual：消费源索引顺序，不按日期重排（置顶 / 手工序不再被丢弃）', () => {
+    const items = createOrderFixture();
+
+    const filtered = filterAdminContentItems(
+      items,
+      baseFilterState({ sort: 'manual' }) as unknown as Parameters<typeof filterAdminContentItems>[1]
+    );
+
+    expect(filtered.map((item) => item.id)).toEqual(['pinned-oldest', 'middle', 'newest']);
+  });
+
+  it('recent：显式选择才按发布日期新→旧重排（排序控件不再是哑的）', () => {
+    const items = createOrderFixture();
+
+    const filtered = filterAdminContentItems(
+      items,
+      baseFilterState({ sort: 'recent' }) as unknown as Parameters<typeof filterAdminContentItems>[1]
+    );
+
+    expect(filtered.map((item) => item.id)).toEqual(['newest', 'middle', 'pinned-oldest']);
+  });
+
+  it('普通列表 SSR 顺序消费 `_order.json`：默认 URL 首行 = 置顶条目，?sort=recent 首行 = 最新日期', async () => {
+    setSourceItems({ blog: createOrderFixture() });
+    setSourceCounts({ blog: 3 });
+
+    const defaultPage = await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog']])
+    );
+    expect(defaultPage.filterState.sort).toBe('manual');
+    expect(defaultPage.sections[0]?.items.map((item) => item.id))
+      .toEqual(['pinned-oldest', 'middle', 'newest']);
+
+    const recentPage = await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog'], ['sort', 'recent']])
+    );
+    expect(recentPage.filterState.sort).toBe('recent');
+    expect(recentPage.sections[0]?.items.map((item) => item.id))
+      .toEqual(['newest', 'middle', 'pinned-oldest']);
+  });
+
+  it('总览不把默认排序当「有筛选」，且 ?series= 之外的总览 URL 不吃 sort 参数', async () => {
+    setSourceItems({ blog: createOrderFixture(), projects: [], bits: [], devlog: [], about: [] });
+    setSourceCounts({ blog: 3, projects: 0, bits: 0, devlog: 0, about: 0 });
+
+    const overview = await getAdminContentConsolePageData(new URLSearchParams());
+    expect(overview.mode).toBe('overview');
+    expect(overview.filterState.sort).toBe('manual');
+    expect(overview.hasActiveFilters).toBe(false);
+
+    // 具体集合视图恒开筛选面板（与排序无关），这里只锁「默认排序不等于用户改了筛选」这条语义。
+    const scoped = await getAdminContentConsolePageData(new URLSearchParams([['collection', 'blog']]));
+    expect(scoped.filterState.sort).toBe('manual');
+    expect(scoped.hasActiveFilters).toBe(true);
+    expect((await getAdminContentConsolePageData(
+      new URLSearchParams([['collection', 'blog'], ['sort', 'recent']])
+    )).filterState.sort).toBe('recent');
+  });
+
+  it('href 无条件写 sort（含 manual），三态可表达也可选回', () => {
+    const manualState = getAdminContentFilterState(new URLSearchParams([['collection', 'blog']]));
+    const recentState = getAdminContentFilterState(new URLSearchParams([
+      ['collection', 'blog'],
+      ['sort', 'recent']
+    ]));
+
+    // 默认态也要把 sort=manual 写进 URL：URL 与状态一一对应，才谈得上「选回默认」。
+    expect(getAdminContentFilterHref(manualState)).toBe('/admin/content/?collection=blog&sort=manual');
+    expect(getAdminContentFilterHref(recentState, { sort: 'manual' }))
+      .toBe('/admin/content/?collection=blog&sort=manual');
+    expect(getAdminContentFilterHref(manualState, { sort: 'recent' }))
+      .toBe('/admin/content/?collection=blog&sort=recent');
+    expect(getAdminContentFilterHref(manualState, { sort: 'title' }))
+      .toBe('/admin/content/?collection=blog&sort=title');
+    // 非文章集合（about）没有排序控件，绝不写 sort。
+    expect(getAdminContentFilterHref(manualState, { collection: 'about' }))
+      .toBe('/admin/content/?collection=about');
   });
 });

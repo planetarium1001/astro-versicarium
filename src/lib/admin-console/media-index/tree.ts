@@ -33,8 +33,8 @@ const createTreeNode = (
 });
 
 /**
- * 树按 collection → versionGroup（仅版本线）→ version/entry → 目录 逐层建立；
- * 不在版本线里的条目跳过 versionGroup 层，避免出现同名两级目录。count 只统计当前筛选池。
+ * 树按 collection → versionGroup（仅版本组）→ version/entry → 目录 逐层建立；
+ * 不在版本组里的条目跳过 versionGroup 层，避免出现同名两级目录。count 只统计当前筛选池。
  */
 export const buildMediaTree = (items: readonly AdminMediaItem[]): AdminMediaTreeNode[] => {
   const collectionNodes = new Map<string, AdminMediaTreeNode>();

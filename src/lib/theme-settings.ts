@@ -745,7 +745,7 @@ const DEFAULT_PAGE: PageSettings = {
     subtitle: LEGACY_BITS_SUBTITLE,
     defaultAuthor: {
       name: 'Versicarium',
-      avatar: 'author/avatar.svg'
+      avatar: 'author/avatar.png'
     }
   },
   devlog: {
@@ -2434,6 +2434,12 @@ export const getSiteFaviconLinks = (favicon: SiteFaviconSettings): SiteFaviconLi
       }
     }
   } else {
+    // 生成器的 16×16 是缩略尺寸专项派生（品牌源图下会补外环）。放在 SVG 之前：
+    // 有的浏览器按 link 顺序取第一个匹配尺寸的图标，先给 16×16 才能拿到补过外环的那一帧；
+    // SVG 仍是矢量入口，排在后面兜底。文件缺失时该条不出现。
+    if (generatedPng16 && generatedPng16 !== png) {
+      links.push(createIconLink(generatedPng16, 'image/png', '16x16'));
+    }
     if (svg) links.push(createIconLink(svg, 'image/svg+xml', 'any'));
     if (png) links.push(createIconLink(png, 'image/png', getSiteFaviconSizesFromPath(png) ?? undefined));
   }

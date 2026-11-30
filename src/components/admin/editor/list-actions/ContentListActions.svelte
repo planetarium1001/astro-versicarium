@@ -26,13 +26,17 @@ import {
   initAdminDetailsMenus
 } from '../../../../scripts/admin-content/details-menu';
 import { createWithBase } from '../../../../utils/format';
+import { flattenEntryIdToSlug } from '../../../../utils/slug-rules';
 import {
-  BLOG_PUBLIC_SLUG_RE,
-  buildContentEntryId,
-  contentSourceEntryIdToPublicEntryId,
-  flattenEntryIdToSlug
-} from '../../../../utils/slug-rules';
+  ADMIN_CONTENT_ACTION_COPY,
+  ADMIN_CONTENT_COLLECTION_COPY
+} from '../../../../lib/admin-console/content-copy';
+import {
+  EMPTY_ADMIN_CONTENT_DIALOG_OPTIONS,
+  type AdminContentDialogOptions
+} from '../../../../lib/admin-console/content-series-options';
 import ArticleInfoDialog from '../frontmatter/ArticleInfoDialog.svelte';
+import AdminCreateEntryDialog from '../frontmatter/AdminCreateEntryDialog.svelte';
 import {
   CONTENT_LIST_ACTION_FEEDBACK_DELETED,
   CONTENT_LIST_ACTION_FEEDBACK_SAVED,
@@ -42,10 +46,15 @@ import {
 } from '../shared/content-list-feedback';
 import type { AdminStatusFeedbackOptions, StatusState } from './content-action-feedback';
 import { dispatchAdminContentStatus } from './content-action-status-events';
-import { createContentEntry, saveContentEntry } from '../shared/content-editor-client';
+import {
+  clearFrontmatterDialogStatus,
+  createFrontmatterDialogStatus,
+  setFrontmatterDialogStatus,
+  type FrontmatterDialogStatus
+} from '../shared/frontmatter-panel-state';
+import { saveContentEntry } from '../shared/content-editor-client';
 import { isBitsEditorValues, isBlogEditorValues } from '../shared/content-editor-adapters';
 
-type DialogMode = 'edit' | 'create';
 type ContentInfoCollection = Extract<
   AdminContentDeletableCollectionKey,
   'blog' | 'projects' | 'bits' | 'devlog'
@@ -80,21 +89,36 @@ type Props = {
   createVersionEndpoint: string;
   deleteEndpoint: string;
   bitsDefaultAuthor?: BitsCardAuthorInput;
+  /** SSR 预计算的系列 / 版本组 / 项目选项（零新增 fetch）。 */
+  dialogOptions?: AdminContentDialogOptions;
 };
 
-let { base = '/', endpoint, createEndpoint, createVersionEndpoint, deleteEndpoint, bitsDefaultAuthor = {} }: Props = $props();
+let {
+  base = '/',
+  endpoint,
+  createEndpoint,
+  createVersionEndpoint,
+  deleteEndpoint,
+  bitsDefaultAuthor = {},
+  dialogOptions = EMPTY_ADMIN_CONTENT_DIALOG_OPTIONS
+}: Props = $props();
 
 let dialog = $state<ArticleInfoDialog | null>(null);
+let createDialog = $state<AdminCreateEntryDialog | null>(null);
 let open = $state(false);
-let dialogMode = $state<DialogMode>('edit');
+let createOpen = $state(false);
+let createCollection = $state<'blog' | 'projects' | 'devlog'>('blog');
+/**
+ * 弹窗内状态行：值来自同一个 setStatus，避免「状态只在背景条里」。
+ * 文案与状态必须成对归位——只 dispatch 背景条不清这里，成功加载后弹窗会一直留着「正在加载」。
+ */
+let dialogStatus = $state<FrontmatterDialogStatus>(createFrontmatterDialogStatus());
 let busy = $state(false);
 let loadingEntry = $state(false);
 let loadRequestId = 0;
 let selectedCollection = $state<ContentInfoCollection>('blog');
 let selectedEntryId = $state('');
 let selectedDefaultPublicSlug = $state('');
-let createEntryId = $state('');
-let createEntryIdEdited = $state(false);
 let revision = $state('');
 let baselineFrontmatter = $state<ContentInfoFrontmatter | null>(null);
 let frontmatter = $state<ContentInfoFrontmatter | null>(null);
@@ -163,21 +187,6 @@ const createEmptyInfoFrontmatter = (collection: ContentInfoCollection): ContentI
   return createEmptyBlogFrontmatter();
 };
 
-const createNewInfoFrontmatter = (collection: ContentInfoCollection): ContentInfoFrontmatter => {
-  const now = new Date();
-  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const empty = createEmptyInfoFrontmatter(collection);
-  // 新建条目先落成草稿。
-  return { ...empty, date, draft: true } as ContentInfoFrontmatter;
-};
-
-const CREATE_DIALOG_TITLES: Record<ContentInfoCollection, string> = {
-  blog: '新建文章',
-  projects: '新建项目',
-  bits: '新建动态',
-  devlog: '新建更新'
-};
-
 const cloneInfoFrontmatter = <Values extends ContentInfoFrontmatter>(value: Values): Values => ({ ...value });
 
 const isEqualInfoFrontmatter = (
@@ -190,37 +199,8 @@ const isContentInfoCollection = (value: string): value is ContentInfoCollection 
   value === 'blog' || value === 'projects' || value === 'bits' || value === 'devlog';
 
 const dirty = $derived(!isEqualInfoFrontmatter(frontmatter, baselineFrontmatter));
-const canSave = $derived(
-  Boolean(frontmatter)
-  && !busy
-  && (
-    dialogMode === 'create'
-      ? createEntryId.trim().length > 0 && (frontmatter?.title.trim().length ?? 0) > 0
-      : dirty
-  )
-);
+const canSave = $derived(Boolean(frontmatter) && !busy && dirty);
 const withBase = $derived(createWithBase(base));
-
-const getShortDateSlugPart = (date: string): string => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return 'yymmdd';
-
-  const year = match[1] ?? '0000';
-  const month = match[2] ?? '00';
-  const day = match[3] ?? '00';
-  return `${year.slice(-2)}${month}${day}`;
-};
-
-const getCreateSlugFallbackPlaceholder = (): string =>
-  `blog-${getShortDateSlugPart(frontmatter?.date ?? '')}-xxxx`;
-
-const getCreateSlugPlaceholderPreview = (): string => {
-  const candidate = flattenEntryIdToSlug(contentSourceEntryIdToPublicEntryId(createEntryId) || createEntryId);
-  return BLOG_PUBLIC_SLUG_RE.test(candidate) ? candidate : getCreateSlugFallbackPlaceholder();
-};
-
-const getCreateSlugPlaceholder = (): string =>
-  `留空自动生成：${getCreateSlugPlaceholderPreview()}`;
 
 const getEditSlugPlaceholder = (): string => {
   const fallbackSlug = selectedEntryId ? flattenEntryIdToSlug(selectedEntryId) : '';
@@ -228,14 +208,11 @@ const getEditSlugPlaceholder = (): string => {
   return defaultSlug ? `留空使用默认：${defaultSlug}` : '';
 };
 
-const slugPlaceholder = $derived(
-  dialogMode === 'create'
-    ? getCreateSlugPlaceholder()
-    : getEditSlugPlaceholder()
-);
+const slugPlaceholder = $derived(getEditSlugPlaceholder());
 
 const clearStatus = () => {
   dispatchAdminContentStatus('idle', '');
+  dialogStatus = clearFrontmatterDialogStatus();
 };
 const setStatus = (
   state: StatusState,
@@ -243,38 +220,7 @@ const setStatus = (
   options: AdminStatusFeedbackOptions = {}
 ) => {
   dispatchAdminContentStatus(state, text, options);
-};
-
-/**
- * devlog 按项目目录归档：创建时若已填 projectSlug，就把条目放进 `<projectSlug>/`。
- * 其他集合仍落在集合根目录。
- */
-const getCreateProjectPrefix = (): string => {
-  if (selectedCollection !== 'devlog' || !frontmatter || !('projectSlug' in frontmatter)) return '';
-  return frontmatter.projectSlug.trim();
-};
-
-/**
- * 新条目的源目录固定为 `YYYY-MM-DD-title`；日期缺失或非法时用当天。
- */
-const deriveCreateEntryId = (date: string, title: string): string => {
-  const trimmed = title.trim();
-  if (!trimmed) return '';
-  const parsed = new Date(`${date.trim()}T00:00:00Z`);
-  const base = buildContentEntryId(Number.isNaN(parsed.valueOf()) ? new Date() : parsed, trimmed);
-  const prefix = getCreateProjectPrefix();
-  return prefix ? `${prefix}/${base}` : base;
-};
-
-const syncCreateEntryIdFromTitle = () => {
-  if (dialogMode !== 'create' || createEntryIdEdited || !frontmatter) return;
-  createEntryId = deriveCreateEntryId(frontmatter.date, frontmatter.title);
-};
-
-const updateCreateEntryId = (value: string) => {
-  createEntryId = value;
-  createEntryIdEdited = true;
-  setStatus('ready', '源文件名已修改', { autoClear: true });
+  dialogStatus = setFrontmatterDialogStatus(state, text);
 };
 
 const buildEntryEndpoint = (collection: AdminContentDeletableCollectionKey, entryId: string): string => {
@@ -297,6 +243,7 @@ const closeDialog = () => {
     clearStatus();
   }
   open = false;
+  closeInfoTruncated();
 };
 
 const openCreateDialog = async (trigger: HTMLElement, collection: ContentInfoCollection) => {
@@ -305,39 +252,41 @@ const openCreateDialog = async (trigger: HTMLElement, collection: ContentInfoCol
     setStatus('warn', '操作进行中');
     return;
   }
+  // bits 新建由 BitsCreateAction 独占（见文件头注释），这里只接 blog / projects / devlog。
+  if (collection === 'bits') return;
 
-  const nextFrontmatter = createNewInfoFrontmatter(collection);
-  dialogMode = 'create';
-  busy = false;
-  loadingEntry = false;
   open = false;
-  selectedCollection = collection;
-  selectedEntryId = '';
-  selectedDefaultPublicSlug = '';
-  createEntryId = '';
-  createEntryIdEdited = false;
-  revision = '';
-  baselineFrontmatter = cloneInfoFrontmatter(nextFrontmatter);
-  frontmatter = cloneInfoFrontmatter(nextFrontmatter);
-  issues = [];
-  errors = [];
+  createOpen = false;
+  createCollection = collection;
   clearStatus();
 
   await tick();
-  dialog?.captureReturnFocus(trigger);
-  open = true;
+  createDialog?.captureReturnFocus(trigger);
+  createOpen = true;
+};
+
+const handleEntryCreated = (editHref: string) => {
+  createOpen = false;
+  setStatus('ok', '已创建草稿，正在打开编辑页…');
+  window.location.assign(withBase(editHref));
+};
+
+const handleCreateDialogClose = () => {
+  createOpen = false;
+  clearStatus();
+};
+
+/** 打开 / 关闭信息弹窗时重置上一次的字段级 / 非字段级状态（含状态行文案与色调）。 */
+const closeInfoTruncated = () => {
+  dialogStatus = clearFrontmatterDialogStatus();
 };
 
 const resetToBaseline = () => {
   if (!baselineFrontmatter) return;
   frontmatter = cloneInfoFrontmatter(baselineFrontmatter);
-  if (dialogMode === 'create') {
-    createEntryId = '';
-    createEntryIdEdited = false;
-  }
   issues = [];
   errors = [];
-  setStatus('ready', '已还原', { autoClear: true });
+  setStatus('ready', '已还原信息', { autoClear: true });
 };
 
 const closeActionMenu = (trigger: HTMLElement) => {
@@ -382,15 +331,13 @@ const getInfoPayload = (
 const openEditor = async (collection: ContentInfoCollection, entryId: string, trigger: HTMLElement) => {
   const requestId = loadRequestId + 1;
   loadRequestId = requestId;
-  dialogMode = 'edit';
   busy = true;
   loadingEntry = true;
   open = false;
+  createOpen = false;
   selectedCollection = collection;
   selectedEntryId = entryId;
   selectedDefaultPublicSlug = '';
-  createEntryId = '';
-  createEntryIdEdited = false;
   revision = '';
   baselineFrontmatter = null;
   frontmatter = createEmptyInfoFrontmatter(collection);
@@ -488,8 +435,9 @@ const saveEditor = async () => {
       const payloadErrors = saveOutcome.errors;
       errors = payloadErrors;
       const state = saveOutcome.status === 409 ? 'warn' : 'error';
-      const fallbackText = saveOutcome.status === 409 ? '检测到外部更新' : '保存失败，请检查当前表单与磁盘状态';
-      setStatus(state, payloadErrors.length > 0 ? (saveOutcome.status === 409 ? '检测到外部更新' : '保存失败') : fallbackText);
+      const conflictText = '文件已被别处修改，可重新载入后再保存';
+      const fallbackText = saveOutcome.status === 409 ? conflictText : '保存失败，请检查当前表单与磁盘状态';
+      setStatus(state, payloadErrors.length > 0 ? (saveOutcome.status === 409 ? conflictText : '保存失败') : fallbackText);
       return;
     }
 
@@ -515,7 +463,7 @@ const saveEditor = async () => {
       reloadContentList(CONTENT_LIST_ACTION_FEEDBACK_SAVED);
       return;
     }
-    setStatus('ready', '没有变化', { autoClear: true });
+    setStatus('ready', '没有需要保存的改动', { autoClear: true });
   } catch {
     errors = [];
     setStatus('error', '保存请求失败，请稍后重试');
@@ -524,46 +472,7 @@ const saveEditor = async () => {
   }
 };
 
-const saveCreate = async () => {
-  if (!frontmatter || busy) return;
-  const createFrontmatter = { ...frontmatter, draft: true } as ContentInfoFrontmatter;
-  frontmatter = createFrontmatter;
-
-  busy = true;
-  issues = [];
-  errors = [];
-  setStatus('loading', '正在创建');
-
-  try {
-    const outcome = await createContentEntry({
-      endpoint: createEndpoint,
-      collection: selectedCollection,
-      entryId: createEntryId,
-      frontmatter: createFrontmatter
-    } as Parameters<typeof createContentEntry>[0]);
-
-    if (!outcome.responseOk || !outcome.payloadOk || !outcome.editHref) {
-      issues = outcome.issues;
-      errors = outcome.errors;
-      setStatus('error', outcome.errors.length > 0 ? '创建失败' : '创建响应异常，请检查开发日志');
-      return;
-    }
-
-    setStatus('ok', '已创建，进入编辑页');
-    window.location.assign(withBase(outcome.editHref));
-  } catch {
-    errors = [];
-    setStatus('error', '创建请求失败，请稍后重试');
-  } finally {
-    busy = false;
-  }
-};
-
 const saveDialog = () => {
-  if (dialogMode === 'create') {
-    void saveCreate();
-    return;
-  }
   void saveEditor();
 };
 
@@ -652,8 +561,9 @@ const deleteEntry = async (trigger: HTMLElement) => {
       errors = payloadErrors;
       issues = getPayloadIssues(deletePayload);
       const state = deleteResponse.status === 409 ? 'warn' : 'error';
-      const fallbackText = deleteResponse.status === 409 ? '检测到外部更新' : '删除失败，请检查控制台日志';
-      setStatus(state, payloadErrors.length > 0 ? (deleteResponse.status === 409 ? '检测到外部更新' : '删除失败') : fallbackText);
+      const conflictText = '文件已被别处修改，请刷新后再删除';
+      const fallbackText = deleteResponse.status === 409 ? conflictText : '删除失败，请检查控制台日志';
+      setStatus(state, payloadErrors.length > 0 ? (deleteResponse.status === 409 ? conflictText : '删除失败') : fallbackText);
       return;
     }
 
@@ -692,7 +602,7 @@ const handleClick = (event: MouseEvent) => {
     event.preventDefault();
     const entryId = (createVersionTrigger.dataset.entryId ?? '').trim();
     if (!entryId) return;
-    if (!window.confirm(`基于 ${entryId} 所属版本组的最新版新建一个草稿版本？`)) return;
+    if (!window.confirm('以该条目所属版本组的最新版为模板，新建一个草稿版本？')) return;
     void (async () => {
       try {
         const response = await fetch(createVersionEndpoint, {
@@ -706,7 +616,7 @@ const handleClick = (event: MouseEvent) => {
           result?: { editHref?: string };
         };
         if (!response.ok || !payload.ok || !payload.result?.editHref) {
-          dispatchAdminContentStatus('error', payload.errors?.[0] ?? '新建版本失败');
+          dispatchAdminContentStatus('error', payload.errors?.[0] ?? '新建版本失败：请稍后重试');
           return;
         }
         window.location.assign(createWithBase(base)(payload.result.editHref));
@@ -756,12 +666,6 @@ $effect(() => {
 });
 
 $effect(() => {
-  if (frontmatter?.title) {
-    syncCreateEntryIdFromTitle();
-  }
-});
-
-$effect(() => {
   const cleanupDetailsMenus = initAdminDetailsMenus({
     selector: '.admin-content-item__more'
   });
@@ -780,32 +684,45 @@ $effect(() => {
     collection={selectedCollection}
     {open}
     {issues}
+    {errors}
+    statusState={dialogStatus.state}
+    statusText={open ? dialogStatus.text : ''}
     disabled={busy}
     loading={loadingEntry}
     {dirty}
     {canSave}
-    entryId={dialogMode === 'create' ? createEntryId : selectedEntryId}
-    showEntryId={dialogMode === 'create'}
+    entryId={selectedEntryId}
     {slugPlaceholder}
-    dialogTitle={dialogMode === 'create'
-      ? CREATE_DIALOG_TITLES[selectedCollection]
-      : selectedCollection === 'bits'
-        ? '修改信息'
-        : '条目信息'}
-    fieldsAriaLabel={selectedCollection === 'bits' ? '标题、摘要与作者' : '随笔字段'}
+    publicUrlPreview={selectedDefaultPublicSlug}
+    dialogTitle={ADMIN_CONTENT_COLLECTION_COPY[selectedCollection].infoDialogTitle}
+    fieldsAriaLabel={ADMIN_CONTENT_COLLECTION_COPY[selectedCollection].fieldsAriaLabel}
     {bitsDefaultAuthor}
     fieldScope={selectedCollection === 'bits' ? 'bits-summary' : 'all'}
-    draftLocked={dialogMode === 'create'}
-    draftLockHelp={dialogMode === 'create' ? '默认草稿，完善正文后发布。' : ''}
-    saveLabel={dialogMode === 'create' ? '创建' : '保存'}
-    onEntryIdInput={updateCreateEntryId}
+    seriesOptions={dialogOptions.series}
+    versionGroupOptions={dialogOptions.versionGroups}
+    projectOptions={dialogOptions.projects}
+    saveLabel={ADMIN_CONTENT_ACTION_COPY.saveInfo}
     onClose={closeDialog}
     onReset={resetToBaseline}
     onSave={saveDialog}
   />
 {/if}
 
-{#if errors.length > 0}
+{#if createOpen}
+  <AdminCreateEntryDialog
+    bind:this={createDialog}
+    open={createOpen}
+    collection={createCollection}
+    seriesOptions={dialogOptions.series}
+    projectOptions={dialogOptions.projects}
+    {createEndpoint}
+    {base}
+    onClose={handleCreateDialogClose}
+    onCreated={handleEntryCreated}
+  />
+{/if}
+
+{#if errors.length > 0 && !open}
   <div class="admin-content-action-errors" role="alert">
     {#each errors as error}
       <p>{error}</p>

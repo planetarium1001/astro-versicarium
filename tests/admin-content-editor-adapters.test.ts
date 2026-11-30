@@ -16,6 +16,8 @@ import {
   ADMIN_CONTENT_WRITE_COLLECTION_KEYS,
   getAdminContentCollectionCapability
 } from '../src/lib/admin-console/content-collections';
+import type { AdminContentCollectionKey } from '../src/lib/admin-console/content-collections';
+import { getFrontmatterFieldLabel } from '../src/lib/admin-console/frontmatter-layout';
 
 describe('content editor adapters', () => {
   it('keeps blog body image tools separate from bits image array tools', () => {
@@ -74,14 +76,14 @@ describe('content editor adapters', () => {
     expect(cloned).toEqual(values);
     expect(cloned).not.toBe(values);
     expect(projects.isFrontmatterIssuePath('slug')).toBe(true);
-    expect(projects.getWriteFieldLabel('slug')).toBe('稳定 slug');
+    expect(projects.getWriteFieldLabel('slug')).toBe('项目标识');
   });
 
   it('tracks the devlog project slug as a frontmatter issue path', () => {
     const devlog = getContentEditorAdapter('devlog');
 
     expect(devlog.isFrontmatterIssuePath('projectSlug')).toBe(true);
-    expect(devlog.getWriteFieldLabel('projectSlug')).toBe('项目 slug');
+    expect(devlog.getWriteFieldLabel('projectSlug')).toBe('项目标识');
   });
 
   it('derives delete affordance from collection capabilities', () => {
@@ -153,46 +155,45 @@ describe('content editor adapters', () => {
 describe('frontmatter sidebar labels', () => {
   const FRONTMATTER_SIDEBAR = 'src/components/admin/editor/frontmatter/FrontmatterSidebar.svelte';
 
-  it('keeps chinese labels alongside the original variable names', async () => {
+  it('renders every label through the shared layout helper (no hard-coded copy in the component)', async () => {
     const source = await readFile(path.join(process.cwd(), FRONTMATTER_SIDEBAR), 'utf8');
-    const labels = [
-      '分类胶囊 badge',
-      '版本线 versionGroup',
-      '系列 series',
-      '系列名称 seriesName',
-      '系列次序 seriesOrder',
-      '版本顺序 versionOrder',
-      '版本号 versionLabel',
-      '版本名称 versionName',
-      '版本摘要 versionSummary',
-      '详细时间 publishedAt（可选）',
-      '更新日期 updatedAt（可选）',
-      '公开 URL 别名 slug（可选）',
-      '稳定 slug（可选，发布后不要修改）',
-      '项目稳定 slug（或旧条目 id）；项目改 slug 后需同步更新这里'
+    // 标签文本与方向短语都来自 frontmatter-layout / content-copy，组件里不再写字面文案。
+    expect(source).toContain('getFrontmatterFieldLabel');
+    expect(source).toContain('admin-field__label-direction');
+  });
+
+  it('keeps chinese labels alongside the original variable names', () => {
+    const labels: Array<[AdminContentCollectionKey, string, string]> = [
+      ['blog', 'badge', '分类胶囊'],
+      ['blog', 'versionGroup', '版本组'],
+      ['blog', 'series', '内容系列'],
+      ['blog', 'seriesName', '系列名称'],
+      ['blog', 'versionLabel', '版本号'],
+      ['blog', 'versionName', '版本名称'],
+      ['blog', 'versionSummary', '版本摘要'],
+      ['blog', 'publishedAt', '详细时间'],
+      ['blog', 'updatedAt', '更新日期'],
+      ['blog', 'slug', '公开地址别名'],
+      ['projects', 'slug', '项目标识'],
+      ['devlog', 'projectSlug', '项目标识'],
+      ['devlog', 'project', '项目归属']
     ];
 
-    for (const label of labels) {
-      expect(source, label).toContain(label);
+    for (const [collection, field, chinese] of labels) {
+      const label = getFrontmatterFieldLabel(collection, field);
+      expect(label.text, `${collection}.${field}`).toBe(`${chinese} ${field}`);
     }
   });
 
-  it('adds short tooltips for the version fields', async () => {
-    const source = await readFile(path.join(process.cwd(), FRONTMATTER_SIDEBAR), 'utf8');
-    const tooltips = [
-      '列表中的分类标签',
-      '同一内容的多个版本共用这个标识，决定最新版与历史版',
-      '系列是有序阅读集合：成员是并列的独立文章，与版本无关',
-      '越小越靠前；留空按发布日期排在系列末尾',
-      '列表与文章页展示的系列名；留空回退 series 键',
-      '数字越大越新，同日期时用于排序',
-      '例如 v2.0',
-      '例如 稳定版',
-      '显示在版本历史抽屉'
-    ];
-
-    for (const tooltip of tooltips) {
-      expect(source, tooltip).toContain(`title="${tooltip}"`);
-    }
+  it('puts the direction phrase of the two order fields into the separate direction slot', () => {
+    expect(getFrontmatterFieldLabel('blog', 'versionOrder')).toEqual({
+      text: '版本顺序 versionOrder',
+      direction: '越大越新'
+    });
+    expect(getFrontmatterFieldLabel('blog', 'seriesOrder')).toEqual({
+      text: '系列次序 seriesOrder',
+      direction: '越小越靠前'
+    });
+    expect(getFrontmatterFieldLabel('blog', 'title')).toEqual({ text: '标题 title', direction: '' });
   });
 });

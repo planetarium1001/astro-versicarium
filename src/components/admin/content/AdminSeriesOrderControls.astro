@@ -1,0 +1,246 @@
+---
+import AdminDragSortGripIcon from '../AdminDragSortGripIcon.astro';
+import {
+  ADMIN_CONTENT_SERIES_ORDER_API_PATH,
+  ADMIN_CONTENT_SERIES_ORDER_CONTROLS_COPY as COPY
+} from '../../../scripts/admin-content/series-order';
+
+/**
+ * 系列间排序控件（普通文章列表的「内容系列」段头）。
+ *
+ * 只负责 SSR 结构与可访问语义，全部行为在 `src/scripts/admin-content/series-order.ts`：
+ * - 「调整系列顺序」开关：开启后给每个 `[data-admin-content-series-group]` 注入拖拽把手
+ *   （把手从本组件内 `<template data-admin-series-order-grip-template>` 克隆，图标与行把手同源）；
+ * - 开启态才显示提示文案；保存 / 撤销按钮空闲时禁用（与 `_order.json` 吸底条同一套按钮语义）；
+ * - `issues`：`_series-order.json` 的解析 / 自愈提示（失效系列必须 UI 可见，ac-16）。
+ *
+ * 文案全部来自 `series-order.ts` 的 `ADMIN_CONTENT_SERIES_ORDER_CONTROLS_COPY`：
+ * `.astro` 会被 `check:font-charset` 扫描，新增汉字会要求重建字体子集，本单元不扩字体产物。
+ *
+ * 挂载契约（04 集成）：`revision` 取 `pageData.seriesOrder?.revision`、`issues` 取
+ * `pageData.seriesOrderIssues`；按挂载位置选择 `as="li"`（`ol.admin-content-list` 内）
+ * 或默认 `as="div"`（模块头 / 段头旁）。未就绪时控件可见但禁用，不会静默消失。
+ */
+type Props = {
+  /** `li` = 挂进 `ol.admin-content-list`；`div` = 挂在模块头 / 段头旁的普通块。 */
+  as?: 'div' | 'li';
+  /** SSR 快照的 revision（保存与 409 的并发令牌）；空串 = 数据未就绪。 */
+  revision: string;
+  /** `_series-order.json` 的解析 / 自愈提示（可为空）。 */
+  issues?: readonly string[];
+  /** 当前系列数：仅用于首屏「共 N 个系列」文案，真实次序以 DOM 为准。 */
+  seriesCount?: number;
+  /** 写入端点（默认与 API 路由一致，测试/多环境可覆盖）。 */
+  endpoint?: string;
+  class?: string;
+};
+
+const {
+  as: renderAs = 'div',
+  revision,
+  issues = [],
+  seriesCount = 0,
+  endpoint = ADMIN_CONTENT_SERIES_ORDER_API_PATH,
+  class: className
+} = Astro.props as Props;
+const Tag = renderAs;
+const isReady = revision.trim().length > 0;
+---
+
+<Tag
+  class:list={['admin-series-order-controls', className]}
+  data-admin-series-order-controls
+  data-admin-series-order-revision={revision}
+  data-admin-series-order-endpoint={endpoint}
+  data-admin-series-order-ready={isReady ? 'true' : 'false'}
+  data-admin-series-order-count-total={seriesCount}
+>
+  <div class="admin-series-order-controls__bar">
+    <button
+      type="button"
+      class="admin-btn admin-btn--ghost admin-btn--compact"
+      data-admin-series-order-toggle
+      aria-pressed="false"
+      disabled={!isReady}
+    >{COPY.toggle}</button>
+    <span class="admin-series-order-controls__count" data-admin-series-order-count></span>
+    <button
+      type="button"
+      class="admin-btn admin-btn--ghost admin-btn--compact"
+      data-admin-series-order-undo
+      disabled
+    >{COPY.undo}</button>
+    <button
+      type="button"
+      class="admin-btn admin-btn--secondary admin-btn--compact"
+      data-admin-series-order-save
+      disabled
+    >{COPY.save}</button>
+    <p
+      class="admin-series-order-controls__status"
+      data-admin-series-order-status
+      data-state="idle"
+      hidden
+    ></p>
+  </div>
+  <p class="admin-series-order-controls__hint" data-admin-series-order-hint hidden>{COPY.hint}</p>
+  <ul
+    class="admin-series-order-controls__issues"
+    data-admin-series-order-issues
+    hidden={issues.length === 0}
+    aria-label={COPY.issuesTitle}
+  >
+    {issues.map((message) => <li class="admin-series-order-controls__issue">{message}</li>)}
+  </ul>
+  <template data-admin-series-order-grip-template>
+    <span
+      class="admin-series-order-grip"
+      role="button"
+      tabindex="0"
+      draggable="false"
+      data-admin-series-order-handle
+      aria-describedby="admin-series-order-instructions"
+      title={COPY.gripTitle}
+    >
+      <AdminDragSortGripIcon class="admin-series-order-grip__icon" />
+    </span>
+  </template>
+  <p id="admin-series-order-instructions" class="admin-sr-only">{COPY.instructions}</p>
+</Tag>
+
+<script>
+  import { bootstrapAdminSeriesOrder } from '../../../scripts/admin-content/series-order';
+  bootstrapAdminSeriesOrder();
+</script>
+
+<style is:global>
+  /* 只在本组件出现时注入；类名全部带 `admin-series-order-` 前缀，避免与 01/02 的列表样式互相污染。
+     拖拽把手是客户端克隆出来的节点，拿不到 Astro 的 scoped 属性，因此这里必须是全局样式。 */
+
+  .admin-series-order-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 6px var(--admin-row-table-padding-inline);
+    list-style: none;
+  }
+
+  .admin-series-order-controls [hidden] {
+    display: none !important;
+  }
+
+  .admin-series-order-controls__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+  }
+
+  .admin-series-order-controls__count {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .admin-series-order-controls__status {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--admin-text-2xs);
+    line-height: 1.5;
+  }
+
+  .admin-series-order-controls__status[data-state='error'] {
+    color: var(--admin-status-danger-text);
+  }
+
+  .admin-series-order-controls__status[data-state='success'] {
+    color: var(--admin-status-success-text);
+  }
+
+  .admin-series-order-controls__hint {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--admin-text-2xs);
+    line-height: 1.5;
+  }
+
+  .admin-series-order-controls__issues {
+    flex: 1 1 100%;
+    margin: 0;
+    padding: 6px 10px 6px 24px;
+    border: 1px solid color-mix(in srgb, var(--admin-status-danger-accent) 40%, var(--border) 60%);
+    border-radius: 4px;
+    background: var(--admin-status-danger-bg);
+    color: var(--admin-status-danger-text);
+    font-size: var(--admin-text-2xs);
+    line-height: 1.6;
+  }
+
+  .admin-series-order-controls__issue + .admin-series-order-controls__issue {
+    margin-block-start: 2px;
+  }
+
+  /* 系列条上的拖拽把手（只在「调整系列顺序」开启时存在）。
+     把手是 `<summary>` 的第一个 flex item：不改 summary 的 padding / 绝对定位，窄屏也不会与标题重叠。 */
+  .admin-series-order-grip {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-self: center;
+    align-items: center;
+    justify-content: center;
+    inline-size: 20px;
+    block-size: 24px;
+    margin-inline-end: 6px;
+    border-radius: 4px;
+    color: var(--admin-text-muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .admin-series-order-grip:hover {
+    color: var(--text);
+  }
+
+  .admin-series-order-grip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .admin-series-order-grip__icon {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  .admin-content-series--series-ordering {
+    position: relative;
+  }
+
+  .admin-content-series--series-ordering[data-admin-series-order-lifted='true'] {
+    outline: 2px dashed var(--accent);
+    outline-offset: -2px;
+  }
+
+  .admin-content-series--series-ordering[data-admin-series-order-dragging='true'] {
+    opacity: 0.55;
+    cursor: grabbing;
+  }
+
+  .admin-content-series--series-ordering[data-admin-series-order-dragging='true'] .admin-series-order-grip {
+    cursor: grabbing;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .admin-content-series--series-ordering {
+      transition: opacity 120ms ease;
+    }
+  }
+</style>

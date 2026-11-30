@@ -46,12 +46,14 @@ const lastUpdateDays = overview?.stats.lastUpdate
 const wordMetric = overview ? formatAdminOverviewWordMetric(overview.stats.wordCount) : null;
 const articleCount = overview?.collections.find((summary) => summary.key === 'blog')?.count ?? 0;
 const moreTagsHref = withBase('/archive/?picker=tag');
-const statItems = overview && wordMetric
+type OverviewStatItem = { label: string; value: string; suffix: string; title?: string };
+const statItems: OverviewStatItem[] = overview && wordMetric
   ? [
       {
-        label: '文章数量',
+        label: '文章条目',
         value: String(articleCount),
-        suffix: '篇'
+        suffix: '篇',
+        title: '含历史版本与草稿'
       },
       {
         label: '标签数量',
@@ -86,7 +88,7 @@ const statItems = overview && wordMetric
       <div class="admin-site-overview__stats" aria-label="站点统计">
         {
           statItems.map((item) => (
-            <div class="admin-site-overview__stat">
+            <div class="admin-site-overview__stat" title={item.title}>
               <p class="admin-site-overview__label">{item.label}</p>
               <p class="admin-site-overview__stat-value">
                 <span>{item.value}</span>

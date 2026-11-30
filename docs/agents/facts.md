@@ -8,9 +8,9 @@
 
 | 项 | 值 | 来源 |
 |---|---|---|
-| 主题版本 | `0.2.0` | `package.json` |
-| 版本清单 | `{".": "0.2.0"}` | `.release-please-manifest.json` |
-| 最新变更记录 | `[0.2.0] - 2026-11-09` | `CHANGELOG.md` |
+| 主题版本 | `0.2.1` | `package.json` |
+| 版本清单 | `{".": "0.2.1"}` | `.release-please-manifest.json` |
+| 最新变更记录 | `[0.2.1] - 2026-11-30` | `CHANGELOG.md` |
 | 标签 | 旧版本线 `v1.0.0-rc.1`、`v1.0.0-rc.2`；0.x 版本线发布后再创建 `v0.1.0-rc.x` | `git tag` |
 | Node 要求 | `>=22.12.0` | `package.json` 的 `engines` |
 | `.nvmrc` | `24.22.1` | `.nvmrc` |
@@ -184,7 +184,8 @@
 | `src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css` | `npm run font:build` |
 | `public/fonts/base/`、`public/fonts/dlc/` | `npm run font:build` |
 | `tools/font-manifest.json`、`tools/charset-common.txt`、`tools/charset-roles.json` | `npm run font:build` |
-| `tools/favicon-generated.json`、`public/images/site/generated/` | `predev` 与 `prebuild` 的 `scripts/favicon.mjs` |
+| `tools/favicon-generated.json`、`public/images/site/generated/`、根图标与头像 | `predev` 与 `prebuild` 的 `scripts/favicon.mjs` |
+| `tools/brand-images.json`、`public/og-default.png`、`src/assets/hero.png` | `node scripts/brand-images.mjs` |
 | `tests/fixtures/` | `npm run test:fixtures` |
 | `dist/` | `npm run build` |
 | `.astro/` | `npm run dev` 与 `npm run build` 的缓存 |

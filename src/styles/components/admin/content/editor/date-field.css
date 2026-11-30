@@ -1,0 +1,333 @@
+/* 后台内容编辑器自建日期 / 时间控件
+   为什么不写进 frontmatter.css：月历 + 时间步进是一套独立小部件（弹窗与新建弹窗共用），
+   单独一个文件便于在预算超限时合并，但入口仍只有 frontmatter.css 一处 @import。
+
+   定位：popover 用 position: fixed + 组件测量的锚点 rect，避免被弹窗 body 的
+   overflow: auto 裁切；≤680px 弹窗全屏时仍然可用（宽度收到视口内）。
+*/
+
+.admin-date-field,
+.admin-time-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-date-field__control-row,
+.admin-time-field__control-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-date-field__trigger,
+.admin-time-field__trigger {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 31px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 7px;
+  background: var(--admin-control-bg);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-family: var(--admin-font-ui);
+  font-size: var(--admin-text-sm);
+  text-align: start;
+}
+
+.admin-date-field__trigger:hover,
+.admin-time-field__trigger:hover {
+  border-color: var(--admin-focus-border);
+}
+
+.admin-date-field__trigger:focus-visible,
+.admin-time-field__trigger:focus-visible {
+  outline: 0;
+  border-color: var(--admin-focus-border);
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-date-field__trigger[data-invalid='true'],
+.admin-time-field__trigger[data-invalid='true'] {
+  border-color: var(--admin-field-invalid-border);
+}
+
+.admin-date-field__trigger[disabled],
+.admin-time-field__trigger[disabled] {
+  background: var(--admin-control-bg-disabled);
+  color: var(--admin-control-text-disabled);
+  cursor: not-allowed;
+}
+
+.admin-date-field__value,
+.admin-time-field__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-date-field__value[data-empty='true'],
+.admin-time-field__value[data-empty='true'] {
+  color: var(--admin-field-placeholder);
+}
+
+.admin-date-field__icon {
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+
+.admin-date-field__popover,
+.admin-time-field__popover {
+  position: fixed;
+  z-index: var(--admin-z-date-field, 82);
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--admin-row-border);
+  border-radius: 9px;
+  background: var(--admin-panel-bg, var(--panel));
+  box-shadow: 0 18px 40px -24px var(--overlay-35);
+}
+
+.admin-date-field__popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.admin-date-field__month-label {
+  flex: 1 1 auto;
+  color: var(--text);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.admin-date-field__nav {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--admin-row-divider);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.admin-date-field__nav:hover,
+.admin-date-field__nav:focus-visible {
+  color: var(--text);
+}
+
+.admin-date-field__nav:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--admin-focus-ring);
+}
+
+.admin-date-field__weekdays,
+.admin-date-field__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.admin-date-field__weekday {
+  padding-block: 2px;
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  text-align: center;
+}
+
+.admin-date-field__day {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-family: var(--admin-font-ui);
+  font-size: var(--admin-text-sm);
+}
+
+.admin-date-field__day[data-outside='true'] {
+  color: var(--faint);
+}
+
+.admin-date-field__day[data-today='true'] {
+  border-color: var(--admin-row-border);
+}
+
+.admin-date-field__day[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--admin-status-neutral-accent) 18%, var(--panel) 82%);
+  font-weight: 600;
+}
+
+.admin-date-field__day[data-focus='true'] {
+  outline: 2px solid var(--admin-focus-ring);
+  outline-offset: -2px;
+}
+
+.admin-date-field__day:hover {
+  border-color: var(--admin-focus-border);
+}
+
+.admin-date-field__day:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--admin-focus-ring);
+}
+
+.admin-date-field__actions,
+.admin-time-field__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px solid var(--admin-row-divider);
+}
+
+.admin-date-field__action,
+.admin-time-field__action {
+  margin: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--admin-row-divider);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--admin-text-xs);
+}
+
+.admin-date-field__action:hover,
+.admin-time-field__action:hover {
+  color: var(--text);
+}
+
+.admin-date-field__action:focus-visible,
+.admin-time-field__action:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--admin-focus-ring);
+}
+
+.admin-date-field__timezone {
+  color: var(--faint);
+  font-size: var(--admin-text-2xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* 时间：步进按钮 + HH:mm 输入。 */
+.admin-time-field__stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-time-field__step {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--admin-row-divider);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.admin-time-field__step:hover,
+.admin-time-field__step:focus-visible {
+  color: var(--text);
+}
+
+.admin-time-field__step:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--admin-focus-ring);
+}
+
+.admin-time-field__input {
+  flex: 0 0 auto;
+  width: 84px;
+  min-height: 31px;
+  padding: 3px 6px;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 7px;
+  background: var(--admin-control-bg);
+  color: var(--text);
+  font-family: var(--admin-font-mono);
+  font-size: var(--admin-text-sm);
+  text-align: center;
+}
+
+.admin-time-field__input:focus {
+  outline: 0;
+  border-color: var(--admin-focus-border);
+  box-shadow: var(--admin-focus-shadow);
+}
+
+.admin-time-field__input[data-invalid='true'] {
+  border-color: var(--admin-field-invalid-border);
+}
+
+.admin-time-field__input[disabled] {
+  background: var(--admin-control-bg-disabled);
+  color: var(--admin-control-text-disabled);
+  cursor: not-allowed;
+}
+
+@media (max-width: 680px) {
+  /* 弹窗全屏后 popover 仍要留在视口内：限宽并允许内部滚动。 */
+  .admin-date-field__popover,
+  .admin-time-field__popover {
+    max-width: calc(100vw - 16px);
+  }
+
+  .admin-date-field__day {
+    min-height: 34px;
+  }
+}
+
+@media (pointer: coarse) {
+  .admin-date-field__trigger,
+  .admin-time-field__trigger,
+  .admin-time-field__input {
+    min-height: var(--admin-tap-min, 44px);
+  }
+
+  .admin-date-field__day {
+    min-height: var(--admin-tap-min, 44px);
+  }
+
+  .admin-date-field__nav,
+  .admin-time-field__step {
+    width: var(--admin-tap-min, 44px);
+    height: var(--admin-tap-min, 44px);
+  }
+}
+
+/* 上一月按钮复用同一个 chevron 图标，向左转 180°。 */
+.admin-date-field__nav-prev {
+  transform: rotate(180deg);
+}

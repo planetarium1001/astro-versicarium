@@ -5,14 +5,16 @@ import {
   getDateTimeInputErrorMessage,
   splitDateTimeText
 } from '../../../../lib/admin-console/datetime-field';
-import { getSiteDateTimeParts } from '../../../../utils/date-only';
-import { getSiteTimezone } from '../../../../utils/site-timezone';
+import { getDateFieldTimezoneInfo } from '../../../../lib/admin-console/date-field';
+import AdminDateField from './AdminDateField.svelte';
+import AdminTimeField from './AdminTimeField.svelte';
 
 /**
- * 后台日期时间字段：日期 + 时间双原生控件，时区固定站点时区并显式标注。
+ * 后台日期时间字段：自建日期 + 时间控件（不再渲染原生 `<input type="date|time">`），
+ * 时区固定站点时区并显式标注。
  *
  * 为什么保留「精确编辑」：历史内容里有 `2026-11-09T03:44:53Z` 这类机器写法，
- * 直接把原文塞进 date/time 控件会让作者看不见它；这里让原文当唯一事实来源，
+ * 直接把原文塞进控件会让作者看不见它；这里让原文当唯一事实来源，
  * 控件只负责按站点时区展示，作者真的改动控件时才写回 `YYYY-MM-DD HH:mm` 文本。
  */
 type Props = {
@@ -38,22 +40,22 @@ let {
   onDirty
 }: Props = $props();
 
-const timezoneLabel = getSiteTimezone();
+const timezone = getDateFieldTimezoneInfo();
 
 const split = $derived(splitDateTimeText(value));
 const description = $derived(describeInstant(value));
 // 字段为空时没有可解析的偏移，退回到「此刻」的站点时区偏移，徽标始终能显示 +08:00 这类信息。
-const offsetText = $derived(description?.offsetText ?? getSiteDateTimeParts(new Date()).offsetText);
+const offsetText = $derived(description?.offsetText ?? timezone.offsetText);
 const utcHintText = $derived(
   description?.isUtcLiteral
-    ? `原文 ${value.trim()} 是 UTC 写法，上面的控件按 ${timezoneLabel} 显示为 ${description.localDateTimeText}。`
+    ? `原文 ${value.trim()} 是 UTC 写法，上面的控件按 ${timezone.timeZoneLabel} 显示为 ${description.localDateTimeText}。`
     : ''
 );
 
-const timeId = `${id}-time`;
-const exactId = `${id}-exact`;
-const exactErrorId = `${id}-exact-error`;
-const utcHintId = `${id}-utc`;
+const timeId = $derived(`${id}-time`);
+const exactId = $derived(`${id}-exact`);
+const exactErrorId = $derived(`${id}-exact-error`);
+const utcHintId = $derived(`${id}-utc`);
 
 // 精确编辑框是本地草稿：只有解析成功才写回 value，避免把半截文本写进 frontmatter。
 let committedValue = $state(value);
@@ -71,17 +73,23 @@ const commitValue = (nextText: string) => {
   if (nextText === value) return;
   value = nextText;
   committedValue = nextText;
+  exactText = nextText;
   onDirty?.();
 };
 
-const handleDateInput = (event: Event & { currentTarget: HTMLInputElement }) => {
-  commitValue(composeDateTimeText(event.currentTarget.value, split?.time ?? ''));
+const handleDateChange = (nextDate: string) => {
+  if (!nextDate) {
+    // 清空日期 = 清空整个时间字段（时间脱离日期没有意义）。
+    commitValue('');
+    return;
+  }
+  commitValue(composeDateTimeText(nextDate, splitDateTimeText(value)?.time ?? ''));
 };
 
-const handleTimeInput = (event: Event & { currentTarget: HTMLInputElement }) => {
-  const dateText = split?.date ?? '';
+const handleTimeChange = (nextTime: string) => {
+  const dateText = splitDateTimeText(value)?.date ?? '';
   if (!dateText) return;
-  commitValue(composeDateTimeText(dateText, event.currentTarget.value));
+  commitValue(composeDateTimeText(dateText, nextTime));
 };
 
 const commitExactText = () => {
@@ -102,45 +110,43 @@ const commitExactText = () => {
 </script>
 
 <div class="admin-editor-frontmatter__datetime-grid">
-  <label class="admin-field" class:is-invalid={invalid}>
-    <span class="admin-field__label">日期</span>
-    <input
+  <div class="admin-field" class:is-invalid={invalid}>
+    <label class="admin-field__label" for={id}>日期</label>
+    <AdminDateField
       {id}
-      class="admin-field__control"
-      type="date"
       value={split?.date ?? ''}
-      aria-invalid={invalid ? 'true' : undefined}
-      aria-describedby={ariaDescribedby}
       {disabled}
-      oninput={handleDateInput}
+      {invalid}
+      describedBy={ariaDescribedby}
+      placeholder="选择日期"
+      onDirty={onDirty}
+      onChange={handleDateChange}
     />
-  </label>
+  </div>
 
-  <label class="admin-field" class:is-invalid={invalid}>
-    <span class="admin-field__label">时间（可留空）</span>
-    <input
+  <div class="admin-field" class:is-invalid={invalid}>
+    <label class="admin-field__label" for={timeId}>时间（可留空）</label>
+    <AdminTimeField
       id={timeId}
-      class="admin-field__control"
-      type="time"
-      step="60"
       value={split?.time ?? ''}
-      aria-invalid={invalid ? 'true' : undefined}
-      aria-describedby={ariaDescribedby}
       disabled={disabled || !split?.date}
-      oninput={handleTimeInput}
+      {invalid}
+      describedBy={ariaDescribedby}
+      onDirty={onDirty}
+      onChange={handleTimeChange}
     />
-  </label>
+  </div>
 </div>
 
 <span class="admin-badge" data-tone="neutral" title="时间按站点时区解释与写入">
-  时区 {timezoneLabel} UTC{offsetText}
+  时区 {timezone.timeZoneLabel} UTC{offsetText}
 </span>
 
 {#if utcHintText}
   <p id={utcHintId}>{utcHintText}</p>
 {/if}
 
-<details>
+<details class="admin-frontmatter-group__nested">
   <summary class="admin-editor-frontmatter__text-action">精确编辑（可粘贴任意受支持写法）</summary>
   <input
     id={exactId}

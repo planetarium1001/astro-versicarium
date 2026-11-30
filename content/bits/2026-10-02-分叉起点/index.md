@@ -8,7 +8,7 @@ images:
     alt: 品牌 Hero 图，黑白斜向分割与中央几何标志
 author:
   name: Versicarium
-  avatar: author/avatar.svg
+  avatar: author/avatar.png
 draft: false
 ---
 

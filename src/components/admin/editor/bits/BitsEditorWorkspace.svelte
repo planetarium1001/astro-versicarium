@@ -252,7 +252,6 @@ const previewViewModel = $derived(buildBitsCardViewModel({
 }));
 const bodyLineCount = $derived(body.length === 0 ? 1 : body.split(/\r\n|\r|\n/).length);
 const bodyCharCount = $derived(getEditorBodyCharCount(body));
-const visibleWriteResult = $derived(!dirty ? writeResult : null);
 const markdownOutlineItems: readonly MarkdownOutlineItem[] = $derived([]);
 const outlineListItems = $derived(
   buildEditorOutlineListItems(bitsOutlineItems, entryId)
@@ -713,7 +712,6 @@ onMount(() => {
     {issues}
     {previewError}
     {previewWarnings}
-    writeResult={visibleWriteResult}
     {syncScrollEnabled}
     {scrollSyncToggleLabel}
     {scrollSyncControlDisabled}
@@ -803,8 +801,6 @@ onMount(() => {
   />
 
   <EditorFooterActions
-    {statusText}
-    {statusState}
     busy={editorBusy}
     {dirty}
     {canWriteContent}
