@@ -839,7 +839,6 @@ describe('admin content pin: 列表里的系列折叠带不关闭置顶区（ac-
           <span class="admin-content-series-band__meta">
             <span class="admin-content-series-band__count">${band.rows.length} 篇</span>
             <span class="admin-content-series-head__dirty" data-admin-order-dirty hidden>未保存</span>
-            <a class="admin-content-series-band__link" href="/admin/content/?collection=blog&amp;series=${band.slug}">调整阅读次序</a>
             <span class="admin-content-series-head__chevron" aria-hidden="true"></span>
           </span>
         </summary>

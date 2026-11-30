@@ -292,20 +292,60 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(bandSource).not.toMatch(/<details[^>]*\sopen[\s>]/u);
     expect(bandSource).toContain('class="admin-content-series-head admin-content-series-head--band"');
 
-    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + 进入系列视图的链接 + chevron。
+    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + chevron。
+    // 0.2.1：组头不再有「调整阅读次序」链接；系列视图入口由成员行/列表行的系列胶囊承担
+    // （ContentRow 的 getAdminContentSeriesViewHref(item.series)）。
     expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_BAND_COPY.kind}');
     expect(bandSource).toContain('<strong class="admin-content-series-head__name">{group.name}</strong>');
     expect(bandSource).toContain('admin-content-series-band__slug');
     expect(bandSource).toContain('getAdminContentSeriesIndexMetaLabel(');
-    expect(bandSource).toContain('class="admin-content-series-band__link"');
+    expect(bandSource).not.toContain('admin-content-series-band__link');
+    expect(bandSource).not.toContain('调整阅读次序');
     expect(bandSource).toContain('class="admin-content-series-head__chevron"');
     // 折叠态默认：脏徽标初始 hidden，只有本组拖过才由客户端显示。
     expect(bandSource).toContain('data-admin-order-dirty');
 
-    // ac-7：链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
-    expect(bandSource).toContain('getAdminContentSeriesViewHref(group.slug)');
+    // ac-7：系列视图链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
+    // 链接已从组头移到行内系列胶囊：ContentRow 用它渲染 href。
     expect(getAdminContentSeriesViewHref('admin-ux-demo'))
       .toBe('/admin/content/?collection=blog&series=admin-ux-demo');
+  });
+
+  it('「内容系列」段头只保留 label → hint → count：没有系列间排序控件（ac-2）', async () => {
+    const source = await readIndexSource();
+    const seriesSubheadIndex = source.indexOf('data-admin-content-subhead="series"');
+    expect(seriesSubheadIndex).toBeGreaterThan(-1);
+    const bandIndex = source.indexOf('<AdminSeriesBand', seriesSubheadIndex);
+    expect(bandIndex).toBeGreaterThan(seriesSubheadIndex);
+    const subheadBlock = source.slice(seriesSubheadIndex, bandIndex);
+
+    // 子节点顺序：label → hint → count；段头右侧不再有按钮槽或按钮。
+    const order = [
+      'admin-content-list-subhead__label',
+      'admin-content-list-subhead__hint',
+      'admin-content-list-subhead__count'
+    ];
+    const positions = order.map((needle) => subheadBlock.indexOf(needle));
+    expect(positions.every((position) => position > -1)).toBe(true);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+    expect(subheadBlock.indexOf('</li>')).toBeGreaterThan(positions.at(-1)!);
+
+    // 系列间排序已下线：页面不再渲染控件，也不再读取 seriesOrder 快照。
+    expect(subheadBlock).not.toContain('admin-content-list-subhead__actions');
+    expect(subheadBlock).not.toContain('data-admin-series-order-controls');
+    expect(source).not.toContain('AdminSeriesOrderControls');
+    expect(source).not.toContain('pageData.seriesOrder');
+    expect(source).not.toContain('pageData.seriesOrderIssues');
+  });
+
+  it('内容系列折叠带结构不变：每带唯一 order unit + 原生 details/summary（ac-2 结构零回归）', async () => {
+    const bandSource = await readFile(SERIES_BAND_PATH, 'utf8');
+    const markup = bandSource.replace(/\{\/\*[\s\S]*?\*\/\}/gu, '');
+    expect((markup.match(/data-admin-order-unit=\{/gu) ?? [])).toHaveLength(1);
+    expect(markup).toContain('data-admin-content-series-group={group.slug}');
+    expect(markup).toContain('<details class="admin-content-series-details">');
+    expect(markup).toContain('<summary');
+    expect(markup).toContain('class="admin-content-series-head admin-content-series-head--band"');
   });
 
   it('折叠带的可访问性：summary 是原生折叠控件（可聚焦 / Enter·Space / aria-expanded），chevron 随开合旋转（ac-9）', async () => {

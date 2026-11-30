@@ -374,12 +374,13 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     expect(zIndex).toBeLessThan(40); // layout.css body.admin-page .sidebar { z-index: 40 }
     expect(zIndex).toBeGreaterThan(0);
     // 吸顶必须有底：透明底会让下一行从组头底下透出来。
-    // 0.2.1：重分隔线删除后，组头改用不透明浅面色表达「容器」；仍是 --bg 同族的不透明色。
+    // 视觉统一后组头不再用「浅面色容器」表达层级，吸顶底改为不透明的页面面色
+    // （--admin-surface 是 panel/bg 的不透明混色），只为遮住下一行。
     const background = normalized(declarationIn(rules, '.admin-content-series-head', 'background'));
-    expect(background).toBe('var(--admin-surface-soft)');
+    expect(background).toBe('var(--bg)');
   });
 
-  it('ac-14 组头名称 13px（--admin-text-sm）+ 行盒收紧，组头高不超过 40.25', async () => {
+  it('ac-14 组头名称 13px（--admin-text-sm）+ 40px 行盒，容器去底色/圆角改虚线行分隔', async () => {
     const [consoleCss, shellCss] = await Promise.all([
       readFile(CONSOLE_CSS_PATH, 'utf8'),
       readFile(SHELL_CSS_PATH, 'utf8')
@@ -389,12 +390,66 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     const nameToken = tokenOf(getDeclaration(rules, '.admin-content-series-head__name', 'font-size'));
     expect(nameToken).toBe('--admin-text-sm');
     expect(readFontTokenPx(shellCss, nameToken)).toBe(13);
-    // 行盒不收紧的话 13px × 1.5 会把组头从 40.25 顶到 41.25（实测）。
+    // 组头名与行标题同 line-height（1.4），两者行盒一致才能让段标题→首行的净空
+    // 与原生分组对齐（ac-1）；组头高度由 min-block-size: 40px 保证，不再靠收紧行高。
     const lineHeight = Number(normalized(declarationIn(rules, '.admin-content-series-head__name', 'line-height')));
-    expect(Number.isFinite(lineHeight)).toBe(true);
-    expect(lineHeight).toBeLessThanOrEqual(1.2);
-    // 组头上下内距 10px + 内容行 19.25px + 1px 强分隔线 = 40.25px（上界）。
-    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'padding'))).toBe('10px var(--admin-row-table-padding-inline)');
+    expect(lineHeight).toBe(1.4);
+
+    // ac-4 容器统一：40px 行高（padding 0 + 居中），行分隔由 1px 装饰虚线提供，
+    // 不再叠 --admin-surface-soft 面底与 4px 圆角（卡片感来源）。
+    // 组头不画分隔线（首行顶部无线，与独立文章段一致）；行线由成员行与组容器收口线承担。
+    expect(declarationIn(rules, '.admin-content-series-head', 'border-block-end')).toBeUndefined();
+    expect(normalized(declarationIn(rules, '.admin-content-series', 'border-block-end')))
+      .toBe('1px dashed var(--admin-row-divider)');
+    expect(normalized(declarationIn(rules, '.admin-content-item', 'border-bottom')))
+      .toBe('1px dashed var(--admin-row-divider)');
+    expect(normalized(declarationIn(rules, '.admin-content-series-versions > .admin-content-item:last-child', 'border-bottom')))
+      .toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'min-block-size'))).toBe('40px');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'padding')))
+      .toBe('0 var(--admin-row-table-padding-inline)');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'border-radius'))).toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-series-head', 'align-items'))).toBe('center');
+  });
+
+  it('ac-1 段标题与原生段头同族：subhead 13/600 + 20/10 内距（首项 top 12px）', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    expect(getDeclaration(rules, '.admin-content-list-subhead', 'font-size')).toBe('var(--admin-text-sm)');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead', 'font-weight'))).toBe('600');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead', 'line-height'))).toBe('1.4');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead', 'letter-spacing'))).toBe('0');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead', 'align-items'))).toBe('center');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead', 'padding')))
+      .toBe('20px var(--admin-row-table-padding-inline) 10px');
+    expect(normalized(declarationIn(rules, '.admin-content-list-subhead:first-child', 'padding-top'))).toBe('12px');
+
+    // 计数跟在 hint 之后，不贴右端（段头右侧没有按钮槽）。
+    expect(declarationIn(rules, '.admin-content-list-subhead__count', 'margin-inline-start')).toBeUndefined();
+  });
+
+  it('ac-3 三级字号 + 紧凑文字按钮 .admin-btn--inline（24px / 12px / 无边框 / coarse 44px）', async () => {
+    const rules = parseCssRules(await readFile(CONSOLE_CSS_PATH, 'utf8'));
+
+    expect(getDeclaration(rules, '.admin-btn--inline', 'block-size')).toBe('24px');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'font-size')).toBe('var(--admin-text-xs)');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'line-height')).toBe('1.2');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'padding-inline')).toBe('6px');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'border')).toBe('0');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'background')).toBe('transparent');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'color')).toBe('var(--muted)');
+    expect(getDeclaration(rules, '.admin-btn--inline', 'border-radius')).toBe('4px');
+    // 保存类只换文字色，不填底（避免与「新建」抢视觉）。
+    expect(getDeclaration(rules, '.admin-btn--inline.admin-btn--accent', 'color')).toBe('var(--accent)');
+    // 触摸端：文字式按钮没有额外覆盖层，直接给 44px 盒。
+    expect(normalized(declarationIn(rules, '.admin-btn--inline', 'min-block-size', '@media (pointer: coarse)'))).toBe('44px');
+
+    // 元信息仍 11px（--admin-text-2xs）：段标题 13 / 元信息 11 / 按钮 12 三档。
+    expect(getDeclaration(rules, '.admin-content-row-meta', 'font-size')).toBe('var(--admin-text-2xs)');
+    expect(getDeclaration(rules, '.admin-content-list-subhead__hint', 'font-size')).toBe('var(--admin-text-2xs)');
+    expect(getDeclaration(rules, '.admin-content-list-subhead__count', 'font-size')).toBe('var(--admin-text-2xs)');
+    expect(getDeclaration(rules, '.admin-content-series-head__series', 'font-size')).toBe('var(--admin-text-2xs)');
+    expect(getDeclaration(rules, '.admin-content-series-head__count', 'font-size')).toBe('var(--admin-text-2xs)');
   });
 
   it('ac-18 窄屏组头不折行：基线对齐 + 摘要可收缩 + 电话宽度让计数/滑块让位', async () => {
@@ -406,9 +461,6 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     expect(normalized(declarationIn(rules, '.admin-content-series-head__digest', 'min-inline-size', NARROW))).toBe('0');
     // 窄屏（折叠 + 展开）都不再显示 slug：展开态保留 slug 会让 561–390 的组头折成 2–3 行。
     expect(normalized(declarationIn(rules, '.admin-content-series-head__series', 'display', NARROW))).toBe('none');
-    // 索引带窄屏只留「名称 + 链接 / 摘要」，slug 隐藏（与组头同一口径）。
-    expect(normalized(declarationIn(rules, '.admin-content-series-index__slug', 'display', NARROW))).toBe('none');
-
     const PHONE = '@media (max-width: 444px)';
     expect(normalized(declarationIn(rules, '.admin-content-series-head', 'flex-wrap', PHONE))).toBe('nowrap');
     expect(normalized(declarationIn(rules, '.admin-content-series-head__count', 'display', PHONE))).toBe('none');
@@ -501,11 +553,14 @@ describe('admin content visual contract: 地基 token（ac-36 / ac-37）', () =>
         lineValues.add(collapse(match[1] ?? ''));
       }
     }
-    // 结构线 + 装饰线（其余 1px 边框必须归到「控件边界」档 --admin-control-border 或语义色）。
+    // 三档：结构线（--admin-border-strong）/ 装饰线（--admin-border）/ 行细线（--admin-row-divider）。
+    // 行细线是带透明度的 68% 混色，专用于列表行间虚线：虚线只做行节奏，不抢标题。
     const structural = lineValues.has('var(--admin-border-strong)');
     const decorative = lineValues.has('var(--admin-border)');
+    const rowDivider = lineValues.has('var(--admin-row-divider)');
     expect(structural, '结构线档缺失').toBe(true);
     expect(decorative, '装饰线档缺失').toBe(true);
+    expect(rowDivider, '行细线档缺失').toBe(true);
     // 不许再出现 --border 的百分比混色：那正是改前 4 档（68/72/82/85%）的来源。
     for (const value of lineValues) {
       expect(value).not.toMatch(/color-mix\(in srgb, var\(--border\)/u);

@@ -35,12 +35,6 @@ import {
   type AdminContentSeriesGroup
 } from './content-series';
 import {
-  collectAdminContentSeriesSlugs,
-  describeAdminContentSeriesOrderIssues,
-  readAdminContentSeriesOrderDocFile,
-  resolveAdminContentSeriesOrder
-} from './content-series-order';
-import {
   buildAdminContentSeriesOptions,
   buildAdminProjectOptions,
   buildAdminVersionGroupOptions,
@@ -141,19 +135,9 @@ type AdminContentConsolePageData = {
    * 内容系列层（口径 B）：只对 blog 非空，是列表之外**额外**的一层，
    * 不改变「独立文章 / 版本组」两段的语义与计数。
    * 成员与 `?collection=blog&series=<slug>` 系列视图同源同序（seriesOrder → date → id）；
-   * 系列与系列之间的次序来自 `content/blog/_series-order.json`（未启用时 = 成员首次出现序）。
+   * 系列条之间按成员首次出现序排列（0.2.1 起不再提供系列间手工排序）。
    */
   seriesGroups: AdminContentSeriesGroup<AdminContentIndexItem>[];
-  /**
-   * 系列间次序的 SSR 快照：客户端保存时必须原样带回 `revision`（并发令牌），
-   * 冲突时由服务端 409 给出最新值。不暴露系列层（筛选 / 排序模式 / 系列视图）时为 null。
-   */
-  seriesOrder: AdminContentSeriesOrderSession | null;
-  /**
-   * `_series-order.json` 的解析 / 自愈提示（ac-16：失效 slug 必须 UI 可见）。
-   * 没有问题时是空数组；只有系列层出现的视图才读取该文件。
-   */
-  seriesOrderIssues: string[];
   collectionOptions: AdminContentScopeOption[];
   yearOptions: AdminContentFilterOption[];
   filterState: AdminContentFilterState;
@@ -161,15 +145,6 @@ type AdminContentConsolePageData = {
   hasActiveFilters: boolean;
   /** 新建 / 信息弹窗的选择器数据：由当前索引派生，不需要额外请求。 */
   dialogOptions: AdminContentDialogOptions;
-};
-
-/** 系列间次序的 SSR 快照：`revision` 是保存 / 409 的并发令牌。 */
-export type AdminContentSeriesOrderSession = {
-  revision: string;
-  /** 权威系列次序（现存系列的全排列）：列表系列条的实际渲染次序。 */
-  series: string[];
-  /** `_series-order.json` 是否存在（false = 还没保存过，当前是成员首次出现序）。 */
-  exists: boolean;
 };
 
 export {
@@ -651,44 +626,20 @@ const shouldExposeAdminContentSeriesGroups = (
   && filterState.year === null;
 
 /**
- * 内容系列层的 SSR 装配：分组 + 「系列之间」的次序 + 解析 / 自愈提示。
+ * 内容系列层的 SSR 装配：只做分组，系列条按成员首次出现序排列。
  *
  * 系列层永远给出**完整**成员（不受分页窗口截断），否则拖拽重编号会与看不见的成员撞值；
- * 只从条目派生现存系列集合（不在页面渲染时二次扫描磁盘）：页面加载的 `items` 已经是
- * blog 集合的全部条目，写盘侧的 `listAdminContentSeriesSlugs()` 与这里口径一致（trim 后非空）。
- * 系列层被收窄视图关闭时既不读文件也不产出 issues（零代价）。
+ * 只从条目派生分组，不在页面渲染时扫描磁盘。系列层被收窄视图关闭时返回空数组（零代价）。
  */
-const buildAdminContentPageSeriesGroups = async (
+const buildAdminContentPageSeriesGroups = (
   mode: AdminContentConsoleMode,
   filterState: AdminContentFilterState,
   items: readonly AdminContentIndexItem[]
-): Promise<{
-  groups: AdminContentSeriesGroup<AdminContentIndexItem>[];
-  seriesOrder: AdminContentSeriesOrderSession | null;
-  seriesOrderIssues: string[];
-}> => {
-  if (!shouldExposeAdminContentSeriesGroups(mode, filterState)) {
-    return { groups: [], seriesOrder: null, seriesOrderIssues: [] };
-  }
-
-  const blogItems = items.filter((item) => item.collection === 'blog');
-  const existingSlugs = collectAdminContentSeriesSlugs(blogItems.map((item) => item.series));
-  if (existingSlugs.length === 0) {
-    return { groups: [], seriesOrder: null, seriesOrderIssues: [] };
-  }
-
-  const { doc, status, problem } = await readAdminContentSeriesOrderDocFile();
-  const resolved = resolveAdminContentSeriesOrder(doc, existingSlugs);
-
-  return {
-    groups: buildAdminContentSeriesGroups(blogItems, resolved.series),
-    seriesOrder: {
-      revision: resolved.revision,
-      series: resolved.series,
-      exists: status !== 'missing'
-    },
-    seriesOrderIssues: describeAdminContentSeriesOrderIssues(resolved.issues, problem)
-  };
+): AdminContentSeriesGroup<AdminContentIndexItem>[] => {
+  if (!shouldExposeAdminContentSeriesGroups(mode, filterState)) return [];
+  return buildAdminContentSeriesGroups(
+    items.filter((item) => item.collection === 'blog')
+  );
 };
 
 export const getAdminContentConsolePageData = async (
@@ -723,7 +674,7 @@ export const getAdminContentConsolePageData = async (
       ? { startIndex: pageWindow.startIndex, endIndex: pageWindow.endIndex }
       : {}
   );
-  const seriesLayer = await buildAdminContentPageSeriesGroups(mode, filterState, items);
+  const seriesGroups = buildAdminContentPageSeriesGroups(mode, filterState, items);
 
   return {
     mode,
@@ -732,9 +683,7 @@ export const getAdminContentConsolePageData = async (
     totalCount: getContentCollectionTotalCount(collectionCounts),
     filteredCount: filteredItems.length,
     sections,
-    seriesGroups: seriesLayer.groups,
-    seriesOrder: seriesLayer.seriesOrder,
-    seriesOrderIssues: seriesLayer.seriesOrderIssues,
+    seriesGroups,
     collectionOptions: buildCollectionOptions(collectionCounts),
     yearOptions: buildYearOptions(items),
     filterState,
