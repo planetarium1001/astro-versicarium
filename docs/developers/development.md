@@ -2,11 +2,11 @@
 
 ## 范围
 
-本篇覆盖：环境与 Node 解析、全部命令、`check` 与 `verify` 链路、源码与产物守卫、字体管线、测试组织、浏览器约定、CI 与发布联动。前置：Node.js 22.12.0+，仓库能本地运行。
+本篇覆盖：环境与 Node 解析、全部命令、`check` 与 `verify` 链路、源码与产物守卫、字体管线、测试组织、浏览器约定、CI 与发布联动。前置：Node.js 22.23.4+，仓库能本地运行。
 
 ## 环境与 Node 解析
 
-- `package.json` 的 `engines.node` 是 `>=22.12.0`，这是实际要求；`.nvmrc` 是建议值 `24.22.1`，本地 nvm 与工作流都以它为准。
+- `package.json` 的 `engines.node` 是 `>=22.23.4`，这是实际要求；`.nvmrc` 是建议值 `24.22.1`，本地 nvm 与工作流都以它为准。
 - 依赖由 `package-lock.json` 锁定，安装用 `npm ci`；`npm install` 会按需改写锁文件，只在升级依赖时使用。
 - 两个版本标识都要保留：`.nvmrc` 供本地版本管理器与工作流使用，`engines.node` 是 npm 安装时的版本门槛。
 
@@ -25,7 +25,7 @@
 
 ## 全部命令
 
-`package.json` 当前有 46 个 script。开发与构建：
+`package.json` 当前有 47 个 script。开发与构建：
 
 | 命令 | 用途 |
 | --- | --- |
@@ -42,7 +42,7 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run check` | `astro check` 与 15 个守卫脚本，顺序见下节 |
+| `npm run check` | `astro check` 与 16 个守卫脚本，顺序见下节 |
 | `npm test` | `vitest run --config ./vitest.config.ts` |
 | `npm run verify` | 十步完整校验，顺序见下节 |
 | `npm run ci` | 等同 `verify`，CI 直接调用 |
@@ -61,6 +61,7 @@
 | `npm run check:admin-editor-emoji-boundary` | 检查编辑器工具栏的 emoji 选择器边界 |
 | `npm run check:home-critical-css` | 检查首页首屏样式快照与样式源文件一致 |
 | `npm run check:image-references` | 检查 Markdown、HTML、frontmatter 与设置里的本地图片引用 |
+| `npm run check:content-corpus` | 检查五个集合的字段、日期、站内链接、图片引用与写作约束 |
 | `npm run check:font-charset` | 用 `font-charset.mjs --check` 检查字符集与戳记是否最新 |
 | `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
 | `npm run check:doc-contracts` | 检查 `docs/admin.md` 的 9 条行为契约与 `CHANGELOG.md` 最新一段的 5 个 needle（合计 10 条契约）；0.2.6 的 needle 是 `站点时区`、`条目时区`、`:::center`、`摘要实体`、`内容重写`，换批时同步替换 |
@@ -123,7 +124,7 @@
 
 ## check 链
 
-`npm run check` 依次运行 `astro check` 与 15 个守卫脚本：
+`npm run check` 依次运行 `astro check` 与 16 个守卫脚本：
 
 | # | 检查 | 内容 |
 | --- | --- | --- |

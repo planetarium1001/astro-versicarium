@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CONTENT_ROOT } from '../site.config.mjs';
+import { CONTENT_ROOT, DEFAULT_SITE_TIMEZONE } from '../site.config.mjs';
 
 const pad2 = (value) => String(value).padStart(2, '0');
 
@@ -9,9 +9,9 @@ const readSiteTimezone = () => {
   if (env) return env;
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src', 'data', 'settings', 'site.json'), 'utf8'));
-    return typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : 'Asia/Shanghai';
+    return typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : DEFAULT_SITE_TIMEZONE;
   } catch {
-    return 'Asia/Shanghai';
+    return DEFAULT_SITE_TIMEZONE;
   }
 };
 

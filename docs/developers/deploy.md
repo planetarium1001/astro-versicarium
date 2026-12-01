@@ -69,7 +69,7 @@
 - `ASTRO_VERSICARIUM_BASE_PATH` 出现 `:` 或空白时 `astro.config.mjs` 在配置期直接抛错（Git Bash 的 MSYS 路径转换常触发），命令前加 `MSYS_NO_PATHCONV=1` 规避。
 - 站点时区只在一处解析：`SITE_TIMEZONE` > `src/data/settings/site.json` 的 `timezone` > `site.config.mjs` 的 `DEFAULT_SITE_TIMEZONE`（`src/utils/site-timezone.ts#resolveSiteTimezone`）。条目 frontmatter 的 `timezone` 只影响该条内容的无偏移日期解释与时刻展示，不改变站点时区。
 - 构建期会把生效站点时区快照注入浏览器端（`import.meta.env.ASTRO_WHONO_SITE_TIMEZONE`），编辑器岛与文章页的时区后缀都基于它；开发时改字体、`site.json` 的时区或 `SITE_TIMEZONE` 需要重启。
-- Node 版本：`.nvmrc` 为 `24.22.1`（建议值），`package.json` 的 `engines.node` 为 `>=22.12.0`（实际要求）；工作流读 `.nvmrc`，缺失时退回 `24`。
+- Node 版本：`.nvmrc` 为 `24.22.1`（建议值），`package.json` 的 `engines.node` 为 `>=22.23.4`（实际要求）；工作流读 `.nvmrc`，缺失时退回 `24`。
 
 ## GitHub Pages 与 base 配置
 
@@ -99,7 +99,7 @@
 - Cloudflare Pages 等静态平台配置相同的构建命令与产物目录，并在构建环境设置 `SITE_URL`，子目录部署时再设 `ASTRO_VERSICARIUM_BASE_PATH`。
 - 自建 nginx 把站点根目录指向 `dist/`；`public/_headers` 只对读取该文件的宿主生效，nginx 需要另行配置等价规则。
 - `public/_headers` 除安全头外，还为 `/_astro/*`、`/fonts/base/*`、`/fonts/dlc/*` 声明一年 immutable 缓存。
-- 构建环境需要 Node 22.12+ 与 `npm ci` 依赖；字体目录体积较大，注意托管平台的单文件与总量限制。
+- 构建环境需要 Node 22.23.4+ 与 `npm ci` 依赖；字体目录体积较大，注意托管平台的单文件与总量限制。
 
 ## 本地验证
 

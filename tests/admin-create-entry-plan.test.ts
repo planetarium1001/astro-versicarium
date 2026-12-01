@@ -52,6 +52,25 @@ describe('create entry plan for blog (ac-5)', () => {
     expect(plan.sourceText).toContain('seriesOrder: 4');
   });
 
+  it('跨零点的日期按条目时区回显，写出与输入一致的那一天', async () => {
+    const plan = await buildAdminContentCreatePlan({
+      collection: 'blog',
+      entryId: '2026-01-02-cross-midnight',
+      frontmatter: blogValues({
+        date: '2026-01-01T15:30:00Z',
+        timezone: 'Asia/Tokyo',
+        series: '',
+        seriesName: '',
+        seriesOrder: ''
+      })
+    });
+
+    expect(plan.issues).toEqual([]);
+    // UTC 15:30 = 东京次日 00:30：按条目时区解析才写得出 2026-01-02。
+    expect(plan.sourceText).toContain('date: 2026-01-02');
+    expect(plan.sourceText).toContain('timezone: Asia/Tokyo');
+  });
+
   it('选了「不加入系列」时三键都不写进 frontmatter', async () => {
     const plan = await buildAdminContentCreatePlan({
       collection: 'blog',

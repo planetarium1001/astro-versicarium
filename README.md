@@ -4,7 +4,7 @@
 
 - 在线示例：<https://planetarium1001.github.io/astro-versicarium/>
 - 主题仓库：<https://github.com/planetarium1001/astro-versicarium>
-- 当前版本：`0.2.6`；Node.js `22.12.0` 或更高
+- 当前版本：`0.2.6`；Node.js `22.23.4` 或更高
 - 许可：[MIT](LICENSE)
 
 ## 定位
@@ -25,7 +25,7 @@
 
 ## 快速开始
 
-前置：Node.js 22.12.0 或更高（`package.json` 的 `engines.node`）。`.nvmrc` 是 `24.22.1`，用 nvm 时直接 `nvm use`。
+前置：Node.js 22.23.4 或更高（`package.json` 的 `engines.node`）。`.nvmrc` 是 `24.22.1`，用 nvm 时直接 `nvm use`。
 
 ```bash
 npm install
@@ -86,7 +86,7 @@ git push -u origin main
 | `npm run dev` | 启动开发服务器与本地后台 |
 | `npm run build` | 构建静态产物到 `dist/` |
 | `npm run preview` | 预览上一次构建的产物 |
-| `npm run check` | `astro check` 与 15 个源码守卫 |
+| `npm run check` | `astro check` 与 16 个源码守卫 |
 | `npm test` | 运行 Vitest 用例，不构建 |
 | `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
 | `npm run new:bit` | 按站点时区生成一条动态草稿 |

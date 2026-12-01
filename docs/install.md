@@ -2,11 +2,11 @@
 
 ## 范围
 
-本篇覆盖：环境准备、获取主题、安装依赖、首次运行、后台入口、目录结构、常用命令与首次构建。前置：Node.js 22.12.0 或更高版本与 npm。
+本篇覆盖：环境准备、获取主题、安装依赖、首次运行、后台入口、目录结构、常用命令与首次构建。前置：Node.js 22.23.4 或更高版本与 npm。
 
 ## 准备环境
 
-- Node.js 22.12.0 或更高版本（`package.json` 的 `engines.node`）。仓库没有 `.npmrc`，也没开 `engine-strict`，所以版本不达标时 `npm install` 只打印 `EBADENGINE` 警告并照常装完；真正被拒的是 `npm run dev` 与 `npm run build`：Astro 自己的启动检查会打印「Node.js vX is not supported by Astro!」并以非 0 退出。
+- Node.js 22.23.4 或更高版本（`package.json` 的 `engines.node`）。仓库没有 `.npmrc`，也没开 `engine-strict`，所以版本不达标时 `npm install` 只打印 `EBADENGINE` 警告并照常装完；真正被拒的是 `npm run dev` 与 `npm run build`：Astro 自己的启动检查会打印「Node.js vX is not supported by Astro!」并以非 0 退出。
 - `.nvmrc` 是 `24.22.1`，用 nvm 时 `nvm use` 即可；仓库里的工作流也优先读它。
 - npm 随 Node.js 安装，不需要单独准备；依赖版本由 `package-lock.json` 锁定。
 - 首次安装依赖需要联网；日常开发、构建与测试不依赖外网。
@@ -91,7 +91,7 @@ npm run dev
 | `npm run dev` | 启动开发服务器与本地后台 |
 | `npm run build` | 构建静态产物到 `dist/` |
 | `npm run preview` | 预览上一次构建的产物 |
-| `npm run check` | `astro check` 与 15 个源码守卫 |
+| `npm run check` | `astro check` 与 16 个源码守卫 |
 | `npm test` | 运行 Vitest 用例，不构建 |
 | `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
 | `npm run new:bit` | 按站点时区生成一条动态草稿 |

@@ -7,7 +7,7 @@ tags: [开始, 安装]
 draft: false
 ---
 
-前置只有两样：Node.js 22.12.0 或更高版本（`package.json` 的 `engines.node`），以及随 Node.js 安装的 npm。依赖由 `package-lock.json` 锁定，首次安装需要联网。
+前置只有两样：Node.js 22.23.4 或更高版本（`package.json` 的 `engines.node`），以及随 Node.js 安装的 npm。依赖由 `package-lock.json` 锁定，首次安装需要联网。
 
 ## 装依赖与启动
 
@@ -58,4 +58,4 @@ SITE_URL=https://example.com npm run build
 
 ## 常见卡点
 
-Node.js 版本低于 22.12 时，`npm install` 只打印 `EBADENGINE` 警告，真正被拦下的是 `npm run dev` 与 `npm run build`。设置文件写坏时后台会进入只读状态，修好文件再点「重新检测」。端口被占就换端口；后台写出的文件不会自动提交，改完看一眼 `git status` 再决定要不要一起提交。
+Node.js 版本低于 22.23.4 时，`npm install` 只打印 `EBADENGINE` 警告，真正被拦下的是 `npm run dev` 与 `npm run build`。设置文件写坏时后台会进入只读状态，修好文件再点「重新检测」。端口被占就换端口；后台写出的文件不会自动提交，改完看一眼 `git status` 再决定要不要一起提交。

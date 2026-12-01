@@ -96,7 +96,7 @@ MSYS_NO_PATHCONV=1 ASTRO_VERSICARIUM_BASE_PATH=/blog/ npm run build
 
 - Netlify：仓库自带 `netlify.toml`，构建命令 `npm run build`，发布目录 `dist`。
 - Cloudflare Pages：手动填构建命令与输出目录，构建环境里设置 `SITE_URL`，子目录部署时再设 `ASTRO_VERSICARIUM_BASE_PATH`。
-- 通用配置：Node.js 22.12.0+，构建命令与输出目录同上。
+- 通用配置：Node.js 22.23.4+，构建命令与输出目录同上。
 - `public/_headers` 是安全响应头与长缓存配置，只有 Netlify、Cloudflare Pages 等读取该文件的平台生效；GitHub Pages 与 nginx 不读取。
 
 ## 自建服务器

@@ -104,7 +104,7 @@ const ZERO_WIDTH_CHAR_REGEX = new RegExp(ZERO_WIDTH_CHAR_PATTERN.source, 'g');
 /** 只剩标点的碎片（单独成段的 `—`、`……`、`&nbsp;。`）不进入摘要。 */
 const PUNCTUATION_ONLY_FRAGMENT_REGEX = /^[\p{P}]+$/u;
 /** 这些符号单独出现时仍有语义（`A & B`、`50%`），不能当占位碎片丢掉。 */
-const MEANINGFUL_SYMBOL_PATTERN = /[&@#$%+*=/\\|<>~^`]/;
+const MEANINGFUL_SYMBOL_PATTERN = /[&@#$%+*=/\\|<>~^`·•]/;
 
 const parseNumericCodePoint = (decimal?: string, hex?: string): number | null => {
   const value = decimal ?? hex;
