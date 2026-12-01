@@ -188,7 +188,12 @@ const resolveBlogCreateFrontmatterSlug = ({
   if (explicitSlug && !usedSlugs.has(explicitSlug)) return frontmatter;
   if (!explicitSlug && !usedSlugs.has(defaultSlug)) return frontmatter;
 
-  const dateText = parseBlogDateInput(frontmatter.date)?.dateText ?? '';
+  const timezoneText = typeof (frontmatter as { timezone?: unknown }).timezone === 'string'
+    ? ((frontmatter as { timezone?: string }).timezone ?? '').trim()
+    : '';
+  const dateText = parseBlogDateInput(frontmatter.date, {
+    timeZone: timezoneText || getSiteTimezone()
+  })?.dateText ?? '';
   const baseSlug = explicitSlug || defaultSlug;
   return {
     ...frontmatter,
@@ -502,22 +507,9 @@ const buildTitleListContentCreatePlan = async (
   }
 
   const dateText = parsed.values.date.trim();
-  const dateResult = parseBlogDateInput(dateText);
-  if (!dateResult) {
-    return {
-      collection,
-      entryId: '',
-      publicEntryId: '',
-      defaultPublicSlug: '',
-      sourcePath: '',
-      relativePath: '',
-      sourceText: '',
-      editHref: '',
-      issues: [createIssue('date', '发布日期格式不对：可写 2026-11-09 或 2026-11-09 14:30')]
-    };
-  }
 
   // 新建也可以带条目时区覆盖；等于站点时区（或留空）时不写该键，与保存路径同一规则。
+  // 先定生效时区再解析日期：带偏移的写法要按它回显，跨零点时才不会写出与输入不符的日期。
   const timezoneText = readCreateText(parsed.values, 'timezone');
   if (timezoneText && !isValidIanaTimeZone(timezoneText)) {
     return {
@@ -533,6 +525,20 @@ const buildTitleListContentCreatePlan = async (
     };
   }
   const timezone = timezoneText && timezoneText !== getSiteTimezone() ? timezoneText : '';
+  const dateResult = parseBlogDateInput(dateText, { timeZone: timezone || getSiteTimezone() });
+  if (!dateResult) {
+    return {
+      collection,
+      entryId: '',
+      publicEntryId: '',
+      defaultPublicSlug: '',
+      sourcePath: '',
+      relativePath: '',
+      sourceText: '',
+      editHref: '',
+      issues: [createIssue('date', '发布日期格式不对：可写 2026-11-09 或 2026-11-09 14:30')]
+    };
+  }
 
   const extraFrontmatter = buildCreateFrontmatterWhitelist(parsed.values);
   const projectSlug = collection === 'devlog'

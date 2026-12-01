@@ -12,7 +12,7 @@
 | 版本清单 | `{".": "0.2.6"}` | `.release-please-manifest.json` |
 | 最新变更记录 | `[0.2.6] - 2026-12-01` | `CHANGELOG.md` |
 | 标签 | 发布标签仍是 `v1.0.0-rc.1`、`v1.0.0-rc.2`；0.x 版本线的 `v0.x.y` 标签按发版流程创建；`backup/*`、`baseline/*`、`demo-before-content-refactor` 等是历史备份标签，不是发布版本 | `git tag -l` |
-| Node 要求 | `>=22.12.0` | `package.json` 的 `engines` |
+| Node 要求 | `>=22.23.4` | `package.json` 的 `engines` |
 | `.nvmrc` | `24.22.1` | `.nvmrc` |
 | 包管理器 | npm，锁文件 `package-lock.json` | 仓库根 |
 | 仓库地址 | `https://github.com/planetarium1001/astro-versicarium` | `package.json` 的 `repository` |
@@ -23,7 +23,7 @@
 
 ## 命令全表
 
-`package.json` 共 46 个 script。
+`package.json` 共 47 个 script。
 
 开发与构建：
 
@@ -42,7 +42,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `npm run check` | `astro check` 与 15 个守卫脚本 |
+| `npm run check` | `astro check` 与 16 个守卫脚本 |
 | `npm test` | Vitest 全量用例 |
 | `npm run verify` | 十步完整检查（含编辑器岛水合测试） |
 | `npm run ci` | 等同 `npm run verify` |
@@ -61,6 +61,7 @@
 | `npm run check:admin-editor-emoji-boundary` | 编辑器 emoji 边界 |
 | `npm run check:home-critical-css` | 首页 critical CSS 与样式漂移 |
 | `npm run check:image-references` | 图片引用存在性 |
+| `npm run check:content-corpus` | 内容语料的字段、日期、链接、图片与写作约束 |
 | `npm run check:font-charset` | 字符集基线 |
 | `npm run check:font-surface` | 角色字符集 × family/weight 段覆盖断言 |
 | `npm run check:doc-contracts` | 文档行为契约 |
@@ -95,7 +96,7 @@
 | `npm run font:coverage` | 覆盖率报告，`--strict` 校验角色字符集新鲜度 |
 | `npm run font:report` | 字体体积报告，调试用 |
 
-- `npm run check` 链：`astro check`、`check:svelte`、`check:svelte-bindings`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:font-surface`、`check:doc-contracts`、`check:import-boundary`、`check:admin-console-style`、`check:ci-contract`、`check:font-incremental`、`check:release-version`。
+- `npm run check` 链：`astro check`、`check:svelte`、`check:svelte-bindings`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:font-surface`、`check:doc-contracts`、`check:import-boundary`、`check:admin-console-style`、`check:ci-contract`、`check:font-incremental`、`check:release-version`、`check:content-corpus`。
 - `theme:update` 支持 `--check` 与 `--include-fonts`；`font:coverage` 支持 `--strict`。
 - `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`；`font:subset` 支持 `--plan-only`、`--from-result`、`--force`、`--preflight-only`（只读诊断，不删不写）。
 - `npm run check:perf-budget` 只读 `dist/` 做体积与资源预算断言，需先 `SITE_URL=<SITE-URL> npm run build`，不在 `verify` 链内。

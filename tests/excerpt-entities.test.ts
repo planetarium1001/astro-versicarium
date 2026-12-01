@@ -28,6 +28,9 @@ describe('摘要实体清洗', () => {
     expect(cleanMarkdownToText('1 &lt; 2 且 2 &gt; 1')).toBe('1 < 2 且 2 > 1');
     expect(cleanMarkdownToText('&quot;引号&quot;与&#39;单引号&#39;')).toBe(`"引号"与'单引号'`);
     expect(cleanMarkdownToText('A&mdash;B&hellip;C&middot;D')).toBe('A—B…C·D');
+    // 单独成词的间隔号是有意义的分隔符，不能被「纯标点片段」规则吞掉。
+    expect(cleanMarkdownToText('©2026 · 版本 0.2.6')).toBe('©2026 · 版本 0.2.6');
+    expect(cleanMarkdownToText('甲 • 乙')).toBe('甲 • 乙');
     expect(cleanMarkdownToText('&copy; 2026 &reg; &trade;')).toBe('© 2026 ® ™');
   });
 

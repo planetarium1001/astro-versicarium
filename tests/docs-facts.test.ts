@@ -296,7 +296,7 @@ describe('DOCS-08 Node 版本门槛的实际失败点', () => {
     const packageJson = await read('package.json');
     expect(packageJson).not.toContain('engine-strict');
     const parsed = JSON.parse(packageJson) as { engines: Record<string, string> };
-    expect(parsed.engines.node).toBe('>=22.12.0');
+    expect(parsed.engines.node).toBe('>=22.23.4');
   });
 });
 
@@ -353,13 +353,13 @@ describe('DOCS-11 facts.md 的命令链与 package.json 一致', () => {
     expect(await read(DOCS_AGENTS_FACTS)).toContain(`共 ${count} 个 script`);
   });
 
-  it('check 链是 astro check + 15 个守卫，且每条都写进 facts.md', async () => {
+  it('check 链是 astro check + 16 个守卫，且每条都写进 facts.md', async () => {
     const packageJson = await readJson<{ scripts: Record<string, string> }>('package.json');
     const parts = splitScriptChain(packageJson.scripts.check ?? '');
     expect(parts[0]).toBe('astro check');
     const guards = parts.slice(1).map(readNpmRunName);
     expect(guards.every((name) => name !== null)).toBe(true);
-    expect(guards).toHaveLength(15);
+    expect(guards).toHaveLength(16);
 
     const facts = await read(DOCS_AGENTS_FACTS);
     expect(facts).toContain(`\`astro check\` 与 ${guards.length} 个守卫脚本`);

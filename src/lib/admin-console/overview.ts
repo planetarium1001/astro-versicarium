@@ -438,9 +438,12 @@ const buildWritingActivity = (
   bits: readonly BitsEntry[],
   now: Date = new Date()
 ): AdminOverviewActivityDay[] => {
+  // 写作活动是站点的整体日历：计数与网格都用站点时区落键，避免条目时区不同的条目
+  // 被计入某天却在站点日历里落到网格之外（边界条目会被静默丢弃）。
+  const siteTimeZone = getSiteTimezone();
   const datedEntries = [
-    ...blogs.map((entry) => ({ date: entry.data.date, timeZone: resolveEntrySourceTimeZone(entry) })),
-    ...bits.map((entry) => ({ date: entry.data.date, timeZone: resolveEntrySourceTimeZone(entry) }))
+    ...blogs.map((entry) => entry.data.date),
+    ...bits.map((entry) => entry.data.date)
   ];
   if (datedEntries.length === 0) return [];
 
@@ -448,13 +451,13 @@ const buildWritingActivity = (
   const counts = new Map<string, number>();
 
   for (const datedEntry of datedEntries) {
-    const key = formatISODateInTimeZone(datedEntry.date, datedEntry.timeZone);
+    const key = formatISODateInTimeZone(datedEntry, siteTimeZone);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 
   return Array.from({ length: ACTIVITY_DAY_COUNT }, (_, index) => {
     const date = addUtcDays(anchor, index - (ACTIVITY_DAY_COUNT - 1));
-    const key = formatISODateInTimeZone(date, getSiteTimezone());
+    const key = formatISODateInTimeZone(date, siteTimeZone);
     const count = counts.get(key) ?? 0;
     return {
       date: key,

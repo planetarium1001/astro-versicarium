@@ -111,6 +111,28 @@ describe('admin-console/overview', () => {
     });
   });
 
+  it('写作活动按站点日历落键，条目时区不会把边界条目丢出网格', async () => {
+    mockCollections({
+      bits: [
+        bit('edge', {
+          date: new Date('2025-12-02T02:00:00.000Z'),
+          timezone: 'America/Los_Angeles'
+        })
+      ]
+    });
+
+    const data = await getAdminOverviewData({
+      includeMaintainer: false,
+      includeDraftInRecent: false,
+      now: new Date('2026-03-01T00:00:00.000Z')
+    });
+
+    // 站点时区（Asia/Shanghai）下这是网格第一天 2025-12-02；条目时区（洛杉矶）会把它算到
+    // 网格外的 2025-12-01。计数与网格必须落到同一条站点日历上，条目才会出现在活动里。
+    expect(data.writingActivity.find((day) => day.date === '2025-12-02')).toMatchObject({ count: 1 });
+    expect(data.writingActivity.reduce((sum, day) => sum + day.count, 0)).toBe(1);
+  });
+
   it('counts CJK characters and English or numeric runs from cleaned markdown', () => {
     const markdown = [
       '# 标题',

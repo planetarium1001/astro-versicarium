@@ -327,8 +327,11 @@ export const parseDateOnlyInput = (value: unknown): Date | null => {
 };
 
 /** 后台/兼容层使用的博客日期结果：日期时间同时给出 publishedAt。 */
-export const parseBlogDateInput = (value: unknown): LegacyBlogDateParseResult | null => {
-  const parsed = parseContentDateInput(value);
+export const parseBlogDateInput = (
+  value: unknown,
+  options: { timeZone?: string } = {}
+): LegacyBlogDateParseResult | null => {
+  const parsed = parseContentDateInput(value, options);
   if (!parsed) return null;
 
   return {
