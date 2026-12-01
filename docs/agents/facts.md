@@ -247,14 +247,14 @@
 
 | 项 | 值 |
 |---|---|
-| base 分片 | 35 个 WOFF2，2,359,140 字节 |
+| base 分片 | 35 个 WOFF2，2,359,612 字节 |
 | DLC 分片 | 82 个 WOFF2，21,084,776 字节 |
-| 合计 | 117 个 WOFF2，23,443,916 字节 |
-| base 档位 | core 3 面 447,156 字节、mid 23 面 1,640,048 字节、display 2 面 73,636 字节、meta 3 面 145,744 字节、latin 4 面 52,556 字节 |
+| 合计 | 117 个 WOFF2，23,444,388 字节 |
+| base 档位 | core 3 面 446,912 字节、mid 23 面 1,639,200 字节、display 2 面 73,644 字节、meta 3 面 147,300 字节、latin 4 面 52,556 字节 |
 | 源字体家族 | `noto-serif-sc`、`lxgw-wenkai-lite`、`noto-sans-sc` |
-| 常用页估算 | 329.5 KB（337,444 字节，`font:check` 输出） |
+| 常用页估算 | 329.6 KB（337,532 字节，`font:check` 输出） |
 | 单个 DLC 分片上限 | 319,716 字节 |
-| 生成时间 | 2026-12-01T10:09:53.375Z |
+| 生成时间 | 2026-12-01T13:40:00.836Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。
