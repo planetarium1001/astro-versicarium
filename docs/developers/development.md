@@ -62,6 +62,7 @@
 | `npm run check:home-critical-css` | 检查首页首屏样式快照与样式源文件一致 |
 | `npm run check:image-references` | 检查 Markdown、HTML、frontmatter 与设置里的本地图片引用 |
 | `npm run check:content-corpus` | 检查五个集合的字段、日期、站内链接、图片引用与写作约束 |
+| `npm run capture:docs-images` | 用系统 Chrome + CDP 重拍 docs 的 12 张截图（`--only` / `--base` / `--dev-base` 可局部重拍；后台两张需要 dev server，脚本会自起或复用） |
 | `npm run check:font-charset` | 用 `font-charset.mjs --check` 检查字符集与戳记是否最新 |
 | `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
 | `npm run check:doc-contracts` | 检查 `docs/admin.md` 的 9 条行为契约与 `CHANGELOG.md` 最新一段的 5 个 needle（合计 10 条契约）；0.2.6 的 needle 是 `站点时区`、`条目时区`、`:::center`、`摘要实体`、`内容重写`，换批时同步替换 |

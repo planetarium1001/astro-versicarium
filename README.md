@@ -96,6 +96,7 @@ git push -u origin main
 | `npm run check:subpath` | 以子路径真实构建一次并校验产物 |
 | `npm run check:markdown-smoke` | 校验生产构建里的 Markdown 冒烟页，先 `npm run build` |
 | `node scripts/favicon.mjs` | 从品牌源图生成站点图标与作者头像 |
+| `npm run capture:docs-images` | 用系统 Chrome 重拍 docs 的 12 张截图（先 `npm run build`；后台两张自动起 dev server） |
 | `node scripts/brand-images.mjs` | 从品牌源图生成分享图与首页 hero |
 
 - `npm run verify` 需要站点地址：`SITE_URL=<SITE-URL> npm run verify`。
