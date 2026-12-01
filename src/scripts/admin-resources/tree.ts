@@ -98,7 +98,7 @@ const focusTreeItem = (treeEl: HTMLElement, item: HTMLElement): void => {
   button.focus({ preventScroll: false });
 };
 
-const handleTreeKeydown = (runtime: ResourcesRuntime, treeEl: HTMLElement, event: KeyboardEvent): void => {
+const handleTreeKeydown = (treeEl: HTMLElement, event: KeyboardEvent): void => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   const button = target.closest<HTMLButtonElement>('.admin-tree__node');
@@ -111,33 +111,40 @@ const handleTreeKeydown = (runtime: ResourcesRuntime, treeEl: HTMLElement, event
   const collapsed = item.getAttribute('aria-expanded') === 'false';
   const toggle = item.querySelector<HTMLButtonElement>(':scope > .admin-tree__row > .admin-tree__toggle[aria-expanded]');
   switch (event.key) {
-    case 'ArrowDown':
+    case 'ArrowDown': {
       event.preventDefault();
-      if (items[index + 1]) focusTreeItem(treeEl, items[index + 1]);
+      const next = items[index + 1];
+      if (next) focusTreeItem(treeEl, next);
       return;
-    case 'ArrowUp':
+    }
+    case 'ArrowUp': {
       event.preventDefault();
-      if (items[index - 1]) focusTreeItem(treeEl, items[index - 1]);
+      const previous = items[index - 1];
+      if (previous) focusTreeItem(treeEl, previous);
       return;
+    }
     case 'Home':
       event.preventDefault();
-      focusTreeItem(treeEl, items[0]);
+      if (items[0]) focusTreeItem(treeEl, items[0]);
       return;
-    case 'End':
+    case 'End': {
       event.preventDefault();
-      focusTreeItem(treeEl, items[items.length - 1]);
+      const last = items[items.length - 1];
+      if (last) focusTreeItem(treeEl, last);
       return;
-    case 'ArrowRight':
+    }
+    case 'ArrowRight': {
       event.preventDefault();
       if (collapsed && toggle) {
         toggle.click();
         return;
       }
-      if (items[index + 1] && item.contains(items[index + 1]) === false) {
-        const next = items[index + 1];
-        if (next.closest('[role="group"]')?.closest('[role="treeitem"]') === item) focusTreeItem(treeEl, next);
-      }
+      const next = items[index + 1];
+      if (!next) return;
+      const parentItem = next.closest('[role="group"]')?.closest('[role="treeitem"]');
+      if (parentItem === item) focusTreeItem(treeEl, next);
       return;
+    }
     case 'ArrowLeft': {
       event.preventDefault();
       if (item.getAttribute('aria-expanded') === 'true') {
@@ -153,10 +160,10 @@ const handleTreeKeydown = (runtime: ResourcesRuntime, treeEl: HTMLElement, event
   }
 };
 
-const bindTreeKeyboard = (runtime: ResourcesRuntime, treeEl: HTMLElement): void => {
+const bindTreeKeyboard = (treeEl: HTMLElement): void => {
   if (treeEl.dataset.keyboardBound === 'true') return;
   treeEl.dataset.keyboardBound = 'true';
-  treeEl.addEventListener('keydown', (event) => handleTreeKeydown(runtime, treeEl, event));
+  treeEl.addEventListener('keydown', (event) => handleTreeKeydown(treeEl, event));
   treeEl.addEventListener('focusin', (event) => {
     const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="treeitem"]');
     if (button) syncTreeTabStops(treeEl, button);
@@ -223,7 +230,7 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
   allItem.append(allRow);
   rootList.prepend(allItem);
   treeEl.append(rootList);
-  bindTreeKeyboard(runtime, treeEl);
+  bindTreeKeyboard(treeEl);
   syncTreeTabStops(treeEl);
 };
 
