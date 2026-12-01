@@ -1,26 +1,30 @@
-# Versicarium · 垄录
+# Versicarium · 垄录 · 示例站
 
-Versicarium 主题的示例站，用完整示例内容展示内容模型与页面形态。
+[Versicarium](https://github.com/planetarium1001/astro-versicarium) 主题的示例站，用一整套内容展示五个集合、两级时区、后台与部署方式。
 
 - 在线站点：<https://planetarium1001.github.io/astro-versicarium/>
 - 主题仓库：<https://github.com/planetarium1001/astro-versicarium>
-- 主题版本：`1.0.0-rc.2`
+- 主题版本：`0.2.6`
+- 许可：MIT
 
 ## 分支定位
 
 - `main` 是模板与更新来源，放主题代码、默认设置与全部文档。
-- `demo` 是示例站，放完整示例内容与示例设置，部署到 GitHub Pages。
-- 同步方向只有 `main` → `demo`，由 `npm run theme:update -- --include-fonts` 按文件合并。
-- 站点自有路径不被覆盖：`content/`、`src/data/settings/`、`public/images/`、`public/author/`、`public/fonts/`、`tools/`、`tests/fixtures/`、`README.md`、`theme.json`。
+- `demo` 是示例站，放这套示例内容与示例设置，部署到 GitHub Pages。
+- 同步方向只有 `main` → `demo`，用 `npm run theme:update -- --include-fonts` 按文件合并。
+- 站点自有路径不被覆盖：`content/`、`src/data/settings/`、`public/images/`、`public/author/`、`public/fonts/`、`tools/`、`tests/fixtures/`、`README.md`、`theme.json`、`.github/workflows/pages.yml`。
 
-## 展示内容
+## 内容结构
 
-- 文章：主题介绍与上手指南按系列保留多个版本，另有写作、后台、部署、更新等教程。
-- 项目：项目介绍与历史版本，卡片弹窗里切换版本，每个版本有独立地址。
-- 动态：短文本、配图与作者信息。
-- 开发日志：按项目归档的方向性记录。
-- 关于：独立单页，含友链、常见问题与联系入口。
-- 归档：文章版本、项目版本与日志按年月汇总，支持筛选、搜索与标签组合。
+| 集合 | 篇目 | 演示内容 |
+| --- | --- | --- |
+| 文章 | 9 篇 | 主题介绍、快速开始、内容模型、写作与 Markdown、时区、后台、设置、部署与更新、字体 |
+| 项目 | 1 个 | Versicarium 项目卡与版本标签 |
+| 动态 | 5 条 | 发布记录、时区设计、居中写法、字体分片、文档重写 |
+| 开发日志 | 4 篇 | 0.2.6 发布、时区作为设计、Markdown 居中与摘要清洗、文档重写 |
+| 关于 | 1 页 | 站点定位、命名由来、来源与许可、友链 |
+
+正文覆盖 0.2.6 的行为：`:::center` 居中块与 `align` 兼容写法、摘要实体清洗、站点时区与条目时区（有一篇文章写了 `timezone: "Asia/Tokyo"`）、字体分层、GitHub Pages 部署与 `theme:update`。
 
 ## 本地运行
 
@@ -31,11 +35,13 @@ npm ci
 npm run dev
 ```
 
-启动后访问 `http://localhost:4321`，后台在 `/admin/`。
+- 启动后访问 `http://localhost:4321`，后台在 `http://localhost:4321/admin/`。
+- 端口被占用时换端口：`npm run dev -- --port 4322`。
+- 构建示例站的产物：`SITE_URL=https://planetarium1001.github.io ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ npm run build`。
 
 ## 部署
 
-`demo` 分支推送后由 `.github/workflows/pages.yml` 构建 `dist/` 并发布到 <https://planetarium1001.github.io/astro-versicarium/>，站点在 `/astro-versicarium/` 子路径下。
+`demo` 分支推送后由 `.github/workflows/pages.yml` 构建 `dist/` 并发布到 <https://planetarium1001.github.io/astro-versicarium/>，站点位于 `/astro-versicarium/` 子路径下。
 
 工作流里写死了两处配置：
 
@@ -51,10 +57,6 @@ npm run dev
 - [使用文档](docs/README.md)
 - [开发文档](docs/developers/README.md)
 - [Agent 文档](docs/agents/README.md)
-
-## 版本状态
-
-当前版本 `1.0.0-rc.2`，属于预览候选。示例站内容随主题一起调整。
 
 ## 许可
 
