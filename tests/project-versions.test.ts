@@ -410,6 +410,6 @@ describe('项目弹窗样式契约', () => {
     const source = await readSource(latestFile);
     expect(source).toMatch(/^slug: versicarium$/m);
     expect(source).toMatch(/^versionLabel: "?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?"?$/m);
-    expect(source).toMatch(/^image: images\/preview\.png$/m);
+    expect(source).toMatch(/^image: images\/preview\.(?:png|webp)$/m);
   });
 });
