@@ -144,6 +144,7 @@
 | 14 | `check:ci-contract` | 最小 YAML 解析断言 `font.yml`（label 触发 + `git add -N` + `git diff --exit-code` 6 条产物 + `font:check`）与 `ci.yml`、`pages.yml` 契约；13 条自检 |
 | 15 | `check:font-incremental` | 断言 `font:subset` 热跑命中、0 产物重写、不调用 `font_ops.py`；用 Python 探针桩证伪 |
 | 16 | `check:release-version` | 断言版本号在 `package.json`、`.release-please-manifest.json`、`CHANGELOG.md` 最新段、`docs/agents/facts.md`、`content/projects/versicarium/index.md` 五处一致 |
+| 17 | `check:content-corpus` | 校验五个集合的 frontmatter、日期写法、站内链接、图片引用与写作约束；`--date-range=FROM..TO` 可限定发布窗口 |
 
 - 脚本都在 `scripts/` 下，多数命令与文件同名，少数不同：`check:prod-artifacts` 对应 `check-production-artifacts.mjs`，`check:svelte` 对应 `check-svelte-components.mjs`，`check:font-charset` 对应 `font-charset.mjs`。
 - 改了 `content/**` 必须重跑 `npm run font:build`，否则 `check:font-charset` 会红。

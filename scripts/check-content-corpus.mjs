@@ -10,6 +10,8 @@
  *   node ./scripts/check-content-corpus.mjs                 # 校验当前仓库 content/
  *   node ./scripts/check-content-corpus.mjs --root <path>   # 校验另一个站点（如 .worktrees/demo）
  *   node ./scripts/check-content-corpus.mjs --quiet         # 只打印结论
+ *   node ./scripts/check-content-corpus.mjs --date-range=2026-10-01..2026-12-31
+ *                                                          # 限定条目日期窗口（发布节奏检查）
  *
  * 退出码：0 通过；1 有不合规项。
  */
@@ -24,6 +26,16 @@ const args = new Set(process.argv.slice(2));
 const quiet = args.has('--quiet');
 const rootArgIndex = process.argv.indexOf('--root');
 const ROOT = path.resolve(rootArgIndex > 0 ? process.argv[rootArgIndex + 1] ?? '.' : '.');
+const DATE_RANGE_ARG = process.argv.find((arg) => arg.startsWith('--date-range='));
+const DATE_RANGE = (() => {
+  if (!DATE_RANGE_ARG) return null;
+  const [from, to] = DATE_RANGE_ARG.slice('--date-range='.length).split('..');
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(from ?? '') || !/^\d{4}-\d{2}-\d{2}$/u.test(to ?? '')) {
+    console.error('[check-content-corpus] --date-range 需要 YYYY-MM-DD..YYYY-MM-DD');
+    process.exit(2);
+  }
+  return { from, to };
+})();
 const CONTENT_ROOT = path.join(ROOT, 'content');
 
 const problems = [];
@@ -106,7 +118,12 @@ for (const [collection, list] of Object.entries(entries)) {
       problems.push(`${label}: 缺少 description`);
     }
     const date = asDateText(data.date);
+    const calendarDate = date.slice(0, 10);
     if (!DATE_RE.test(date)) problems.push(`${label}: date 不是受支持的日期写法（${date || '空'}）`);
+    if (DATE_RANGE && /^\d{4}-\d{2}-\d{2}$/u.test(calendarDate)
+      && (calendarDate < DATE_RANGE.from || calendarDate > DATE_RANGE.to)) {
+      problems.push(`${label}: date ${calendarDate} 不在窗口 ${DATE_RANGE.from}..${DATE_RANGE.to} 内`);
+    }
     if (data.publishedAt != null && !DATE_RE.test(asDateText(data.publishedAt))) {
       problems.push(`${label}: publishedAt 不是受支持的日期写法`);
     }

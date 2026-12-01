@@ -86,6 +86,25 @@ describe('create entry plan for blog (ac-5)', () => {
 });
 
 describe('create entry plan for projects / devlog (ac-6)', () => {
+  it('projects 的跨零点日期按条目时区解析', async () => {
+    const plan = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-01-02-tz-project',
+      frontmatter: {
+        title: '跨零点项目',
+        description: '项目描述',
+        type: '开源',
+        date: '2026-01-01T15:30:00Z',
+        timezone: 'Asia/Tokyo',
+        draft: false
+      }
+    });
+
+    expect(plan.issues).toEqual([]);
+    expect(plan.sourceText).toContain('date: 2026-01-02');
+    expect(plan.sourceText).toContain('timezone: Asia/Tokyo');
+  });
+
   it('projects 新建保留 slug / subtitle / type / icon / image', async () => {
     const plan = await buildAdminContentCreatePlan({
       collection: 'projects',
