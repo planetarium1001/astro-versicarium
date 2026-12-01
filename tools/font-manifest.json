@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T23:13:52.055Z",
+  "generatedAt": "2026-12-01T00:00:33.057Z",
   "generator": "scripts/font-subset.mjs",
   "targets": {
     "core": {
@@ -24,7 +24,7 @@
   "inputs": {
     "charsetCommon": "ef24faa157580ccc0b21823380bebfcd6bcb6b1374a7952d12d7874909420d3b",
     "charsetBase": "79a6c710013cc86617d5db65871f59b2d67dee72415d380a2cc7145a51450fe4",
-    "charsetRoles": "027a1fb0479e296b344cc59fd8987f6bdd7abe042f157648cc4661d21af31d27",
+    "charsetRoles": "70ada9e8b3ba0a18c28ad3d998c6984927c6b7a44d3012075f563f35237c8fdd",
     "charsetFrequency": "43576c6e9f752306a21a02263839926f63a64abadc8ce3ec3cf7c65b3935b4c3",
     "fontOps": "3dd5be79d1ea61deb065648cf909b62292dc14afa693d3f69df9bedc179fd821",
     "fontSourcesDigest": "c141a2ce81b1cd1a38ca652c3c929116a2bfa1bf1b31cad73f52863e89ef4b14",
@@ -1135,8 +1135,8 @@
           "coverage": {
             "sourceCmap": 30928,
             "sourceCjk": 27938,
-            "baseCjk": 379,
-            "dlcCjk": 27559,
+            "baseCjk": 380,
+            "dlcCjk": 27558,
             "uncoveredCjk": 0,
             "sourceCjkRanges": [
               [
@@ -2197,8 +2197,8 @@
               ]
             ]
           },
-          "baseBytes": 81576,
-          "dlcBytes": 6167872,
+          "baseBytes": 81792,
+          "dlcBytes": 6167960,
           "baseFaces": 3,
           "dlcFaces": 23
         }
@@ -108228,18 +108228,18 @@
       "unicodeRangeText": "U+4E52-4E53, U+4FD0, U+5014, U+504E, U+5197, U+5201, U+5228, U+533E, U+5364, U+536F, U+53C1, U+53FC, U+5406, U+541D, U+5420, U+542E, U+545B, U+548F, U+5501, U+5506, U+5520, U+5527, U+5544, U+5570, U+5639, U+5669, U+56E4, U+56F1, U+5703, U+576F, U+5777, U+579B, U+57C2, U+57E0, U+5830, U+58A9, U+58EC, U+58F9, U+592F, U+5A04, U+5BC5, U+5C79, U+5C96, U+5CE6, U+5DC5, U+5E1A, U+5E37, U+5F64, U+5F99, U+606C, U+60B4, U+60CB, U+60E6, U+6194, U+61A8, U+620A, U+620C, U+62A0-62A1, U+62C4, U+62CC, U+62D7, U+630E, U+634C, U+634E, U+6376, U+637A-637B, U+6382, U+6390, U+63B0, U+63CD, U+63E9, U+6414, U+64A9, U+64AC, U+64AE, U+64B5, U+64C2, U+667E, U+66D9, U+66DD, U+67D1-67D2, U+67E0, U+6866, U+6886, U+6930, U+693F, U+6977, U+6984, U+6994-6995, U+69A8, U+6A1F, U+6A44, U+6A58-6A59, U+6A80, U+6AAC, U+6B83, U+6BE1, U+6C2E, U+6C5B, U+6C5E, U+6C90, U+6CA5, U+6CBD, U+6CDE, U+6CF5, U+6D9D, U+6DA3, U+6DA7, U+6DAE, U+6DE4, U+6E1D, U+6E24, U+6E43, U+6E89, U+6EC7, U+6F13, U+6F31, U+6F3E, U+6F8E, U+7078, U+70AC, U+70D9, U+70F9, U+710A, U+7280, U+72DE, U+72F0, U+7316, U+732C, U+7396, U+73B7, U+7405, U+7459, U+74A7, U+74E2, U+74E4, U+7525, U+7599, U+759F, U+75CA, U+75D8, U+75E2, U+75F9, U+7629-762A, U+7638, U+7663, U+7678, U+76BF, U+76F9, U+7750, U+776B, U+77AD, U+77B3, U+77FE, U+781A, U+783E, U+7898, U+78BE, U+78CA, U+795F, U+79BE, U+79C6, U+79E4, U+79E7, U+79F8, U+7ABF, U+7AE3, U+7B0B, U+7B19, U+7B4F-7B50, U+7B5D, U+7B95, U+7BA9, U+7BAB, U+7BD3, U+7BE1, U+7C38, U+7C7D, U+7CB1, U+7CE0, U+7CEF, U+7EAB, U+7EDA, U+7F24, U+7F2D, U+7F30, U+7F94, U+7F9A, U+7FB9, U+8018-8019, U+8046, U+809B, U+80B4, U+8110, U+814B, U+81CA, U+81FC, U+8200, U+828B, U+82A5, U+82B9, U+82DE, U+8301, U+8309, U+8327, U+832C, U+8354, U+8364, U+8367, U+83E0, U+8424, U+8475, U+849C, U+8517, U+853C, U+85D0, U+85D5, U+8611, U+868C, U+8693, U+86A3-86A4, U+86AA, U+86AF, U+86C0, U+86E4, U+86FE, U+8708, U+8712-8713, U+8715, U+8717, U+873B, U+874C, U+874E, U+8759, U+8783, U+87C0, U+87C6, U+87CB, U+8815, U+8884, U+8912, U+8925, U+8A8A, U+8BB9, U+8BF2, U+8BFD, U+8C06, U+8C1A, U+8C4C, U+8C7A, U+8D30, U+8D3B, U+8D58, U+8D61, U+8DDB, U+8DE4, U+8DF7, U+8DFA, U+8E0A, U+8E42, U+8E4B, U+8E6D, U+8E8F, U+8F97, U+8FE2, U+9149, U+9157, U+9163, U+9165, U+916A, U+9175, U+94A0, U+94BE, U+94D0, U+94DB, U+9504, U+950C, U+951A, U+9530, U+9539, U+9540, U+9550, U+9570, U+95F0, U+9685, U+96CF, U+96F3, U+96F9, U+9739, U+97ED, U+997A, U+9981, U+9985, U+998B, U+998D, U+998F, U+9992, U+9A6E, U+9A79, U+9B13, U+9CA8, U+9CAB, U+9CC4, U+9CD6, U+9E2F, U+9E33, U+9E35, U+9E49-9E4A, U+9E66, U+9ED4"
     },
     {
-      "id": "noto-serif-sc-600-display-01.680f7b26",
+      "id": "noto-serif-sc-600-display-01.55794902",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "display",
       "tier": "display",
       "dlc": false,
-      "file": "/fonts/base/noto-serif-sc-600-display-01.680f7b26.woff2",
-      "filePath": "public/fonts/base/noto-serif-sc-600-display-01.680f7b26.woff2",
-      "bytes": 32996,
-      "sha256": "680f7b26f34631de4287971023a49dcabc15b34d319d1329d3b369ac288fe1c1",
-      "hash8": "680f7b26",
+      "file": "/fonts/base/noto-serif-sc-600-display-01.55794902.woff2",
+      "filePath": "public/fonts/base/noto-serif-sc-600-display-01.55794902.woff2",
+      "bytes": 32980,
+      "sha256": "557949024c1bffa0933a6f48f96d7cc92a6c7f13621f368c5a897561a50d8075",
+      "hash8": "55794902",
       "chars": 190,
       "ranges": [
         [
@@ -108615,6 +108615,10 @@
           25509
         ],
         [
+          25645,
+          25645
+        ],
+        [
           25913,
           25913
         ],
@@ -108903,10 +108907,6 @@
           36827
         ],
         [
-          36890,
-          36890
-        ],
-        [
           37096,
           37096
         ],
@@ -108959,23 +108959,23 @@
           39064
         ]
       ],
-      "unicodeRange": "U+4E00, U+4E09-4E0B, U+4E0D-4E0E, U+4E24, U+4E2A, U+4E3A-4E3B, U+4E48, U+4E5F, U+4E86, U+4E8B, U+4E8E, U+4E94, U+4E9B, U+4EC0, U+4ECB, U+4ECE, U+4EE3, U+4EE5, U+4EF6, U+4EFB, U+4F1A, U+4F4D, U+4F53, U+4F5C, U+4F8B, U+4FA7, U+4FDD, U+4FE1, U+5148, U+5165, U+5168, U+5171, U+5173, U+5185, U+518D, U+5199, U+51B3, U+51FA, U+5206, U+5217, U+521D, U+5230, U+5236, U+524D, U+52A8, U+533A, U+5373, U+5386, U+53D1, U+53E3, U+53EA, U+53EF-53F0, U+53F2, U+53F7, U+5404, U+5408, U+540C-540E, U+5411, U+548C, U+56DE, U+56FE, U+5728, U+5730, U+57FA, U+5916, U+591A, U+5934, U+5B57, U+5B83, U+5B9A, U+5BB9, U+5BF9, U+5C0F, U+5C31, U+5C4F, U+5C55, U+5DF1, U+5E03, U+5E76, U+5E8F, U+5EFA, U+5F00, U+5F15, U+5F52-5F53, U+5F55, U+5FD7, U+6001, U+606F, U+6210, U+6216, U+624B, U+628A, U+63A5, U+6539, U+653E, U+6570, U+6587, U+65B0, U+65E5, U+65F6, U+660E, U+662F, U+66F4, U+6700, U+6709, U+671F, U+672C, U+6761, U+6765, U+677F, U+6784, U+67E5, U+6807, U+680F, U+6863, U+68C0, U+6A21, U+6B21, U+6B63-6B64, U+6BB5, U+6CD5, U+6D4F, U+6F14, U+70B9, U+7248, U+7406, U+7528, U+7684, U+76EE, U+770B, U+7740, U+7840, U+793A, U+7A84, U+7ACB, U+7AD9, U+7AE0, U+7B14, U+7B2C, U+7B7E, U+7BA1, U+7BC7, U+7CFB, U+7EC4, U+7ECD, U+7ED3, U+7F6E, U+8005, U+80FD, U+81EA, U+884C, U+8865, U+8868, U+8981, U+89C1, U+89C8, U+8BA4, U+8BB0, U+8BF4, U+8D70, U+8DDD, U+8FC7, U+8FD0, U+8FD9, U+8FDB, U+901A, U+90E8, U+90FD, U+914D, U+91CC-91CD, U+957F, U+95F4, U+968F, U+96C6, U+9759, U+9762, U+9875, U+9879-987A, U+9898",
-      "unicodeRangeText": "U+4E00, U+4E09-4E0B, U+4E0D-4E0E, U+4E24, U+4E2A, U+4E3A-4E3B, U+4E48, U+4E5F, U+4E86, U+4E8B, U+4E8E, U+4E94, U+4E9B, U+4EC0, U+4ECB, U+4ECE, U+4EE3, U+4EE5, U+4EF6, U+4EFB, U+4F1A, U+4F4D, U+4F53, U+4F5C, U+4F8B, U+4FA7, U+4FDD, U+4FE1, U+5148, U+5165, U+5168, U+5171, U+5173, U+5185, U+518D, U+5199, U+51B3, U+51FA, U+5206, U+5217, U+521D, U+5230, U+5236, U+524D, U+52A8, U+533A, U+5373, U+5386, U+53D1, U+53E3, U+53EA, U+53EF-53F0, U+53F2, U+53F7, U+5404, U+5408, U+540C-540E, U+5411, U+548C, U+56DE, U+56FE, U+5728, U+5730, U+57FA, U+5916, U+591A, U+5934, U+5B57, U+5B83, U+5B9A, U+5BB9, U+5BF9, U+5C0F, U+5C31, U+5C4F, U+5C55, U+5DF1, U+5E03, U+5E76, U+5E8F, U+5EFA, U+5F00, U+5F15, U+5F52-5F53, U+5F55, U+5FD7, U+6001, U+606F, U+6210, U+6216, U+624B, U+628A, U+63A5, U+6539, U+653E, U+6570, U+6587, U+65B0, U+65E5, U+65F6, U+660E, U+662F, U+66F4, U+6700, U+6709, U+671F, U+672C, U+6761, U+6765, U+677F, U+6784, U+67E5, U+6807, U+680F, U+6863, U+68C0, U+6A21, U+6B21, U+6B63-6B64, U+6BB5, U+6CD5, U+6D4F, U+6F14, U+70B9, U+7248, U+7406, U+7528, U+7684, U+76EE, U+770B, U+7740, U+7840, U+793A, U+7A84, U+7ACB, U+7AD9, U+7AE0, U+7B14, U+7B2C, U+7B7E, U+7BA1, U+7BC7, U+7CFB, U+7EC4, U+7ECD, U+7ED3, U+7F6E, U+8005, U+80FD, U+81EA, U+884C, U+8865, U+8868, U+8981, U+89C1, U+89C8, U+8BA4, U+8BB0, U+8BF4, U+8D70, U+8DDD, U+8FC7, U+8FD0, U+8FD9, U+8FDB, U+901A, U+90E8, U+90FD, U+914D, U+91CC-91CD, U+957F, U+95F4, U+968F, U+96C6, U+9759, U+9762, U+9875, U+9879-987A, U+9898"
+      "unicodeRange": "U+4E00, U+4E09-4E0B, U+4E0D-4E0E, U+4E24, U+4E2A, U+4E3A-4E3B, U+4E48, U+4E5F, U+4E86, U+4E8B, U+4E8E, U+4E94, U+4E9B, U+4EC0, U+4ECB, U+4ECE, U+4EE3, U+4EE5, U+4EF6, U+4EFB, U+4F1A, U+4F4D, U+4F53, U+4F5C, U+4F8B, U+4FA7, U+4FDD, U+4FE1, U+5148, U+5165, U+5168, U+5171, U+5173, U+5185, U+518D, U+5199, U+51B3, U+51FA, U+5206, U+5217, U+521D, U+5230, U+5236, U+524D, U+52A8, U+533A, U+5373, U+5386, U+53D1, U+53E3, U+53EA, U+53EF-53F0, U+53F2, U+53F7, U+5404, U+5408, U+540C-540E, U+5411, U+548C, U+56DE, U+56FE, U+5728, U+5730, U+57FA, U+5916, U+591A, U+5934, U+5B57, U+5B83, U+5B9A, U+5BB9, U+5BF9, U+5C0F, U+5C31, U+5C4F, U+5C55, U+5DF1, U+5E03, U+5E76, U+5E8F, U+5EFA, U+5F00, U+5F15, U+5F52-5F53, U+5F55, U+5FD7, U+6001, U+606F, U+6210, U+6216, U+624B, U+628A, U+63A5, U+642D, U+6539, U+653E, U+6570, U+6587, U+65B0, U+65E5, U+65F6, U+660E, U+662F, U+66F4, U+6700, U+6709, U+671F, U+672C, U+6761, U+6765, U+677F, U+6784, U+67E5, U+6807, U+680F, U+6863, U+68C0, U+6A21, U+6B21, U+6B63-6B64, U+6BB5, U+6CD5, U+6D4F, U+6F14, U+70B9, U+7248, U+7406, U+7528, U+7684, U+76EE, U+770B, U+7740, U+7840, U+793A, U+7A84, U+7ACB, U+7AD9, U+7AE0, U+7B14, U+7B2C, U+7B7E, U+7BA1, U+7BC7, U+7CFB, U+7EC4, U+7ECD, U+7ED3, U+7F6E, U+8005, U+80FD, U+81EA, U+884C, U+8865, U+8868, U+8981, U+89C1, U+89C8, U+8BA4, U+8BB0, U+8BF4, U+8D70, U+8DDD, U+8FC7, U+8FD0, U+8FD9, U+8FDB, U+90E8, U+90FD, U+914D, U+91CC-91CD, U+957F, U+95F4, U+968F, U+96C6, U+9759, U+9762, U+9875, U+9879-987A, U+9898",
+      "unicodeRangeText": "U+4E00, U+4E09-4E0B, U+4E0D-4E0E, U+4E24, U+4E2A, U+4E3A-4E3B, U+4E48, U+4E5F, U+4E86, U+4E8B, U+4E8E, U+4E94, U+4E9B, U+4EC0, U+4ECB, U+4ECE, U+4EE3, U+4EE5, U+4EF6, U+4EFB, U+4F1A, U+4F4D, U+4F53, U+4F5C, U+4F8B, U+4FA7, U+4FDD, U+4FE1, U+5148, U+5165, U+5168, U+5171, U+5173, U+5185, U+518D, U+5199, U+51B3, U+51FA, U+5206, U+5217, U+521D, U+5230, U+5236, U+524D, U+52A8, U+533A, U+5373, U+5386, U+53D1, U+53E3, U+53EA, U+53EF-53F0, U+53F2, U+53F7, U+5404, U+5408, U+540C-540E, U+5411, U+548C, U+56DE, U+56FE, U+5728, U+5730, U+57FA, U+5916, U+591A, U+5934, U+5B57, U+5B83, U+5B9A, U+5BB9, U+5BF9, U+5C0F, U+5C31, U+5C4F, U+5C55, U+5DF1, U+5E03, U+5E76, U+5E8F, U+5EFA, U+5F00, U+5F15, U+5F52-5F53, U+5F55, U+5FD7, U+6001, U+606F, U+6210, U+6216, U+624B, U+628A, U+63A5, U+642D, U+6539, U+653E, U+6570, U+6587, U+65B0, U+65E5, U+65F6, U+660E, U+662F, U+66F4, U+6700, U+6709, U+671F, U+672C, U+6761, U+6765, U+677F, U+6784, U+67E5, U+6807, U+680F, U+6863, U+68C0, U+6A21, U+6B21, U+6B63-6B64, U+6BB5, U+6CD5, U+6D4F, U+6F14, U+70B9, U+7248, U+7406, U+7528, U+7684, U+76EE, U+770B, U+7740, U+7840, U+793A, U+7A84, U+7ACB, U+7AD9, U+7AE0, U+7B14, U+7B2C, U+7B7E, U+7BA1, U+7BC7, U+7CFB, U+7EC4, U+7ECD, U+7ED3, U+7F6E, U+8005, U+80FD, U+81EA, U+884C, U+8865, U+8868, U+8981, U+89C1, U+89C8, U+8BA4, U+8BB0, U+8BF4, U+8D70, U+8DDD, U+8FC7, U+8FD0, U+8FD9, U+8FDB, U+90E8, U+90FD, U+914D, U+91CC-91CD, U+957F, U+95F4, U+968F, U+96C6, U+9759, U+9762, U+9875, U+9879-987A, U+9898"
     },
     {
-      "id": "noto-serif-sc-600-display-02.7cc04edb",
+      "id": "noto-serif-sc-600-display-02.147a4047",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "display",
       "tier": "display",
       "dlc": false,
-      "file": "/fonts/base/noto-serif-sc-600-display-02.7cc04edb.woff2",
-      "filePath": "public/fonts/base/noto-serif-sc-600-display-02.7cc04edb.woff2",
-      "bytes": 34300,
-      "sha256": "7cc04edba5349fdd862ec7dff7052931ca18c902d6ae6dcc55f91e45357907cc",
-      "hash8": "7cc04edb",
-      "chars": 189,
+      "file": "/fonts/base/noto-serif-sc-600-display-02.147a4047.woff2",
+      "filePath": "public/fonts/base/noto-serif-sc-600-display-02.147a4047.woff2",
+      "bytes": 34532,
+      "sha256": "147a4047e6155563932f28ec750b926508425e53116b0493fb94a2b6b7549065",
+      "hash8": "147a4047",
+      "chars": 190,
       "ranges": [
         [
           19988,
@@ -109662,6 +109662,10 @@
           36824
         ],
         [
+          36890,
+          36890
+        ],
+        [
           36947,
           36947
         ],
@@ -109714,8 +109718,8 @@
           39640
         ]
       ],
-      "unicodeRange": "U+4E14, U+4E16, U+4E1A, U+4E1C, U+4E2D, U+4E49, U+4E4B, U+4E66, U+4E8C, U+4EA7, U+4EBA, U+4ED6, U+4EEC, U+4F46, U+4F55, U+4F60, U+4F7F, U+4FBF, U+4FEE, U+505A, U+50CF, U+513F, U+5149, U+514B, U+516C, U+5176, U+519B, U+51E0, U+5219, U+5229, U+522B, U+529B, U+52A0-52A1, U+5316, U+5341, U+5374, U+539F, U+53BB, U+53C8, U+53CA, U+53CD, U+53D7-53D8, U+53F8, U+542C, U+5458, U+547D, U+56DB, U+56E0, U+56FD, U+573A, U+58F0, U+5904, U+5927, U+5929-592A, U+5973, U+5979, U+597D, U+5982, U+5B50, U+5B66, U+5B89, U+5B9E, U+5BB6, U+5C06, U+5C11, U+5C14, U+5C71, U+5DE5, U+5DF2, U+5E02, U+5E38, U+5E73-5E74, U+5E94, U+5EA6, U+5F3A, U+5F62, U+5F88, U+5F97, U+5FB7, U+5FBD, U+5FC3, U+5FC5, U+601D, U+6027, U+603B, U+60C5, U+60F3, U+610F, U+611F, U+6211, U+6218, U+6240, U+624D, U+6253, U+62A5, U+62D6, U+62FD, U+6307, U+636E, U+63D0, U+653F, U+6559, U+65AF, U+65B9, U+65E0, U+65E9, U+6708, U+673A, U+6743, U+679C, U+6837, U+6982, U+6BD4, U+6C11, U+6C14, U+6C34, U+6CA1, U+6CBB, U+6D3B, U+6D77, U+6E90, U+70ED, U+7136, U+7269, U+7279, U+738B, U+73B0, U+751F, U+7531, U+7535, U+754C, U+767D, U+76F4, U+76F8, U+771F, U+773C, U+77E5, U+793E, U+795E, U+79CD, U+79D1, U+79FB, U+7A3F, U+7A7A, U+7B49, U+7B80, U+7D22, U+7ECF, U+7ED9, U+7EDF, U+7F8E, U+8001, U+800C, U+81F3, U+88AB, U+897F, U+89C6, U+89E3, U+8BA1-8BA2, U+8BAE, U+8BB8, U+8BBA, U+8BDD, U+8C61, U+8D44, U+8D77, U+8EAB, U+8FB9, U+8FBE, U+8FD1, U+8FD8, U+9053, U+90A3, U+91CF, U+91D1, U+95E8, U+95EE, U+961F, U+96BE, U+975E, U+9996, U+9A6C, U+9A8C, U+9AD8",
-      "unicodeRangeText": "U+4E14, U+4E16, U+4E1A, U+4E1C, U+4E2D, U+4E49, U+4E4B, U+4E66, U+4E8C, U+4EA7, U+4EBA, U+4ED6, U+4EEC, U+4F46, U+4F55, U+4F60, U+4F7F, U+4FBF, U+4FEE, U+505A, U+50CF, U+513F, U+5149, U+514B, U+516C, U+5176, U+519B, U+51E0, U+5219, U+5229, U+522B, U+529B, U+52A0-52A1, U+5316, U+5341, U+5374, U+539F, U+53BB, U+53C8, U+53CA, U+53CD, U+53D7-53D8, U+53F8, U+542C, U+5458, U+547D, U+56DB, U+56E0, U+56FD, U+573A, U+58F0, U+5904, U+5927, U+5929-592A, U+5973, U+5979, U+597D, U+5982, U+5B50, U+5B66, U+5B89, U+5B9E, U+5BB6, U+5C06, U+5C11, U+5C14, U+5C71, U+5DE5, U+5DF2, U+5E02, U+5E38, U+5E73-5E74, U+5E94, U+5EA6, U+5F3A, U+5F62, U+5F88, U+5F97, U+5FB7, U+5FBD, U+5FC3, U+5FC5, U+601D, U+6027, U+603B, U+60C5, U+60F3, U+610F, U+611F, U+6211, U+6218, U+6240, U+624D, U+6253, U+62A5, U+62D6, U+62FD, U+6307, U+636E, U+63D0, U+653F, U+6559, U+65AF, U+65B9, U+65E0, U+65E9, U+6708, U+673A, U+6743, U+679C, U+6837, U+6982, U+6BD4, U+6C11, U+6C14, U+6C34, U+6CA1, U+6CBB, U+6D3B, U+6D77, U+6E90, U+70ED, U+7136, U+7269, U+7279, U+738B, U+73B0, U+751F, U+7531, U+7535, U+754C, U+767D, U+76F4, U+76F8, U+771F, U+773C, U+77E5, U+793E, U+795E, U+79CD, U+79D1, U+79FB, U+7A3F, U+7A7A, U+7B49, U+7B80, U+7D22, U+7ECF, U+7ED9, U+7EDF, U+7F8E, U+8001, U+800C, U+81F3, U+88AB, U+897F, U+89C6, U+89E3, U+8BA1-8BA2, U+8BAE, U+8BB8, U+8BBA, U+8BDD, U+8C61, U+8D44, U+8D77, U+8EAB, U+8FB9, U+8FBE, U+8FD1, U+8FD8, U+9053, U+90A3, U+91CF, U+91D1, U+95E8, U+95EE, U+961F, U+96BE, U+975E, U+9996, U+9A6C, U+9A8C, U+9AD8"
+      "unicodeRange": "U+4E14, U+4E16, U+4E1A, U+4E1C, U+4E2D, U+4E49, U+4E4B, U+4E66, U+4E8C, U+4EA7, U+4EBA, U+4ED6, U+4EEC, U+4F46, U+4F55, U+4F60, U+4F7F, U+4FBF, U+4FEE, U+505A, U+50CF, U+513F, U+5149, U+514B, U+516C, U+5176, U+519B, U+51E0, U+5219, U+5229, U+522B, U+529B, U+52A0-52A1, U+5316, U+5341, U+5374, U+539F, U+53BB, U+53C8, U+53CA, U+53CD, U+53D7-53D8, U+53F8, U+542C, U+5458, U+547D, U+56DB, U+56E0, U+56FD, U+573A, U+58F0, U+5904, U+5927, U+5929-592A, U+5973, U+5979, U+597D, U+5982, U+5B50, U+5B66, U+5B89, U+5B9E, U+5BB6, U+5C06, U+5C11, U+5C14, U+5C71, U+5DE5, U+5DF2, U+5E02, U+5E38, U+5E73-5E74, U+5E94, U+5EA6, U+5F3A, U+5F62, U+5F88, U+5F97, U+5FB7, U+5FBD, U+5FC3, U+5FC5, U+601D, U+6027, U+603B, U+60C5, U+60F3, U+610F, U+611F, U+6211, U+6218, U+6240, U+624D, U+6253, U+62A5, U+62D6, U+62FD, U+6307, U+636E, U+63D0, U+653F, U+6559, U+65AF, U+65B9, U+65E0, U+65E9, U+6708, U+673A, U+6743, U+679C, U+6837, U+6982, U+6BD4, U+6C11, U+6C14, U+6C34, U+6CA1, U+6CBB, U+6D3B, U+6D77, U+6E90, U+70ED, U+7136, U+7269, U+7279, U+738B, U+73B0, U+751F, U+7531, U+7535, U+754C, U+767D, U+76F4, U+76F8, U+771F, U+773C, U+77E5, U+793E, U+795E, U+79CD, U+79D1, U+79FB, U+7A3F, U+7A7A, U+7B49, U+7B80, U+7D22, U+7ECF, U+7ED9, U+7EDF, U+7F8E, U+8001, U+800C, U+81F3, U+88AB, U+897F, U+89C6, U+89E3, U+8BA1-8BA2, U+8BAE, U+8BB8, U+8BBA, U+8BDD, U+8C61, U+8D44, U+8D77, U+8EAB, U+8FB9, U+8FBE, U+8FD1, U+8FD8, U+901A, U+9053, U+90A3, U+91CF, U+91D1, U+95E8, U+95EE, U+961F, U+96BE, U+975E, U+9996, U+9A6C, U+9A8C, U+9AD8",
+      "unicodeRangeText": "U+4E14, U+4E16, U+4E1A, U+4E1C, U+4E2D, U+4E49, U+4E4B, U+4E66, U+4E8C, U+4EA7, U+4EBA, U+4ED6, U+4EEC, U+4F46, U+4F55, U+4F60, U+4F7F, U+4FBF, U+4FEE, U+505A, U+50CF, U+513F, U+5149, U+514B, U+516C, U+5176, U+519B, U+51E0, U+5219, U+5229, U+522B, U+529B, U+52A0-52A1, U+5316, U+5341, U+5374, U+539F, U+53BB, U+53C8, U+53CA, U+53CD, U+53D7-53D8, U+53F8, U+542C, U+5458, U+547D, U+56DB, U+56E0, U+56FD, U+573A, U+58F0, U+5904, U+5927, U+5929-592A, U+5973, U+5979, U+597D, U+5982, U+5B50, U+5B66, U+5B89, U+5B9E, U+5BB6, U+5C06, U+5C11, U+5C14, U+5C71, U+5DE5, U+5DF2, U+5E02, U+5E38, U+5E73-5E74, U+5E94, U+5EA6, U+5F3A, U+5F62, U+5F88, U+5F97, U+5FB7, U+5FBD, U+5FC3, U+5FC5, U+601D, U+6027, U+603B, U+60C5, U+60F3, U+610F, U+611F, U+6211, U+6218, U+6240, U+624D, U+6253, U+62A5, U+62D6, U+62FD, U+6307, U+636E, U+63D0, U+653F, U+6559, U+65AF, U+65B9, U+65E0, U+65E9, U+6708, U+673A, U+6743, U+679C, U+6837, U+6982, U+6BD4, U+6C11, U+6C14, U+6C34, U+6CA1, U+6CBB, U+6D3B, U+6D77, U+6E90, U+70ED, U+7136, U+7269, U+7279, U+738B, U+73B0, U+751F, U+7531, U+7535, U+754C, U+767D, U+76F4, U+76F8, U+771F, U+773C, U+77E5, U+793E, U+795E, U+79CD, U+79D1, U+79FB, U+7A3F, U+7A7A, U+7B49, U+7B80, U+7D22, U+7ECF, U+7ED9, U+7EDF, U+7F8E, U+8001, U+800C, U+81F3, U+88AB, U+897F, U+89C6, U+89E3, U+8BA1-8BA2, U+8BAE, U+8BB8, U+8BBA, U+8BDD, U+8C61, U+8D44, U+8D77, U+8EAB, U+8FB9, U+8FBE, U+8FD1, U+8FD8, U+901A, U+9053, U+90A3, U+91CF, U+91D1, U+95E8, U+95EE, U+961F, U+96BE, U+975E, U+9996, U+9A6C, U+9A8C, U+9AD8"
     },
     {
       "id": "noto-serif-sc-600-dlc-01.6c92e40b",
@@ -110684,22 +110688,26 @@
       "unicodeRangeText": "U+5F0E-5F14, U+5F16-5F39, U+5F3B-5F51, U+5F54, U+5F56-5F61, U+5F63-5F87, U+5F89-5F96, U+5F98-5FB6, U+5FB8-5FBC, U+5FBE-5FC2, U+5FC4, U+5FC6-5FD6, U+5FD8-6000, U+6002-601C, U+601E-6026, U+6028-603A, U+603C-606E, U+6070-60C4, U+60C6-60F2, U+60F4-610E, U+6110-611E, U+6120-620F, U+6212-6215, U+6217, U+6219-623F, U+6241-624A, U+624C, U+624E-6252, U+6254-6289, U+628B-62A4, U+62A6-62D5, U+62D7-62FC, U+62FE-6306, U+6308-636D, U+636F-63A4, U+63A6-63CF, U+63D1-63E2"
     },
     {
-      "id": "noto-serif-sc-600-dlc-11.f97b9aba",
+      "id": "noto-serif-sc-600-dlc-11.59801846",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-11.f97b9aba.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-11.f97b9aba.woff2",
-      "bytes": 251920,
-      "sha256": "f97b9aba3e9a86181e9af5e487bfa3917799613ab5cec89f967a7f3d6a912aa5",
-      "hash8": "f97b9aba",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-11.59801846.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-11.59801846.woff2",
+      "bytes": 251796,
+      "sha256": "598018462f44c92ebe459ed873c67e702b13eb93420599fd7e2483da65e6debe",
+      "hash8": "59801846",
       "chars": 1199,
       "ranges": [
         [
           25571,
+          25644
+        ],
+        [
+          25646,
           25912
         ],
         [
@@ -110820,29 +110828,29 @@
         ],
         [
           26724,
-          26802
+          26803
         ]
       ],
-      "unicodeRange": "U+63E3-6538, U+653A-653D, U+6540-6558, U+655A-656F, U+6571-6586, U+6588-65AE, U+65B1-65B8, U+65BA-65DF, U+65E1-65E4, U+65E6-65E8, U+65EA-65F5, U+65F7-660D, U+660F-662E, U+6630-66F3, U+66F5-66FF, U+6701-6707, U+670A-671E, U+6720-672B, U+672D-6739, U+673B-6742, U+6744-6760, U+6762-6764, U+6766-677E, U+6780-6783, U+6785-679B, U+679D-67E4, U+67E6-6806, U+6808-680E, U+6810-6836, U+6838-6862, U+6864-68B2",
-      "unicodeRangeText": "U+63E3-6538, U+653A-653D, U+6540-6558, U+655A-656F, U+6571-6586, U+6588-65AE, U+65B1-65B8, U+65BA-65DF, U+65E1-65E4, U+65E6-65E8, U+65EA-65F5, U+65F7-660D, U+660F-662E, U+6630-66F3, U+66F5-66FF, U+6701-6707, U+670A-671E, U+6720-672B, U+672D-6739, U+673B-6742, U+6744-6760, U+6762-6764, U+6766-677E, U+6780-6783, U+6785-679B, U+679D-67E4, U+67E6-6806, U+6808-680E, U+6810-6836, U+6838-6862, U+6864-68B2"
+      "unicodeRange": "U+63E3-642C, U+642E-6538, U+653A-653D, U+6540-6558, U+655A-656F, U+6571-6586, U+6588-65AE, U+65B1-65B8, U+65BA-65DF, U+65E1-65E4, U+65E6-65E8, U+65EA-65F5, U+65F7-660D, U+660F-662E, U+6630-66F3, U+66F5-66FF, U+6701-6707, U+670A-671E, U+6720-672B, U+672D-6739, U+673B-6742, U+6744-6760, U+6762-6764, U+6766-677E, U+6780-6783, U+6785-679B, U+679D-67E4, U+67E6-6806, U+6808-680E, U+6810-6836, U+6838-6862, U+6864-68B3",
+      "unicodeRangeText": "U+63E3-642C, U+642E-6538, U+653A-653D, U+6540-6558, U+655A-656F, U+6571-6586, U+6588-65AE, U+65B1-65B8, U+65BA-65DF, U+65E1-65E4, U+65E6-65E8, U+65EA-65F5, U+65F7-660D, U+660F-662E, U+6630-66F3, U+66F5-66FF, U+6701-6707, U+670A-671E, U+6720-672B, U+672D-6739, U+673B-6742, U+6744-6760, U+6762-6764, U+6766-677E, U+6780-6783, U+6785-679B, U+679D-67E4, U+67E6-6806, U+6808-680E, U+6810-6836, U+6838-6862, U+6864-68B3"
     },
     {
-      "id": "noto-serif-sc-600-dlc-12.96aa80aa",
+      "id": "noto-serif-sc-600-dlc-12.b601e446",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-12.96aa80aa.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-12.96aa80aa.woff2",
-      "bytes": 272792,
-      "sha256": "96aa80aab69f00dac3af3f7e385bab5a3ae0a4037faced591251946afbeba87b",
-      "hash8": "96aa80aa",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-12.b601e446.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-12.b601e446.woff2",
+      "bytes": 272732,
+      "sha256": "b601e4463eb1c0e8072d96c15d4146aa076e3d06717d892da74a766d78e9e7fb",
+      "hash8": "b601e446",
       "chars": 1199,
       "ranges": [
         [
-          26803,
+          26804,
           26815
         ],
         [
@@ -110903,29 +110911,29 @@
         ],
         [
           27984,
-          28017
+          28018
         ]
       ],
-      "unicodeRange": "U+68B3-68BF, U+68C1-6981, U+6983-6A20, U+6A22-6B20, U+6B22-6B62, U+6B65-6BB4, U+6BB6-6BD3, U+6BD5-6C10, U+6C12-6C13, U+6C15-6C33, U+6C35-6CA0, U+6CA2-6CBA, U+6CBC-6CD4, U+6CD6-6D3A, U+6D3C-6D4E, U+6D50-6D71",
-      "unicodeRangeText": "U+68B3-68BF, U+68C1-6981, U+6983-6A20, U+6A22-6B20, U+6B22-6B62, U+6B65-6BB4, U+6BB6-6BD3, U+6BD5-6C10, U+6C12-6C13, U+6C15-6C33, U+6C35-6CA0, U+6CA2-6CBA, U+6CBC-6CD4, U+6CD6-6D3A, U+6D3C-6D4E, U+6D50-6D71"
+      "unicodeRange": "U+68B4-68BF, U+68C1-6981, U+6983-6A20, U+6A22-6B20, U+6B22-6B62, U+6B65-6BB4, U+6BB6-6BD3, U+6BD5-6C10, U+6C12-6C13, U+6C15-6C33, U+6C35-6CA0, U+6CA2-6CBA, U+6CBC-6CD4, U+6CD6-6D3A, U+6D3C-6D4E, U+6D50-6D72",
+      "unicodeRangeText": "U+68B4-68BF, U+68C1-6981, U+6983-6A20, U+6A22-6B20, U+6B22-6B62, U+6B65-6BB4, U+6BB6-6BD3, U+6BD5-6C10, U+6C12-6C13, U+6C15-6C33, U+6C35-6CA0, U+6CA2-6CBA, U+6CBC-6CD4, U+6CD6-6D3A, U+6D3C-6D4E, U+6D50-6D72"
     },
     {
-      "id": "noto-serif-sc-600-dlc-13.11b87795",
+      "id": "noto-serif-sc-600-dlc-13.b9e05089",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-13.11b87795.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-13.11b87795.woff2",
-      "bytes": 301220,
-      "sha256": "11b87795db52f402cb10ea6a23e899ab7563e4219d8e4d48224c0a8d9310e1ed",
-      "hash8": "11b87795",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-13.b9e05089.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-13.b9e05089.woff2",
+      "bytes": 301484,
+      "sha256": "b9e050899f2423faa97b151f0b8f64258ff966b108902dab5db98efbf12259ff",
+      "hash8": "b9e05089",
       "chars": 1199,
       "ranges": [
         [
-          28018,
+          28019,
           28022
         ],
         [
@@ -110950,29 +110958,29 @@
         ],
         [
           28983,
-          29222
+          29223
         ]
       ],
-      "unicodeRange": "U+6D72-6D76, U+6D78-6E8F, U+6E91-6F13, U+6F15-70B8, U+70BA-70EC, U+70EE-7135, U+7137-7226",
-      "unicodeRangeText": "U+6D72-6D76, U+6D78-6E8F, U+6E91-6F13, U+6F15-70B8, U+70BA-70EC, U+70EE-7135, U+7137-7226"
+      "unicodeRange": "U+6D73-6D76, U+6D78-6E8F, U+6E91-6F13, U+6F15-70B8, U+70BA-70EC, U+70EE-7135, U+7137-7227",
+      "unicodeRangeText": "U+6D73-6D76, U+6D78-6E8F, U+6E91-6F13, U+6F15-70B8, U+70BA-70EC, U+70EE-7135, U+7137-7227"
     },
     {
-      "id": "noto-serif-sc-600-dlc-14.8d3ea59b",
+      "id": "noto-serif-sc-600-dlc-14.142bd848",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-14.8d3ea59b.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-14.8d3ea59b.woff2",
-      "bytes": 255816,
-      "sha256": "8d3ea59b69e87caa04058369b5f8ba2782e840b45130b347711b52edabf0a2fd",
-      "hash8": "8d3ea59b",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-14.142bd848.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-14.142bd848.woff2",
+      "bytes": 255532,
+      "sha256": "142bd8481a9fa5cf812ab82fc49ad615f77288f91acec5c361c869db4f035b4b",
+      "hash8": "142bd848",
       "chars": 1199,
       "ranges": [
         [
-          29223,
+          29224,
           29255
         ],
         [
@@ -111025,29 +111033,29 @@
         ],
         [
           30341,
-          30434
+          30435
         ]
       ],
-      "unicodeRange": "U+7227-7247, U+7249-7268, U+726A-7278, U+727A-738A, U+738C-73AF, U+73B1-7405, U+7407-751E, U+7520-7527, U+7529-7530, U+7532-7534, U+7536-754B, U+754D-767C, U+767E-7683, U+7685-76E2",
-      "unicodeRangeText": "U+7227-7247, U+7249-7268, U+726A-7278, U+727A-738A, U+738C-73AF, U+73B1-7405, U+7407-751E, U+7520-7527, U+7529-7530, U+7532-7534, U+7536-754B, U+754D-767C, U+767E-7683, U+7685-76E2"
+      "unicodeRange": "U+7228-7247, U+7249-7268, U+726A-7278, U+727A-738A, U+738C-73AF, U+73B1-7405, U+7407-751E, U+7520-7527, U+7529-7530, U+7532-7534, U+7536-754B, U+754D-767C, U+767E-7683, U+7685-76E3",
+      "unicodeRangeText": "U+7228-7247, U+7249-7268, U+726A-7278, U+727A-738A, U+738C-73AF, U+73B1-7405, U+7407-751E, U+7520-7527, U+7529-7530, U+7532-7534, U+7536-754B, U+754D-767C, U+767E-7683, U+7685-76E3"
     },
     {
-      "id": "noto-serif-sc-600-dlc-15.0cd99c40",
+      "id": "noto-serif-sc-600-dlc-15.01522411",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-15.0cd99c40.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-15.0cd99c40.woff2",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-15.01522411.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-15.01522411.woff2",
       "bytes": 256976,
-      "sha256": "0cd99c40a11b141e2e3ce22b2206c990d6dc8830f2d2fe14f657c6737ff4f0fc",
-      "hash8": "0cd99c40",
+      "sha256": "01522411c084e1264c5eccc83ee2e263a2ca617a999490fe5265758001929b3b",
+      "hash8": "01522411",
       "chars": 1199,
       "ranges": [
         [
-          30435,
+          30436,
           30445
         ],
         [
@@ -111156,29 +111164,29 @@
         ],
         [
           31650,
-          31660
+          31661
         ]
       ],
-      "unicodeRange": "U+76E3-76ED, U+76EF-76F3, U+76F5-76F7, U+76F9-770A, U+770C-771E, U+7720-773B, U+773D-773F, U+7741-77E4, U+77E6-783F, U+7841-7939, U+793B-793D, U+793F-795D, U+795F-79CC, U+79CE-79D0, U+79D2-79FA, U+79FC-7A3E, U+7A40-7A79, U+7A7B-7A83, U+7A85-7ACA, U+7ACC-7AD8, U+7ADA-7ADF, U+7AE1-7B13, U+7B15-7B2B, U+7B2D-7B48, U+7B4A-7B7D, U+7B7F, U+7B81-7BA0, U+7BA2-7BAC",
-      "unicodeRangeText": "U+76E3-76ED, U+76EF-76F3, U+76F5-76F7, U+76F9-770A, U+770C-771E, U+7720-773B, U+773D-773F, U+7741-77E4, U+77E6-783F, U+7841-7939, U+793B-793D, U+793F-795D, U+795F-79CC, U+79CE-79D0, U+79D2-79FA, U+79FC-7A3E, U+7A40-7A79, U+7A7B-7A83, U+7A85-7ACA, U+7ACC-7AD8, U+7ADA-7ADF, U+7AE1-7B13, U+7B15-7B2B, U+7B2D-7B48, U+7B4A-7B7D, U+7B7F, U+7B81-7BA0, U+7BA2-7BAC"
+      "unicodeRange": "U+76E4-76ED, U+76EF-76F3, U+76F5-76F7, U+76F9-770A, U+770C-771E, U+7720-773B, U+773D-773F, U+7741-77E4, U+77E6-783F, U+7841-7939, U+793B-793D, U+793F-795D, U+795F-79CC, U+79CE-79D0, U+79D2-79FA, U+79FC-7A3E, U+7A40-7A79, U+7A7B-7A83, U+7A85-7ACA, U+7ACC-7AD8, U+7ADA-7ADF, U+7AE1-7B13, U+7B15-7B2B, U+7B2D-7B48, U+7B4A-7B7D, U+7B7F, U+7B81-7BA0, U+7BA2-7BAD",
+      "unicodeRangeText": "U+76E4-76ED, U+76EF-76F3, U+76F5-76F7, U+76F9-770A, U+770C-771E, U+7720-773B, U+773D-773F, U+7741-77E4, U+77E6-783F, U+7841-7939, U+793B-793D, U+793F-795D, U+795F-79CC, U+79CE-79D0, U+79D2-79FA, U+79FC-7A3E, U+7A40-7A79, U+7A7B-7A83, U+7A85-7ACA, U+7ACC-7AD8, U+7ADA-7ADF, U+7AE1-7B13, U+7B15-7B2B, U+7B2D-7B48, U+7B4A-7B7D, U+7B7F, U+7B81-7BA0, U+7BA2-7BAD"
     },
     {
-      "id": "noto-serif-sc-600-dlc-16.d26e6816",
+      "id": "noto-serif-sc-600-dlc-16.4754b027",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-16.d26e6816.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-16.d26e6816.woff2",
-      "bytes": 315216,
-      "sha256": "d26e6816228467773371a6036b270974053ada2fdc9f537ba8c49bbdd19d2122",
-      "hash8": "d26e6816",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-16.4754b027.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-16.4754b027.woff2",
+      "bytes": 315228,
+      "sha256": "4754b02756fbe6805fa5837d17b2e1f85ccf9b67845baa398fb1f5b40afd1b96",
+      "hash8": "4754b027",
       "chars": 1199,
       "ranges": [
         [
-          31661,
+          31662,
           31686
         ],
         [
@@ -111235,29 +111243,29 @@
         ],
         [
           32781,
-          32873
+          32874
         ]
       ],
-      "unicodeRange": "U+7BAD-7BC6, U+7BC8-7CFA, U+7CFC-7D21, U+7D23-7EC3, U+7EC5-7ECC, U+7ECE, U+7ED0-7ED2, U+7ED4-7ED8, U+7EDA-7EDE, U+7EE0-7F6D, U+7F6F-7F8D, U+7F8F-8000, U+8002-8004, U+8006-800B, U+800D-8069",
-      "unicodeRangeText": "U+7BAD-7BC6, U+7BC8-7CFA, U+7CFC-7D21, U+7D23-7EC3, U+7EC5-7ECC, U+7ECE, U+7ED0-7ED2, U+7ED4-7ED8, U+7EDA-7EDE, U+7EE0-7F6D, U+7F6F-7F8D, U+7F8F-8000, U+8002-8004, U+8006-800B, U+800D-8069"
+      "unicodeRange": "U+7BAE-7BC6, U+7BC8-7CFA, U+7CFC-7D21, U+7D23-7EC3, U+7EC5-7ECC, U+7ECE, U+7ED0-7ED2, U+7ED4-7ED8, U+7EDA-7EDE, U+7EE0-7F6D, U+7F6F-7F8D, U+7F8F-8000, U+8002-8004, U+8006-800B, U+800D-806A",
+      "unicodeRangeText": "U+7BAE-7BC6, U+7BC8-7CFA, U+7CFC-7D21, U+7D23-7EC3, U+7EC5-7ECC, U+7ECE, U+7ED0-7ED2, U+7ED4-7ED8, U+7EDA-7EDE, U+7EE0-7F6D, U+7F6F-7F8D, U+7F8F-8000, U+8002-8004, U+8006-800B, U+800D-806A"
     },
     {
-      "id": "noto-serif-sc-600-dlc-17.ee0f84fa",
+      "id": "noto-serif-sc-600-dlc-17.c92f4b3a",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-17.ee0f84fa.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-17.ee0f84fa.woff2",
-      "bytes": 240048,
-      "sha256": "ee0f84fa6c541886ccd7701d2bfe5af9f25da0eb05ac028e648081fa4ea8000e",
-      "hash8": "ee0f84fa",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-17.c92f4b3a.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-17.c92f4b3a.woff2",
+      "bytes": 240208,
+      "sha256": "c92f4b3a2af1ff5f9056ddc825c50e868f081792fb34d28fe958168181652c8d",
+      "hash8": "c92f4b3a",
       "chars": 1199,
       "ranges": [
         [
-          32874,
+          32875,
           33020
         ],
         [
@@ -111270,29 +111278,29 @@
         ],
         [
           33268,
-          34075
+          34076
         ]
       ],
-      "unicodeRange": "U+806A-80FC, U+80FE-81E9, U+81EB-81F2, U+81F4-851B",
-      "unicodeRangeText": "U+806A-80FC, U+80FE-81E9, U+81EB-81F2, U+81F4-851B"
+      "unicodeRange": "U+806B-80FC, U+80FE-81E9, U+81EB-81F2, U+81F4-851C",
+      "unicodeRangeText": "U+806B-80FC, U+80FE-81E9, U+81EB-81F2, U+81F4-851C"
     },
     {
-      "id": "noto-serif-sc-600-dlc-18.0c747427",
+      "id": "noto-serif-sc-600-dlc-18.aa853bd9",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-18.0c747427.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-18.0c747427.woff2",
-      "bytes": 299536,
-      "sha256": "0c747427050aa8e0c576c573490446c7d20dca7f4003fffc7bea374e059ab5a7",
-      "hash8": "0c747427",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-18.aa853bd9.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-18.aa853bd9.woff2",
+      "bytes": 299680,
+      "sha256": "aa853bd96a8e53cc34e68eb2a3e41575626a01d26d473b71b7c30cb6d186b9c6",
+      "hash8": "aa853bd9",
       "chars": 1199,
       "ranges": [
         [
-          34076,
+          34077,
           34891
         ],
         [
@@ -111329,29 +111337,29 @@
         ],
         [
           35273,
-          35283
+          35284
         ]
       ],
-      "unicodeRange": "U+851C-884B, U+884D-8864, U+8866-8867, U+8869-88AA, U+88AC-897E, U+8980, U+8982-89C0, U+89C2-89C5, U+89C7, U+89C9-89D3",
-      "unicodeRangeText": "U+851C-884B, U+884D-8864, U+8866-8867, U+8869-88AA, U+88AC-897E, U+8980, U+8982-89C0, U+89C2-89C5, U+89C7, U+89C9-89D3"
+      "unicodeRange": "U+851D-884B, U+884D-8864, U+8866-8867, U+8869-88AA, U+88AC-897E, U+8980, U+8982-89C0, U+89C2-89C5, U+89C7, U+89C9-89D4",
+      "unicodeRangeText": "U+851D-884B, U+884D-8864, U+8866-8867, U+8869-88AA, U+88AC-897E, U+8980, U+8982-89C0, U+89C2-89C5, U+89C7, U+89C9-89D4"
     },
     {
-      "id": "noto-serif-sc-600-dlc-19.034ae646",
+      "id": "noto-serif-sc-600-dlc-19.968f5d38",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-19.034ae646.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-19.034ae646.woff2",
-      "bytes": 256664,
-      "sha256": "034ae6465c9631b8b881fe0665ea1b72dc174dbdb6522072fadb11673f78b74e",
-      "hash8": "034ae646",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-19.968f5d38.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-19.968f5d38.woff2",
+      "bytes": 256860,
+      "sha256": "968f5d384eaaa51b52606315cc2ac48cafaad76b8c7a364627d6384595d34dd4",
+      "hash8": "968f5d38",
       "chars": 1199,
       "ranges": [
         [
-          35284,
+          35285,
           35298
         ],
         [
@@ -111408,29 +111416,29 @@
         ],
         [
           36318,
-          36497
+          36498
         ]
       ],
-      "unicodeRange": "U+89D4-89E2, U+89E4-8BA0, U+8BA3, U+8BA5-8BAD, U+8BAF, U+8BB1-8BB7, U+8BB9, U+8BBB-8BDC, U+8BDE-8BF3, U+8BF5-8C60, U+8C62-8D43, U+8D45-8D6F, U+8D71-8D76, U+8D78-8DDC, U+8DDE-8E91",
-      "unicodeRangeText": "U+89D4-89E2, U+89E4-8BA0, U+8BA3, U+8BA5-8BAD, U+8BAF, U+8BB1-8BB7, U+8BB9, U+8BBB-8BDC, U+8BDE-8BF3, U+8BF5-8C60, U+8C62-8D43, U+8D45-8D6F, U+8D71-8D76, U+8D78-8DDC, U+8DDE-8E91"
+      "unicodeRange": "U+89D5-89E2, U+89E4-8BA0, U+8BA3, U+8BA5-8BAD, U+8BAF, U+8BB1-8BB7, U+8BB9, U+8BBB-8BDC, U+8BDE-8BF3, U+8BF5-8C60, U+8C62-8D43, U+8D45-8D6F, U+8D71-8D76, U+8D78-8DDC, U+8DDE-8E92",
+      "unicodeRangeText": "U+89D5-89E2, U+89E4-8BA0, U+8BA3, U+8BA5-8BAD, U+8BAF, U+8BB1-8BB7, U+8BB9, U+8BBB-8BDC, U+8BDE-8BF3, U+8BF5-8C60, U+8C62-8D43, U+8D45-8D6F, U+8D71-8D76, U+8D78-8DDC, U+8DDE-8E92"
     },
     {
-      "id": "noto-serif-sc-600-dlc-20.2e3905db",
+      "id": "noto-serif-sc-600-dlc-20.91ebda46",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-20.2e3905db.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-20.2e3905db.woff2",
-      "bytes": 259852,
-      "sha256": "2e3905db15deeb92055b57b4a693eb33cf5b7a59aeb59cec47ac30405c4c0a00",
-      "hash8": "2e3905db",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-20.91ebda46.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-20.91ebda46.woff2",
+      "bytes": 259600,
+      "sha256": "91ebda46d6186578696c5219c7464a12b7c3cb7f25e974b92fe42a1a554e2075",
+      "hash8": "91ebda46",
       "chars": 1199,
       "ranges": [
         [
-          36498,
+          36499,
           36522
         ],
         [
@@ -111495,29 +111503,29 @@
         ],
         [
           37330,
-          37715
+          37716
         ]
       ],
-      "unicodeRange": "U+8E92-8EAA, U+8EAC-8FB8, U+8FBA-8FBD, U+8FBF-8FC6, U+8FC8-8FCF, U+8FD2-8FD7, U+8FDA, U+8FDC-9019, U+901B-9052, U+9054-90A2, U+90A4-90E7, U+90E9-90FC, U+90FE-914C, U+914E-91CB, U+91CE, U+91D0, U+91D2-9353",
-      "unicodeRangeText": "U+8E92-8EAA, U+8EAC-8FB8, U+8FBA-8FBD, U+8FBF-8FC6, U+8FC8-8FCF, U+8FD2-8FD7, U+8FDA, U+8FDC-9019, U+901B-9052, U+9054-90A2, U+90A4-90E7, U+90E9-90FC, U+90FE-914C, U+914E-91CB, U+91CE, U+91D0, U+91D2-9353"
+      "unicodeRange": "U+8E93-8EAA, U+8EAC-8FB8, U+8FBA-8FBD, U+8FBF-8FC6, U+8FC8-8FCF, U+8FD2-8FD7, U+8FDA, U+8FDC-9019, U+901B-9052, U+9054-90A2, U+90A4-90E7, U+90E9-90FC, U+90FE-914C, U+914E-91CB, U+91CE, U+91D0, U+91D2-9354",
+      "unicodeRangeText": "U+8E93-8EAA, U+8EAC-8FB8, U+8FBA-8FBD, U+8FBF-8FC6, U+8FC8-8FCF, U+8FD2-8FD7, U+8FDA, U+8FDC-9019, U+901B-9052, U+9054-90A2, U+90A4-90E7, U+90E9-90FC, U+90FE-914C, U+914E-91CB, U+91CE, U+91D0, U+91D2-9354"
     },
     {
-      "id": "noto-serif-sc-600-dlc-21.a06e6711",
+      "id": "noto-serif-sc-600-dlc-21.a5cce5c1",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-21.a06e6711.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-21.a06e6711.woff2",
-      "bytes": 288108,
-      "sha256": "a06e67116c500e0d203fbcb8c271696135dcfcaf2c5be39ffbe35be8f1c8fc82",
-      "hash8": "a06e6711",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-21.a5cce5c1.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-21.a5cce5c1.woff2",
+      "bytes": 288048,
+      "sha256": "a5cce5c136cbd7118f882c382d00963f48942be6b6519b44730a524b65c91c22",
+      "hash8": "a5cce5c1",
       "chars": 1199,
       "ranges": [
         [
-          37716,
+          37717,
           38270
         ],
         [
@@ -111562,29 +111570,29 @@
         ],
         [
           38755,
-          38925
+          38926
         ]
       ],
-      "unicodeRange": "U+9354-957E, U+9580-95E7, U+95E9-95ED, U+95EF-95F3, U+95F5-961E, U+9620-968E, U+9690-96BD, U+96BF-96C5, U+96C7-9758, U+975A-975D, U+975F-9761, U+9763-980D",
-      "unicodeRangeText": "U+9354-957E, U+9580-95E7, U+95E9-95ED, U+95EF-95F3, U+95F5-961E, U+9620-968E, U+9690-96BD, U+96BF-96C5, U+96C7-9758, U+975A-975D, U+975F-9761, U+9763-980D"
+      "unicodeRange": "U+9355-957E, U+9580-95E7, U+95E9-95ED, U+95EF-95F3, U+95F5-961E, U+9620-968E, U+9690-96BD, U+96BF-96C5, U+96C7-9758, U+975A-975D, U+975F-9761, U+9763-980E",
+      "unicodeRangeText": "U+9355-957E, U+9580-95E7, U+95E9-95ED, U+95EF-95F3, U+95F5-961E, U+9620-968E, U+9690-96BD, U+96BF-96C5, U+96C7-9758, U+975A-975D, U+975F-9761, U+9763-980E"
     },
     {
-      "id": "noto-serif-sc-600-dlc-22.055b2677",
+      "id": "noto-serif-sc-600-dlc-22.adcf25a9",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-22.055b2677.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-22.055b2677.woff2",
-      "bytes": 313332,
-      "sha256": "055b26773d77e1569642ef7bf348fac0e7ff3d29ebc01acd024055b98db34146",
-      "hash8": "055b2677",
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-22.adcf25a9.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-22.adcf25a9.woff2",
+      "bytes": 313736,
+      "sha256": "adcf25a9b02afe06abf65f08809f3f31cd0c061c4352a53641013e92eb866810",
+      "hash8": "adcf25a9",
       "chars": 1199,
       "ranges": [
         [
-          38926,
+          38927,
           39028
         ],
         [
@@ -111613,29 +111621,29 @@
         ],
         [
           39641,
-          40132
+          40133
         ]
       ],
-      "unicodeRange": "U+980E-9874, U+9876-9878, U+987B-9897, U+9899-9995, U+9997-9A6B, U+9A6D-9A8B, U+9A8D-9AD7, U+9AD9-9CC4",
-      "unicodeRangeText": "U+980E-9874, U+9876-9878, U+987B-9897, U+9899-9995, U+9997-9A6B, U+9A6D-9A8B, U+9A8D-9AD7, U+9AD9-9CC4"
+      "unicodeRange": "U+980F-9874, U+9876-9878, U+987B-9897, U+9899-9995, U+9997-9A6B, U+9A6D-9A8B, U+9A8D-9AD7, U+9AD9-9CC5",
+      "unicodeRangeText": "U+980F-9874, U+9876-9878, U+987B-9897, U+9899-9995, U+9997-9A6B, U+9A6D-9A8B, U+9A8D-9AD7, U+9AD9-9CC5"
     },
     {
-      "id": "noto-serif-sc-600-dlc-23.018113c8",
+      "id": "noto-serif-sc-600-dlc-23.b228c6e8",
       "fontId": "noto-serif-sc",
       "family": "Noto Serif SC",
       "weight": 600,
       "role": "dlc",
       "tier": "dlc",
       "dlc": true,
-      "file": "/fonts/dlc/noto-serif-sc-600-dlc-23.018113c8.woff2",
-      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-23.018113c8.woff2",
-      "bytes": 307216,
-      "sha256": "018113c823d463f56949150aeb30402ac1f9ab2ff7d3327a697d7e1d63bc2c8a",
-      "hash8": "018113c8",
-      "chars": 1181,
+      "file": "/fonts/dlc/noto-serif-sc-600-dlc-23.b228c6e8.woff2",
+      "filePath": "public/fonts/dlc/noto-serif-sc-600-dlc-23.b228c6e8.woff2",
+      "bytes": 306904,
+      "sha256": "b228c6e80817ca7f725b69b0e827ac94a8fe768a417458da5c1fd4dc29381982",
+      "hash8": "b228c6e8",
+      "chars": 1180,
       "ranges": [
         [
-          40133,
+          40134,
           40959
         ],
         [
@@ -112687,8 +112695,8 @@
           194848
         ]
       ],
-      "unicodeRange": "U+9CC5-9FFF, U+F901-F903, U+F905-F906, U+F90A-F90C, U+F915-F91A, U+F91D-F91F, U+F92C-F92D, U+F92F, U+F931-F935, U+F937, U+F939-F93A, U+F943, U+F947-F948, U+F94A, U+F94E, U+F952-F953, U+F95E, U+F962-F968, U+F96E, U+F972-F974, U+F976, U+F979-F97B, U+F97E-F980, U+F984-F985, U+F98A-F98C, U+F98E, U+F991, U+F993, U+F995, U+F998, U+F99B-F99C, U+F99E-F99F, U+F9A5, U+F9AE, U+F9B5, U+F9B7-F9B8, U+F9BA-F9BB, U+F9BD-F9BE, U+F9C0, U+F9C5-F9C6, U+F9D0, U+F9D8-F9DA, U+F9DC-F9E4, U+F9E7, U+F9E9, U+F9F1, U+F9F4-F9F5, U+F9FA-F9FB, U+F9FD, U+F9FF, U+FA02, U+FA05-FA08, U+FA0A, U+FA0C-FA0F, U+FA11, U+FA13-FA14, U+FA18, U+FA1F-FA21, U+FA23-FA24, U+FA27-FA29, U+FA2F, U+FA33-FA35, U+FA37-FA38, U+FA3A, U+FA47, U+FA49, U+FA4B, U+FA5C-FA5E, U+20087, U+20089, U+200CC, U+20164, U+20628, U+20676, U+20CD0, U+2139A, U+21413, U+215D7, U+2298F, U+235CB, U+23C97-23C98, U+23E23, U+241FE, U+2420E, U+248E9, U+249DB, U+24A01, U+24A7D, U+24AC9, U+25532, U+25562, U+255A8, U+25ED7, U+26221, U+2648D, U+26676, U+2677C, U+26951, U+26B5C, U+26C21, U+278B2, U+27EAF, U+27FF9, U+28408, U+28678, U+28695, U+287E0, U+28B49, U+28C47, U+28C4F, U+28C51, U+28C54, U+28E0F, U+28E99, U+2967F, U+29810, U+29F7E, U+29F83, U+29F8C, U+2A7DD, U+2A8FB, U+2A917, U+2AA30, U+2AA36, U+2AA58, U+2AFA2, U+2B127-2B128, U+2B137-2B138, U+2B1ED, U+2B300, U+2B363, U+2B36F, U+2B372, U+2B37D, U+2B404, U+2B410, U+2B413, U+2B461, U+2B4E7, U+2B4EF, U+2B4F6, U+2B4F9, U+2B50D-2B50E, U+2B536, U+2B5AE-2B5AF, U+2B5B3, U+2B5E7, U+2B5F4, U+2B61C-2B61D, U+2B626-2B628, U+2B62A, U+2B62C, U+2B695-2B696, U+2B6AD, U+2B6ED, U+2B7A9, U+2B7C5, U+2B7E6, U+2B7F9, U+2B7FC, U+2B806, U+2B80A, U+2B81C, U+2B8B8, U+2BAC7, U+2BB5F, U+2BB62, U+2BB7C, U+2BB83, U+2BC1B, U+2BD77, U+2BD87, U+2BDF7, U+2BE29, U+2C029-2C02A, U+2C0A9, U+2C0CA, U+2C1D5, U+2C1D9, U+2C1F9, U+2C27C, U+2C288, U+2C2A4, U+2C317, U+2C35B, U+2C361, U+2C364, U+2C488, U+2C494, U+2C497, U+2C542, U+2C613, U+2C618, U+2C621, U+2C629, U+2C62B-2C62D, U+2C62F, U+2C642, U+2C64A-2C64B, U+2C72C, U+2C72F, U+2C79F, U+2C7C1, U+2C7FD, U+2C8D9, U+2C8DE, U+2C8E1, U+2C8F3, U+2C907, U+2C90A, U+2C91D, U+2CA02, U+2CA0E, U+2CA7D, U+2CAA9, U+2CB29, U+2CB2D-2CB2E, U+2CB31, U+2CB38-2CB39, U+2CB3B, U+2CB3F, U+2CB41, U+2CB4A, U+2CB4E, U+2CB5A-2CB5B, U+2CB64, U+2CB69, U+2CB6C, U+2CB6F, U+2CB73, U+2CB76, U+2CB78, U+2CB7C, U+2CBB1, U+2CBBF-2CBC0, U+2CBCE, U+2CC56, U+2CC5F, U+2CCF5-2CCF6, U+2CCFD, U+2CCFF, U+2CD02-2CD03, U+2CD0A, U+2CD8B, U+2CD8D, U+2CD8F-2CD90, U+2CD9F-2CDA0, U+2CDA8, U+2CDAD-2CDAE, U+2CDD5, U+2CE18, U+2CE1A, U+2CE23, U+2CE26, U+2CE2A, U+2CE7C, U+2CE88, U+2CE93, U+2D544, U+2F878, U+2F884, U+2F8B6, U+2F920",
-      "unicodeRangeText": "U+9CC5-9FFF, U+F901-F903, U+F905-F906, U+F90A-F90C, U+F915-F91A, U+F91D-F91F, U+F92C-F92D, U+F92F, U+F931-F935, U+F937, U+F939-F93A, U+F943, U+F947-F948, U+F94A, U+F94E, U+F952-F953, U+F95E, U+F962-F968, U+F96E, U+F972-F974, U+F976, U+F979-F97B, U+F97E-F980, U+F984-F985, U+F98A-F98C, U+F98E, U+F991, U+F993, U+F995, U+F998, U+F99B-F99C, U+F99E-F99F, U+F9A5, U+F9AE, U+F9B5, U+F9B7-F9B8, U+F9BA-F9BB, U+F9BD-F9BE, U+F9C0, U+F9C5-F9C6, U+F9D0, U+F9D8-F9DA, U+F9DC-F9E4, U+F9E7, U+F9E9, U+F9F1, U+F9F4-F9F5, U+F9FA-F9FB, U+F9FD, U+F9FF, U+FA02, U+FA05-FA08, U+FA0A, U+FA0C-FA0F, U+FA11, U+FA13-FA14, U+FA18, U+FA1F-FA21, U+FA23-FA24, U+FA27-FA29, U+FA2F, U+FA33-FA35, U+FA37-FA38, U+FA3A, U+FA47, U+FA49, U+FA4B, U+FA5C-FA5E, U+20087, U+20089, U+200CC, U+20164, U+20628, U+20676, U+20CD0, U+2139A, U+21413, U+215D7, U+2298F, U+235CB, U+23C97-23C98, U+23E23, U+241FE, U+2420E, U+248E9, U+249DB, U+24A01, U+24A7D, U+24AC9, U+25532, U+25562, U+255A8, U+25ED7, U+26221, U+2648D, U+26676, U+2677C, U+26951, U+26B5C, U+26C21, U+278B2, U+27EAF, U+27FF9, U+28408, U+28678, U+28695, U+287E0, U+28B49, U+28C47, U+28C4F, U+28C51, U+28C54, U+28E0F, U+28E99, U+2967F, U+29810, U+29F7E, U+29F83, U+29F8C, U+2A7DD, U+2A8FB, U+2A917, U+2AA30, U+2AA36, U+2AA58, U+2AFA2, U+2B127-2B128, U+2B137-2B138, U+2B1ED, U+2B300, U+2B363, U+2B36F, U+2B372, U+2B37D, U+2B404, U+2B410, U+2B413, U+2B461, U+2B4E7, U+2B4EF, U+2B4F6, U+2B4F9, U+2B50D-2B50E, U+2B536, U+2B5AE-2B5AF, U+2B5B3, U+2B5E7, U+2B5F4, U+2B61C-2B61D, U+2B626-2B628, U+2B62A, U+2B62C, U+2B695-2B696, U+2B6AD, U+2B6ED, U+2B7A9, U+2B7C5, U+2B7E6, U+2B7F9, U+2B7FC, U+2B806, U+2B80A, U+2B81C, U+2B8B8, U+2BAC7, U+2BB5F, U+2BB62, U+2BB7C, U+2BB83, U+2BC1B, U+2BD77, U+2BD87, U+2BDF7, U+2BE29, U+2C029-2C02A, U+2C0A9, U+2C0CA, U+2C1D5, U+2C1D9, U+2C1F9, U+2C27C, U+2C288, U+2C2A4, U+2C317, U+2C35B, U+2C361, U+2C364, U+2C488, U+2C494, U+2C497, U+2C542, U+2C613, U+2C618, U+2C621, U+2C629, U+2C62B-2C62D, U+2C62F, U+2C642, U+2C64A-2C64B, U+2C72C, U+2C72F, U+2C79F, U+2C7C1, U+2C7FD, U+2C8D9, U+2C8DE, U+2C8E1, U+2C8F3, U+2C907, U+2C90A, U+2C91D, U+2CA02, U+2CA0E, U+2CA7D, U+2CAA9, U+2CB29, U+2CB2D-2CB2E, U+2CB31, U+2CB38-2CB39, U+2CB3B, U+2CB3F, U+2CB41, U+2CB4A, U+2CB4E, U+2CB5A-2CB5B, U+2CB64, U+2CB69, U+2CB6C, U+2CB6F, U+2CB73, U+2CB76, U+2CB78, U+2CB7C, U+2CBB1, U+2CBBF-2CBC0, U+2CBCE, U+2CC56, U+2CC5F, U+2CCF5-2CCF6, U+2CCFD, U+2CCFF, U+2CD02-2CD03, U+2CD0A, U+2CD8B, U+2CD8D, U+2CD8F-2CD90, U+2CD9F-2CDA0, U+2CDA8, U+2CDAD-2CDAE, U+2CDD5, U+2CE18, U+2CE1A, U+2CE23, U+2CE26, U+2CE2A, U+2CE7C, U+2CE88, U+2CE93, U+2D544, U+2F878, U+2F884, U+2F8B6, U+2F920"
+      "unicodeRange": "U+9CC6-9FFF, U+F901-F903, U+F905-F906, U+F90A-F90C, U+F915-F91A, U+F91D-F91F, U+F92C-F92D, U+F92F, U+F931-F935, U+F937, U+F939-F93A, U+F943, U+F947-F948, U+F94A, U+F94E, U+F952-F953, U+F95E, U+F962-F968, U+F96E, U+F972-F974, U+F976, U+F979-F97B, U+F97E-F980, U+F984-F985, U+F98A-F98C, U+F98E, U+F991, U+F993, U+F995, U+F998, U+F99B-F99C, U+F99E-F99F, U+F9A5, U+F9AE, U+F9B5, U+F9B7-F9B8, U+F9BA-F9BB, U+F9BD-F9BE, U+F9C0, U+F9C5-F9C6, U+F9D0, U+F9D8-F9DA, U+F9DC-F9E4, U+F9E7, U+F9E9, U+F9F1, U+F9F4-F9F5, U+F9FA-F9FB, U+F9FD, U+F9FF, U+FA02, U+FA05-FA08, U+FA0A, U+FA0C-FA0F, U+FA11, U+FA13-FA14, U+FA18, U+FA1F-FA21, U+FA23-FA24, U+FA27-FA29, U+FA2F, U+FA33-FA35, U+FA37-FA38, U+FA3A, U+FA47, U+FA49, U+FA4B, U+FA5C-FA5E, U+20087, U+20089, U+200CC, U+20164, U+20628, U+20676, U+20CD0, U+2139A, U+21413, U+215D7, U+2298F, U+235CB, U+23C97-23C98, U+23E23, U+241FE, U+2420E, U+248E9, U+249DB, U+24A01, U+24A7D, U+24AC9, U+25532, U+25562, U+255A8, U+25ED7, U+26221, U+2648D, U+26676, U+2677C, U+26951, U+26B5C, U+26C21, U+278B2, U+27EAF, U+27FF9, U+28408, U+28678, U+28695, U+287E0, U+28B49, U+28C47, U+28C4F, U+28C51, U+28C54, U+28E0F, U+28E99, U+2967F, U+29810, U+29F7E, U+29F83, U+29F8C, U+2A7DD, U+2A8FB, U+2A917, U+2AA30, U+2AA36, U+2AA58, U+2AFA2, U+2B127-2B128, U+2B137-2B138, U+2B1ED, U+2B300, U+2B363, U+2B36F, U+2B372, U+2B37D, U+2B404, U+2B410, U+2B413, U+2B461, U+2B4E7, U+2B4EF, U+2B4F6, U+2B4F9, U+2B50D-2B50E, U+2B536, U+2B5AE-2B5AF, U+2B5B3, U+2B5E7, U+2B5F4, U+2B61C-2B61D, U+2B626-2B628, U+2B62A, U+2B62C, U+2B695-2B696, U+2B6AD, U+2B6ED, U+2B7A9, U+2B7C5, U+2B7E6, U+2B7F9, U+2B7FC, U+2B806, U+2B80A, U+2B81C, U+2B8B8, U+2BAC7, U+2BB5F, U+2BB62, U+2BB7C, U+2BB83, U+2BC1B, U+2BD77, U+2BD87, U+2BDF7, U+2BE29, U+2C029-2C02A, U+2C0A9, U+2C0CA, U+2C1D5, U+2C1D9, U+2C1F9, U+2C27C, U+2C288, U+2C2A4, U+2C317, U+2C35B, U+2C361, U+2C364, U+2C488, U+2C494, U+2C497, U+2C542, U+2C613, U+2C618, U+2C621, U+2C629, U+2C62B-2C62D, U+2C62F, U+2C642, U+2C64A-2C64B, U+2C72C, U+2C72F, U+2C79F, U+2C7C1, U+2C7FD, U+2C8D9, U+2C8DE, U+2C8E1, U+2C8F3, U+2C907, U+2C90A, U+2C91D, U+2CA02, U+2CA0E, U+2CA7D, U+2CAA9, U+2CB29, U+2CB2D-2CB2E, U+2CB31, U+2CB38-2CB39, U+2CB3B, U+2CB3F, U+2CB41, U+2CB4A, U+2CB4E, U+2CB5A-2CB5B, U+2CB64, U+2CB69, U+2CB6C, U+2CB6F, U+2CB73, U+2CB76, U+2CB78, U+2CB7C, U+2CBB1, U+2CBBF-2CBC0, U+2CBCE, U+2CC56, U+2CC5F, U+2CCF5-2CCF6, U+2CCFD, U+2CCFF, U+2CD02-2CD03, U+2CD0A, U+2CD8B, U+2CD8D, U+2CD8F-2CD90, U+2CD9F-2CDA0, U+2CDA8, U+2CDAD-2CDAE, U+2CDD5, U+2CE18, U+2CE1A, U+2CE23, U+2CE26, U+2CE2A, U+2CE7C, U+2CE88, U+2CE93, U+2D544, U+2F878, U+2F884, U+2F8B6, U+2F920",
+      "unicodeRangeText": "U+9CC6-9FFF, U+F901-F903, U+F905-F906, U+F90A-F90C, U+F915-F91A, U+F91D-F91F, U+F92C-F92D, U+F92F, U+F931-F935, U+F937, U+F939-F93A, U+F943, U+F947-F948, U+F94A, U+F94E, U+F952-F953, U+F95E, U+F962-F968, U+F96E, U+F972-F974, U+F976, U+F979-F97B, U+F97E-F980, U+F984-F985, U+F98A-F98C, U+F98E, U+F991, U+F993, U+F995, U+F998, U+F99B-F99C, U+F99E-F99F, U+F9A5, U+F9AE, U+F9B5, U+F9B7-F9B8, U+F9BA-F9BB, U+F9BD-F9BE, U+F9C0, U+F9C5-F9C6, U+F9D0, U+F9D8-F9DA, U+F9DC-F9E4, U+F9E7, U+F9E9, U+F9F1, U+F9F4-F9F5, U+F9FA-F9FB, U+F9FD, U+F9FF, U+FA02, U+FA05-FA08, U+FA0A, U+FA0C-FA0F, U+FA11, U+FA13-FA14, U+FA18, U+FA1F-FA21, U+FA23-FA24, U+FA27-FA29, U+FA2F, U+FA33-FA35, U+FA37-FA38, U+FA3A, U+FA47, U+FA49, U+FA4B, U+FA5C-FA5E, U+20087, U+20089, U+200CC, U+20164, U+20628, U+20676, U+20CD0, U+2139A, U+21413, U+215D7, U+2298F, U+235CB, U+23C97-23C98, U+23E23, U+241FE, U+2420E, U+248E9, U+249DB, U+24A01, U+24A7D, U+24AC9, U+25532, U+25562, U+255A8, U+25ED7, U+26221, U+2648D, U+26676, U+2677C, U+26951, U+26B5C, U+26C21, U+278B2, U+27EAF, U+27FF9, U+28408, U+28678, U+28695, U+287E0, U+28B49, U+28C47, U+28C4F, U+28C51, U+28C54, U+28E0F, U+28E99, U+2967F, U+29810, U+29F7E, U+29F83, U+29F8C, U+2A7DD, U+2A8FB, U+2A917, U+2AA30, U+2AA36, U+2AA58, U+2AFA2, U+2B127-2B128, U+2B137-2B138, U+2B1ED, U+2B300, U+2B363, U+2B36F, U+2B372, U+2B37D, U+2B404, U+2B410, U+2B413, U+2B461, U+2B4E7, U+2B4EF, U+2B4F6, U+2B4F9, U+2B50D-2B50E, U+2B536, U+2B5AE-2B5AF, U+2B5B3, U+2B5E7, U+2B5F4, U+2B61C-2B61D, U+2B626-2B628, U+2B62A, U+2B62C, U+2B695-2B696, U+2B6AD, U+2B6ED, U+2B7A9, U+2B7C5, U+2B7E6, U+2B7F9, U+2B7FC, U+2B806, U+2B80A, U+2B81C, U+2B8B8, U+2BAC7, U+2BB5F, U+2BB62, U+2BB7C, U+2BB83, U+2BC1B, U+2BD77, U+2BD87, U+2BDF7, U+2BE29, U+2C029-2C02A, U+2C0A9, U+2C0CA, U+2C1D5, U+2C1D9, U+2C1F9, U+2C27C, U+2C288, U+2C2A4, U+2C317, U+2C35B, U+2C361, U+2C364, U+2C488, U+2C494, U+2C497, U+2C542, U+2C613, U+2C618, U+2C621, U+2C629, U+2C62B-2C62D, U+2C62F, U+2C642, U+2C64A-2C64B, U+2C72C, U+2C72F, U+2C79F, U+2C7C1, U+2C7FD, U+2C8D9, U+2C8DE, U+2C8E1, U+2C8F3, U+2C907, U+2C90A, U+2C91D, U+2CA02, U+2CA0E, U+2CA7D, U+2CAA9, U+2CB29, U+2CB2D-2CB2E, U+2CB31, U+2CB38-2CB39, U+2CB3B, U+2CB3F, U+2CB41, U+2CB4A, U+2CB4E, U+2CB5A-2CB5B, U+2CB64, U+2CB69, U+2CB6C, U+2CB6F, U+2CB73, U+2CB76, U+2CB78, U+2CB7C, U+2CBB1, U+2CBBF-2CBC0, U+2CBCE, U+2CC56, U+2CC5F, U+2CCF5-2CCF6, U+2CCFD, U+2CCFF, U+2CD02-2CD03, U+2CD0A, U+2CD8B, U+2CD8D, U+2CD8F-2CD90, U+2CD9F-2CDA0, U+2CDA8, U+2CDAD-2CDAE, U+2CDD5, U+2CE18, U+2CE1A, U+2CE23, U+2CE26, U+2CE2A, U+2CE7C, U+2CE88, U+2CE93, U+2D544, U+2F878, U+2F884, U+2F8B6, U+2F920"
     },
     {
       "id": "noto-serif-sc-600-latin-01.de1df607",
@@ -112795,15 +112803,15 @@
     }
   ],
   "summary": {
-    "baseBytes": 2351260,
-    "dlcBytes": 21087864,
-    "totalBytes": 23439124,
+    "baseBytes": 2351476,
+    "dlcBytes": 21087952,
+    "totalBytes": 23439428,
     "baseFaces": 35,
     "dlcFaces": 82,
     "byFont": {
       "noto-serif-sc": {
-        "baseBytes": 827696,
-        "dlcBytes": 11679120
+        "baseBytes": 827912,
+        "dlcBytes": 11679208
       },
       "lxgw-wenkai-lite": {
         "baseBytes": 955924,
@@ -112822,7 +112830,7 @@
         "dlcFaces": 0
       },
       "display": {
-        "baseBytes": 67296,
+        "baseBytes": 67512,
         "dlcBytes": 0,
         "baseFaces": 2,
         "dlcFaces": 0
@@ -112841,7 +112849,7 @@
       },
       "dlc": {
         "baseBytes": 0,
-        "dlcBytes": 21087864,
+        "dlcBytes": 21087952,
         "baseFaces": 0,
         "dlcFaces": 82
       }
@@ -112856,7 +112864,7 @@
         "faces": 23
       },
       "display": {
-        "bytes": 67296,
+        "bytes": 67512,
         "faces": 2
       },
       "meta": {
@@ -112869,10 +112877,10 @@
       }
     },
     "estimate": {
-      "commonPageBytes": 329440,
+      "commonPageBytes": 329424,
       "rarePageExtraBytes": 319716,
       "maxDlcChunkBytes": 319716,
-      "averageDlcChunkBytes": 257169,
+      "averageDlcChunkBytes": 257170,
       "assumptions": [
         "常用页 = serif 400 core+1 个 mid、serif 600 首个 display 分片、wenkai meta 首个分片，以及上述 face 的 latin 分片",
         "生僻字页增量 = 单个 DLC 分片的最大字节（一个生僻字至少命中一个分片）",

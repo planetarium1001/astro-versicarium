@@ -173,12 +173,12 @@
 
 | 项 | 值 |
 |---|---|
-| base 分片 | 35 个 WOFF2，2,351,260 字节 |
-| DLC 分片 | 82 个 WOFF2，21,087,864 字节 |
-| 合计 | 117 个 WOFF2，23,439,124 字节 |
-| 常用页估算 | 321.7 KB（329,440 字节，`font:check` 输出） |
+| base 分片 | 35 个 WOFF2，2,351,476 字节 |
+| DLC 分片 | 82 个 WOFF2，21,087,952 字节 |
+| 合计 | 117 个 WOFF2，23,439,428 字节 |
+| 常用页估算 | 321.7 KB（329,424 字节，`font:check` 输出） |
 | 单个 DLC 分片上限 | 319,716 字节 |
-| 生成时间 | 2026-11-30T23:13:52.055Z |
+| 生成时间 | 2026-12-01T00:00:33.057Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。

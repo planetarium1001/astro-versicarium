@@ -69,6 +69,100 @@ const createTreeRow = (
   return { row, node };
 };
 
+const treeNodeButton = (treeItem: HTMLElement): HTMLButtonElement | null =>
+  treeItem.querySelector<HTMLButtonElement>(':scope > .admin-tree__row > .admin-tree__node');
+
+const visibleTreeItems = (treeEl: HTMLElement): HTMLElement[] =>
+  Array.from(treeEl.querySelectorAll<HTMLElement>('[role="treeitem"]')).filter(
+    // jsdom 没有布局（offsetParent 恒 null），用折叠祖先判定可见性；真实浏览器里折叠子树是 display:none。
+    (item) => !item.parentElement?.closest('li[data-collapsed="true"]')
+  );
+
+/** roving tabindex：目录树是单一 Tab 停靠点，方向键在树内移动焦点（WAI-ARIA tree 模式）。 */
+const syncTreeTabStops = (treeEl: HTMLElement, active?: HTMLElement | null): void => {
+  const items = visibleTreeItems(treeEl);
+  if (items.length === 0) return;
+  const current = active && items.includes(active) ? active : items.find((item) => item.getAttribute('aria-selected') === 'true') ?? items[0];
+  // 所有节点按钮默认退出 Tab 序（含被折叠隐藏的子树），只留当前项一个停靠点。
+  for (const button of treeEl.querySelectorAll<HTMLButtonElement>('.admin-tree__node')) {
+    button.tabIndex = -1;
+  }
+  const currentButton = current ? treeNodeButton(current) : null;
+  if (currentButton) currentButton.tabIndex = 0;
+};
+
+const focusTreeItem = (treeEl: HTMLElement, item: HTMLElement): void => {
+  const button = treeNodeButton(item);
+  if (!button) return;
+  syncTreeTabStops(treeEl, item);
+  button.focus({ preventScroll: false });
+};
+
+const handleTreeKeydown = (runtime: ResourcesRuntime, treeEl: HTMLElement, event: KeyboardEvent): void => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const button = target.closest<HTMLButtonElement>('.admin-tree__node');
+  if (!button) return;
+  const item = button.closest<HTMLElement>('[role="treeitem"]');
+  if (!item) return;
+  const items = visibleTreeItems(treeEl);
+  const index = items.indexOf(item);
+  if (index < 0) return;
+  const collapsed = item.getAttribute('aria-expanded') === 'false';
+  const toggle = item.querySelector<HTMLButtonElement>(':scope > .admin-tree__row > .admin-tree__toggle[aria-expanded]');
+  switch (event.key) {
+    case 'ArrowDown':
+      event.preventDefault();
+      if (items[index + 1]) focusTreeItem(treeEl, items[index + 1]);
+      return;
+    case 'ArrowUp':
+      event.preventDefault();
+      if (items[index - 1]) focusTreeItem(treeEl, items[index - 1]);
+      return;
+    case 'Home':
+      event.preventDefault();
+      focusTreeItem(treeEl, items[0]);
+      return;
+    case 'End':
+      event.preventDefault();
+      focusTreeItem(treeEl, items[items.length - 1]);
+      return;
+    case 'ArrowRight':
+      event.preventDefault();
+      if (collapsed && toggle) {
+        toggle.click();
+        return;
+      }
+      if (items[index + 1] && item.contains(items[index + 1]) === false) {
+        const next = items[index + 1];
+        if (next.closest('[role="group"]')?.closest('[role="treeitem"]') === item) focusTreeItem(treeEl, next);
+      }
+      return;
+    case 'ArrowLeft': {
+      event.preventDefault();
+      if (item.getAttribute('aria-expanded') === 'true') {
+        toggle?.click();
+        return;
+      }
+      const parent = item.parentElement?.closest<HTMLElement>('[role="treeitem"]');
+      if (parent) focusTreeItem(treeEl, parent);
+      return;
+    }
+    default:
+      return;
+  }
+};
+
+const bindTreeKeyboard = (runtime: ResourcesRuntime, treeEl: HTMLElement): void => {
+  if (treeEl.dataset.keyboardBound === 'true') return;
+  treeEl.dataset.keyboardBound = 'true';
+  treeEl.addEventListener('keydown', (event) => handleTreeKeydown(runtime, treeEl, event));
+  treeEl.addEventListener('focusin', (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="treeitem"]');
+    if (button) syncTreeTabStops(treeEl, button);
+  });
+};
+
 export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly TreeNode[]): void => {
   const { treeEl } = runtime.elements;
   const { state } = runtime.model;
@@ -85,13 +179,18 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
   const renderList = (items: readonly TreeNode[], depth: number): HTMLUListElement => {
     const currentList = document.createElement('ul');
     currentList.className = depth > 0 ? 'admin-tree__list admin-tree__children' : 'admin-tree__list';
+    currentList.setAttribute('role', depth > 0 ? 'group' : 'tree');
     for (const node of items) {
       const item = document.createElement('li');
       item.className = 'admin-tree__group';
+      item.setAttribute('role', 'treeitem');
+      item.setAttribute('aria-level', String(depth + 1));
       // 默认只展开第一级；当前筛选路径上的祖先自动展开，避免选中项被折叠隐藏。
       const expanded = depth === 0 || hasActiveDescendant(state, node);
       item.dataset.collapsed = String(node.children.length > 0 && !expanded);
+      if (node.children.length > 0) item.setAttribute('aria-expanded', String(expanded));
       const active = isTreeNodeActive(state, node);
+      item.setAttribute('aria-selected', String(active));
       const { row, node: button } = createTreeRow(node.label, active, { kind: node.kind });
       const count = document.createElement('span');
       count.className = 'admin-tree__count';
@@ -111,6 +210,9 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
   const allActive = !state.collection && !state.versionGroup && !state.entry && !state.dir;
   const allItem = document.createElement('li');
   allItem.className = 'admin-tree__group';
+  allItem.setAttribute('role', 'treeitem');
+  allItem.setAttribute('aria-level', '1');
+  allItem.setAttribute('aria-selected', String(allActive));
   const allPlaceholder = document.createElement('span');
   allPlaceholder.className = 'admin-tree__toggle admin-tree__toggle--placeholder';
   const { row: allRow, node: allButton } = createTreeRow('全部资源', allActive, { kind: 'all' });
@@ -121,6 +223,8 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
   allItem.append(allRow);
   rootList.prepend(allItem);
   treeEl.append(rootList);
+  bindTreeKeyboard(runtime, treeEl);
+  syncTreeTabStops(treeEl);
 };
 
 export const renderResourceBreadcrumb = (runtime: ResourcesRuntime, items: readonly Breadcrumb[]): void => {

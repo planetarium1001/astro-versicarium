@@ -922,4 +922,17 @@ dialog.admin-modal.resources-modal--detail {
     width: 44px;
     min-width: 44px;
   }
+
+  /* 搜索框与分页按钮在触摸端也撑到 44px（ac-13「可点目标 ≥44×44」的兜底）。 */
+  .admin-toolbar__search {
+    min-height: 44px;
+  }
+
+  .admin-toolbar__search input {
+    min-height: 44px;
+  }
+
+  .admin-pagination .admin-btn {
+    min-height: 44px;
+  }
 }

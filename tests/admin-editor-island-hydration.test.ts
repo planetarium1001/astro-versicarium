@@ -180,6 +180,19 @@ const ABOUT_PROPS = {
   initialBody: '挂载冒烟\n'
 };
 
+/**
+ * 只在独立的 islands 配置（`npm run test:islands`）里强制要求三个岛都能加载：
+ * 默认 vitest 配置不带 svelte 插件，`.svelte` import 必然失败；若把断言放进 skipIf 组，
+ * 组件编译失败时整组会静默跳过并 exit 0（门禁假绿）。用 env 区分两种运行模式。
+ */
+const ISLANDS_MODE = process.env.VITEST_ISLANDS === '1';
+
+describe.skipIf(!ISLANDS_MODE)('编辑器岛加载前提（islands 配置专用，失败必须红）', () => {
+  it('三个编辑器岛模块都能被加载（编译失败/插件缺失会在这里红，而不是整组跳过）', () => {
+    expect(islandsReady).toBe(true);
+  });
+});
+
 describe.skipIf(!islandsReady)('编辑器岛挂载（DEV 后台水合回归门禁）', () => {
   it('blog / projects / devlog 共用的 EditorShell 能挂载', () => {
     expectShellRendered(EditorShell as MountableComponent, BLOG_PROPS);

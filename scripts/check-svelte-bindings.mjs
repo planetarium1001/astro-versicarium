@@ -27,7 +27,8 @@
  * 调试：`--json` 输出结构化结果；`--root <dir>` 指定扫描根（默认 ./src）。
  */
 
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const REPO = process.env.CHECK_SVELTE_ROOT ?? process.cwd();
@@ -317,7 +318,9 @@ function collectScopes(rootNode, scopes) {
 /* --------------------------- 引用判定 -------------------------------- */
 
 function isReferenceIdentifier(node, parent) {
-  if (!parent) return false;
+  // 模板表达式的「根即 Identifier」（如 {foo}、class={cls}）parent 为 null：
+  // 它是一次真实引用（裸标识符占模板表达式约 42%），不能跳过。
+  if (!parent) return true;
   const t = parent.type;
 
   if (t === 'MetaProperty') return false; // import.meta / new.target
@@ -707,8 +710,50 @@ function analyzeFile(file) {
 
 /* ------------------------------ 主流程 ------------------------------- */
 
+/* --self-test：内置负向自检。Svelte 编译期不拦自由变量，门禁必须证明自己真的会红：
+   好样例（声明后使用）必须 0 命中；坏样例（裸标识符 / 属性裸标识符 / 成员表达式根）
+   必须各报出对应标识符。 */
+const runSelfTest = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'svelte-bindings-'));
+  const cases = [
+    { name: 'good.svelte', body: '<script>let ok = 1;</script>\n<p>{ok}</p>', expect: [] },
+    { name: 'bad-bare.svelte', body: '<script></script>\n<p>{fooOnly}</p>', expect: ['fooOnly'] },
+    { name: 'bad-attr.svelte', body: '<script></script>\n<div class={clsOnly}>x</div>', expect: ['clsOnly'] },
+    { name: 'bad-member.svelte', body: '<script></script>\n<p>{fooOnly.bar}</p>', expect: ['fooOnly'] },
+    { name: 'bad-each.svelte', body: '<script></script>\n{#each items as item}<p>{item.name}</p>{/each}', expect: ['items'] }
+  ];
+  const failures = [];
+  try {
+    for (const testCase of cases) {
+      const filePath = path.join(dir, testCase.name);
+      writeFileSync(filePath, testCase.body, 'utf8');
+      const result = analyzeFile(filePath);
+      const names = new Set(result.unresolved.map((hit) => hit.name));
+      for (const expected of testCase.expect) {
+        if (!names.has(expected)) failures.push(`${testCase.name}: 未报出预期未定义标识符 ${expected}（实际：${[...names].join(',') || '无'}）`);
+      }
+      if (testCase.expect.length === 0 && result.unresolved.length > 0) {
+        failures.push(`${testCase.name}: 好样例被误报 ${result.unresolved.map((hit) => hit.name).join(',')}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (failures.length > 0) {
+    console.error('[check:svelte-bindings] 自检失败：');
+    for (const failure of failures) console.error(`  - ${failure}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`[check:svelte-bindings] 自检 OK（${cases.length} 个样例：好样例不误报、裸标识符/属性/成员/Each 上下文均判红）`);
+};
+
 const argv = process.argv.slice(2);
 const jsonFlag = argv.includes('--json');
+if (argv.includes('--self-test')) {
+  runSelfTest();
+  process.exit(process.exitCode ?? 0);
+}
 const rootIdx = argv.indexOf('--root');
 const SCAN_ROOT = rootIdx >= 0 ? path.resolve(argv[rootIdx + 1]) : path.join(REPO, 'src');
 

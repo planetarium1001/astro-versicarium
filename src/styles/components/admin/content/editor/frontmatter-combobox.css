@@ -66,6 +66,7 @@
 }
 
 .admin-combobox__toggle {
+  position: relative;
   display: inline-grid;
   flex: 0 0 auto;
   width: 22px;
@@ -78,6 +79,21 @@
   background: transparent;
   color: var(--faint);
   cursor: pointer;
+}
+
+/* 命中区覆盖层：视觉 22px，命中盒 22+2=24px（WCAG 2.5.8 AA 下限）；触摸端 44px。 */
+.admin-combobox__toggle::before {
+  content: '';
+  position: absolute;
+  inset-block: -1px;
+  inset-inline: -1px;
+}
+
+@media (pointer: coarse) {
+  .admin-combobox__toggle::before {
+    inset-block: -11px;
+    inset-inline: -11px;
+  }
 }
 
 .admin-combobox__toggle:hover,

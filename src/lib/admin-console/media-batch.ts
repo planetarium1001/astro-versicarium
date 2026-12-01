@@ -478,6 +478,10 @@ const runBatchItem = async (
       throw new AdminMediaBatchError('no-op', 400, `新文件名与原文件名相同：${sourcePath}`);
     }
     const targetPath = `${sourceDirectory}/${fileName}`;
+    // 反向守卫：不允许把普通文件改名成系统元数据（例如条目内 *.json → 集合根 _order.json）。
+    if (isSystemMetadataMediaPath(targetPath)) {
+      throw new AdminMediaBatchError('system-metadata', 400, `不允许改名为系统元数据文件：${targetPath}`);
+    }
     if (existsSync(toAdminContentAbsoluteProjectPath(targetPath))) {
       throw new AdminMediaBatchError('target-exists', 409, `目标文件已存在：${targetPath}`);
     }
@@ -487,6 +491,10 @@ const runBatchItem = async (
   const targetDirectory = normalizeTargetDirectory(item.to ?? '');
   await assertTargetDirectory(targetDirectory);
   const targetPath = `${targetDirectory}/${sourceFileName}`;
+  // 反向守卫：不允许把普通文件移动到集合根目录并形成系统元数据文件。
+  if (isSystemMetadataMediaPath(targetPath)) {
+    throw new AdminMediaBatchError('system-metadata', 400, `不允许移动到系统元数据位置：${targetPath}`);
+  }
   if (targetPath === sourcePath) {
     throw new AdminMediaBatchError('no-op', 400, `文件已经在该目录：${sourcePath}`);
   }

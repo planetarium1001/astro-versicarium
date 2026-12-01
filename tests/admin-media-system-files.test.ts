@@ -72,6 +72,7 @@ describe('admin media system metadata files', () => {
 
     // 必须保留的资源：根级真实孤儿、条目资源、条目内 json、共享资源。
     await writeFileAt(tempRoot, 'content/blog/gone.png', PNG_1X1);
+    await writeFileAt(tempRoot, 'content/blog/orphan.json', '{"legacy":true}');
     await writeEntry(tempRoot, 'content/blog/demo', [
       '---',
       'title: Demo',
@@ -107,9 +108,10 @@ describe('admin media system metadata files', () => {
       'content/blog/gone.png',
       'content/blog/demo/images/a.png',
       'content/blog/demo/files/report.json',
-      'content/blog/_drafts/images/d.png'
+      'content/blog/_drafts/images/d.png',
+      'content/blog/orphan.json'
     ]));
-    expect(payload.result.totalCount).toBe(5);
+    expect(payload.result.totalCount).toBe(6);
   });
 
   it('keeps tree, type and reference counts consistent with the filtered items', async () => {
@@ -117,25 +119,25 @@ describe('admin media system metadata files', () => {
     const result = payload.result;
 
     expect(result.typeOptions).toEqual([
-      { value: 'all', label: '全部类型', count: 5 },
+      { value: 'all', label: '全部类型', count: 6 },
       { value: 'image', label: '图片', count: 3 },
-      { value: 'file', label: '附件', count: 2 }
+      { value: 'file', label: '附件', count: 3 }
     ]);
     expect(result.referenceOptions).toEqual([
-      { value: 'all', label: '全部引用状态', count: 5 },
+      { value: 'all', label: '全部引用状态', count: 6 },
       { value: 'referenced', label: '已引用', count: 1 },
       { value: 'unreferenced', label: '未引用', count: 2 },
-      { value: 'orphan', label: '孤儿', count: 2 }
+      { value: 'orphan', label: '孤儿', count: 3 }
     ]);
 
     const blogNode = result.tree.find((node: { collection: string }) => node.collection === 'blog');
     expect(blogNode).toEqual(expect.objectContaining({
       kind: 'collection',
       collection: 'blog',
-      count: 5,
+      count: 6,
       imageCount: 3,
-      fileCount: 2,
-      orphanCount: 2
+      fileCount: 3,
+      orphanCount: 3
     }));
     // 只有一个 _order.json 的 projects 集合过滤后没有资源，不应再出现在树里。
     expect(result.tree.some((node: { collection: string }) => node.collection === 'projects')).toBe(false);
@@ -144,18 +146,20 @@ describe('admin media system metadata files', () => {
     const unassignedNode = blogNode.children.find(
       (node: { kind: string; label: string }) => node.kind === 'version' && node.label === '未归属资源'
     );
-    expect(unassignedNode).toEqual(expect.objectContaining({ count: 2, orphanCount: 2 }));
+    expect(unassignedNode).toEqual(expect.objectContaining({ count: 3, orphanCount: 3 }));
 
     // 附件筛选不应再返回系统文件。
     const filePayload = await listMedia('type=file');
     expect(filePayload.result.items.map((item: { path: string }) => item.path).sort()).toEqual([
       'content/blog/_shared/files/doc.pdf',
-      'content/blog/demo/files/report.json'
+      'content/blog/demo/files/report.json',
+      'content/blog/orphan.json'
     ]);
     const orphanPayload = await listMedia('ref=orphan');
     expect(orphanPayload.result.items.map((item: { path: string }) => item.path).sort()).toEqual([
       'content/blog/_drafts/images/d.png',
-      'content/blog/gone.png'
+      'content/blog/gone.png',
+      'content/blog/orphan.json'
     ]);
   });
 
@@ -225,5 +229,26 @@ describe('admin media system metadata files', () => {
     await expect(
       readFile(path.join(tempRoot, 'content', 'blog', 'demo', 'files', '_order.json'), 'utf8')
     ).rejects.toThrow();
+  });
+
+  it('rejects batch rename/move that would create a system metadata file (反向守卫)', async () => {
+    const { POST } = await import('../src/pages/api/admin/media/batch');
+    const url = 'http://127.0.0.1:4321/api/admin/media/batch';
+
+    const response = await POST({
+      request: createJsonWriteRequest(url, {
+        action: 'rename',
+        items: [{ path: 'content/blog/orphan.json', name: '_order.json' }]
+      }),
+      url: new URL(url)
+    } as never);
+    const payload = JSON.parse(await response.text());
+    expect(payload.ok).toBe(false);
+    expect(String(payload.result.results[0].error)).toContain('系统元数据');
+
+    // 原孤儿文件没有被改名，排序元数据也没有被覆盖。
+    await expect(readFile(path.join(tempRoot, 'content', 'blog', '_order.json'), 'utf8')).resolves.toContain('schema');
+    const orphan = await readFile(path.join(tempRoot, 'content', 'blog', 'orphan.json'), 'utf8');
+    expect(orphan).toBe('{"legacy":true}');
   });
 });

@@ -15,7 +15,9 @@ import { CJK_RANGES, LATIN_RANGES, PROJECT_ROOT } from './config.mjs';
    display 角色，让 600 base 面自给自足。
 
    提取规则（必须与站点实际渲染口径一致）：
-   - frontmatter 的 `title:`（draft 也包含）；
+   - frontmatter 的 `title:`、`seriesName:`、`versionName:`、`versionLabel:`、`badge:`
+     （这些字段会渲染在 `.entry-title__title/__series-name/__version-name/__badge` 等
+     display 选择器容器里；draft 也包含）；
    - 正文 ATX 标题 `^#{1,6} 标题`（h1–h6 都命中 role-selectors 的 display 选择器）；
    - 正文粗体 `**…**` / `__…__`（strong/b 命中 display 选择器，600 渲染）；
    - 跳过 ``` / ~~~ 代码围栏与行内代码：content/blog/2026-10-01-writing-and-content-structure
@@ -68,8 +70,8 @@ export const extractContentDisplayChars = (markdown) => {
 
   const { frontmatter, body } = splitFrontmatter(String(markdown ?? ''));
 
-  const title = /^title\s*:\s*(.+)$/m.exec(frontmatter);
-  if (title) addText(unquoteYamlString(title[1]));
+  const TITLE_FIELD = /^(title|seriesName|versionName|versionLabel|badge)\s*:\s*(.+)$/gm;
+  for (const field of frontmatter.matchAll(TITLE_FIELD)) addText(unquoteYamlString(field[2]));
 
   let fence = null;
   for (const line of body.split(/\r?\n/)) {
@@ -85,11 +87,15 @@ export const extractContentDisplayChars = (markdown) => {
       continue;
     }
 
+    // 4 空格 / Tab 缩进块是代码（CommonMark indented code block）：`**粗体**` 不参与识别。
+    const isIndentedCode = /^(?: {4}|\t)/.test(line);
     // 行内代码里的 `#`、`**` 不参与标题/粗体识别。
     const withoutInlineCode = line.replace(INLINE_CODE, '');
     const heading = ATX_HEADING.exec(withoutInlineCode);
     if (heading) addText(heading[2].replace(/\s+#+\s*$/, ''));
-    for (const bold of withoutInlineCode.matchAll(BOLD)) addText(bold[1]);
+    if (!isIndentedCode) {
+      for (const bold of withoutInlineCode.matchAll(BOLD)) addText(bold[1]);
+    }
   }
 
   return chars;

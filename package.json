@@ -61,7 +61,7 @@
     "check:svelte-bindings": "node ./scripts/check-svelte-bindings.mjs",
     "check:font-surface": "node ./scripts/check-font-surface.mjs",
     "check:admin-console-style": "node ./scripts/check-admin-console-style.mjs",
-    "test:islands": "vitest run --config ./tests/vitest.islands.config.ts"
+    "test:islands": "VITEST_ISLANDS=1 vitest run --config ./tests/vitest.islands.config.ts"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",

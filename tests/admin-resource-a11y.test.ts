@@ -192,6 +192,56 @@ describe('资源页树 / 列表渲染的 a11y（ac-13）', () => {
     document.body.innerHTML = '';
   });
 
+  it('树实现 WAI-ARIA tree 语义：role=tree/treeitem、aria-level/expanded/selected、roving tabindex', () => {
+    const { runtime, elements } = createRuntime();
+    document.body.append(elements.treeEl);
+    renderResourceTree(runtime, createTree());
+
+    const tree = elements.treeEl.querySelector('[role="tree"]');
+    expect(tree).toBeTruthy();
+    expect(tree?.tagName).toBe('UL');
+
+    const items = [...elements.treeEl.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    expect(items.length).toBeGreaterThan(1);
+    expect(items[0]?.getAttribute('aria-level')).toBe('1');
+    expect(items.some((item) => Number(item.getAttribute('aria-level')) > 1)).toBe(true);
+    expect(items.some((item) => item.getAttribute('aria-selected') === 'true')).toBe(true);
+    expect(items.some((item) => item.hasAttribute('aria-expanded'))).toBe(true);
+    // 嵌套子树是 role=group。
+    expect(elements.treeEl.querySelector('[role="group"]')).toBeTruthy();
+
+    const buttons = items
+      .map((item) => item.querySelector<HTMLButtonElement>(':scope > .admin-tree__row > .admin-tree__node'))
+      .filter((button): button is HTMLButtonElement => Boolean(button));
+    expect(buttons.filter((button) => button.tabIndex === 0).length).toBe(1);
+  });
+
+  it('方向键在树内移动：ArrowRight 展开 / ArrowDown 移动焦点 / ArrowLeft 收起', () => {
+    const { runtime, elements } = createRuntime();
+    document.body.append(elements.treeEl);
+    renderResourceTree(runtime, createTree());
+
+    const first = elements.treeEl.querySelector<HTMLButtonElement>('.admin-tree__node');
+    expect(first).toBeTruthy();
+    first?.focus();
+    expect(document.activeElement).toBe(first);
+
+    // ArrowRight：展开第一级（默认展开时则进入子级），焦点必须仍在树内。
+    first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const focusedAfterRight = document.activeElement as HTMLElement | null;
+    expect(focusedAfterRight?.closest('[role="treeitem"]')).toBeTruthy();
+
+    // ArrowDown：跳到下一个可见 treeitem。
+    focusedAfterRight?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    const focusedAfterDown = document.activeElement as HTMLElement | null;
+    expect(focusedAfterDown).not.toBe(focusedAfterRight);
+    expect(focusedAfterDown?.closest('[role="treeitem"]')).toBeTruthy();
+
+    // ArrowLeft：收起当前分组或回到父级，焦点仍在树内。
+    focusedAfterDown?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect((document.activeElement as HTMLElement | null)?.closest('[role="treeitem"]')).toBeTruthy();
+  });
+
   it('树节点用 aria-current 表示当前目录，展开按钮有 aria-expanded/label', () => {
     const { runtime, elements } = createRuntime();
     document.body.append(elements.treeEl);

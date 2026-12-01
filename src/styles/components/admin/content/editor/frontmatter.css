@@ -119,6 +119,7 @@
 }
 
 .admin-frontmatter-tags-input__remove {
+  position: relative;
   display: inline-grid;
   flex: 0 0 auto;
   width: 17px;
@@ -135,6 +136,22 @@
     background-color 120ms ease,
     color 120ms ease,
     box-shadow 120ms ease;
+}
+
+/* 命中区覆盖层：视觉 17px，命中盒 17+8=25px（WCAG 2.5.8 AA 24px 下限）；
+   触摸端 44px。与 hint-trigger 同一手法，不改视觉尺寸。 */
+.admin-frontmatter-tags-input__remove::before {
+  content: '';
+  position: absolute;
+  inset-block: -4px;
+  inset-inline: -4px;
+}
+
+@media (pointer: coarse) {
+  .admin-frontmatter-tags-input__remove::before {
+    inset-block: -14px;
+    inset-inline: -14px;
+  }
 }
 
 .admin-frontmatter-tags-input__remove:hover,
