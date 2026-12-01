@@ -210,10 +210,25 @@ describe('资源页树 / 列表渲染的 a11y（ac-13）', () => {
     // 嵌套子树是 role=group。
     expect(elements.treeEl.querySelector('[role="group"]')).toBeTruthy();
 
+    expect(tree?.getAttribute('aria-label')).toBe('资源目录');
+    expect(items.every((item) => Boolean(item.getAttribute('aria-label')))).toBe(true);
+
     const buttons = items
       .map((item) => item.querySelector<HTMLButtonElement>(':scope > .admin-tree__row > .admin-tree__node'))
       .filter((button): button is HTMLButtonElement => Boolean(button));
     expect(buttons.filter((button) => button.tabIndex === 0).length).toBe(1);
+
+    // 展开/收起按钮只作视觉/指针入口：移出 Tab 序并 aria-hidden（键盘 ←/→ 由 treeitem 承担）。
+    const toggles = [...elements.treeEl.querySelectorAll<HTMLButtonElement>('button.admin-tree__toggle')];
+    expect(toggles.length).toBeGreaterThan(0);
+    expect(toggles.every((toggle) => toggle.tabIndex === -1)).toBe(true);
+    expect(toggles.every((toggle) => toggle.getAttribute('aria-hidden') === 'true')).toBe(true);
+
+    // 整棵树的 Tab 停靠点恰好 1 个（node 按钮 + toggle 全部计内）。
+    const tabbable = [...elements.treeEl.querySelectorAll<HTMLElement>('button')]
+      .filter((button) => button.tabIndex === 0);
+    expect(tabbable.length).toBe(1);
+    expect(tabbable[0]?.classList.contains('admin-tree__node')).toBe(true);
   });
 
   it('方向键在树内移动：ArrowRight 展开 / ArrowDown 移动焦点 / ArrowLeft 收起', () => {

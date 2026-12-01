@@ -40,7 +40,8 @@ const { parse } = await import('svelte/compiler');
  * 若决定长期依赖，请把 `is-reference` 显式加进 devDependencies。
  */
 const fallbackIsReference = (node, parent) => {
-  if (!parent) return false;
+  // 与 isReferenceIdentifier 对齐：模板表达式根即 Identifier 时 parent 为 null，是引用。
+  if (!parent) return true;
   switch (parent.type) {
     case 'MemberExpression':
     case 'OptionalMemberExpression':

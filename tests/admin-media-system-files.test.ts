@@ -250,5 +250,20 @@ describe('admin media system metadata files', () => {
     await expect(readFile(path.join(tempRoot, 'content', 'blog', '_order.json'), 'utf8')).resolves.toContain('schema');
     const orphan = await readFile(path.join(tempRoot, 'content', 'blog', 'orphan.json'), 'utf8');
     expect(orphan).toBe('{"legacy":true}');
+
+    // move 反向守卫：把条目内 `_` 文件移动到集合根目录会形成系统元数据，逐项拒绝。
+    await writeFileAt(tempRoot, 'content/blog/demo/files/_note.txt', 'note');
+    const moveResponse = await POST({
+      request: createJsonWriteRequest(url, {
+        action: 'move',
+        items: [{ path: 'content/blog/demo/files/_note.txt', to: 'content/blog' }]
+      }),
+      url: new URL(url)
+    } as never);
+    const movePayload = JSON.parse(await moveResponse.text());
+    expect(movePayload.ok).toBe(false);
+    expect(String(movePayload.result.results[0].error)).toContain('系统元数据');
+    await expect(readFile(path.join(tempRoot, 'content', 'blog', '_note.txt'), 'utf8')).rejects.toThrow();
+    await expect(readFile(path.join(tempRoot, 'content', 'blog', 'demo', 'files', '_note.txt'), 'utf8')).resolves.toBe('note');
   });
 });

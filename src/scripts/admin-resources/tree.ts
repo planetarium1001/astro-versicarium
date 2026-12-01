@@ -25,6 +25,10 @@ const createToggle = (node: TreeNode, group: HTMLElement, expanded: boolean): HT
   toggle.className = 'admin-tree__toggle';
   toggle.setAttribute('aria-expanded', String(expanded));
   toggle.setAttribute('aria-label', `${expanded ? '收起' : '展开'}${node.label}`);
+  // 展开/收起是树内的键盘行为（←/→），按钮只作视觉/指针入口：移出 Tab 序并让读屏
+  // 以 treeitem 为准（否则 treeitem 的可访问名会被「收起 <节点名>」污染）。
+  toggle.tabIndex = -1;
+  toggle.setAttribute('aria-hidden', 'true');
   const chevron = document.createElement('span');
   chevron.className = 'admin-tree__chevron';
   chevron.setAttribute('aria-hidden', 'true');
@@ -86,6 +90,9 @@ const syncTreeTabStops = (treeEl: HTMLElement, active?: HTMLElement | null): voi
   // 所有节点按钮默认退出 Tab 序（含被折叠隐藏的子树），只留当前项一个停靠点。
   for (const button of treeEl.querySelectorAll<HTMLButtonElement>('.admin-tree__node')) {
     button.tabIndex = -1;
+  }
+  for (const toggle of treeEl.querySelectorAll<HTMLButtonElement>('button.admin-tree__toggle')) {
+    toggle.tabIndex = -1;
   }
   const currentButton = current ? treeNodeButton(current) : null;
   if (currentButton) currentButton.tabIndex = 0;
@@ -187,11 +194,13 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
     const currentList = document.createElement('ul');
     currentList.className = depth > 0 ? 'admin-tree__list admin-tree__children' : 'admin-tree__list';
     currentList.setAttribute('role', depth > 0 ? 'group' : 'tree');
+    if (depth === 0) currentList.setAttribute('aria-label', '资源目录');
     for (const node of items) {
       const item = document.createElement('li');
       item.className = 'admin-tree__group';
       item.setAttribute('role', 'treeitem');
       item.setAttribute('aria-level', String(depth + 1));
+      item.setAttribute('aria-label', node.label);
       // 默认只展开第一级；当前筛选路径上的祖先自动展开，避免选中项被折叠隐藏。
       const expanded = depth === 0 || hasActiveDescendant(state, node);
       item.dataset.collapsed = String(node.children.length > 0 && !expanded);
@@ -219,6 +228,7 @@ export const renderResourceTree = (runtime: ResourcesRuntime, nodes: readonly Tr
   allItem.className = 'admin-tree__group';
   allItem.setAttribute('role', 'treeitem');
   allItem.setAttribute('aria-level', '1');
+  allItem.setAttribute('aria-label', '全部资源');
   allItem.setAttribute('aria-selected', String(allActive));
   const allPlaceholder = document.createElement('span');
   allPlaceholder.className = 'admin-tree__toggle admin-tree__toggle--placeholder';

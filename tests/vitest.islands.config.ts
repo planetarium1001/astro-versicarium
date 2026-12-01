@@ -22,6 +22,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     pool: 'threads',
+    // 让 `npx vitest run --config tests/vitest.islands.config.ts`（PRD ac-2 的原命令）
+    // 也走强制加载断言，而不是依赖调用方先 export VITEST_ISLANDS=1。
+    env: { VITEST_ISLANDS: '1' },
     include: ['tests/admin-editor-island-hydration.test.ts'],
     testTimeout: 20000,
     hookTimeout: 20000
