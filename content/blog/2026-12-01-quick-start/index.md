@@ -11,7 +11,7 @@ draft: false
 
 ## 环境
 
-Node.js 22.12.0 或更高版本，`package.json` 的 `engines` 写得明白。仓库根有 `.nvmrc`，建议版本 24.22.1，用 nvm 时执行 `nvm use` 即可。npm 跟着 Node.js 一起安装，不用另外准备。
+Node.js 22.23.4 或更高版本，`package.json` 的 `engines` 写得明白。仓库根有 `.nvmrc`，建议版本 24.22.1，用 nvm 时执行 `nvm use` 即可。npm 跟着 Node.js 一起安装，不用另外准备。
 
 首次安装依赖要联网；装好之后，日常开发与构建都可以离线。
 

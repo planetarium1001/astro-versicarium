@@ -16,7 +16,7 @@ Markdown 补了 `:::center` 容器指令，`align` 的 GitHub 写法进白名单
 
 后台的日期字段换了说法：发布日期、详细时间、更新日期，另加一个「条目时区」。说明文字统一成「站点时区 Asia/Shanghai（UTC+8）；可只填日期，也可写 2026-12-01 14:30；带 Z 或 +08:00 的写法按绝对时刻」这一口径，悬停提示、aria 描述与校验错误同源。分享图未设置的提示只留「未设置分享图」。
 
-内容两站清空重来：main 一套模板内容，demo 一套示例内容，日期落在 2026-12。旧版本链与系列演示不再保留，版本组与系列两套字段由 docs 说明。README 与 docs 完全替换，12 张截图按生产构建重拍。
+内容两站清空重来：main 一套模板内容，demo 一套示例内容，日期按时间线分散在 2026-10 至 2026-12。旧版本链与系列演示不再保留，版本组与系列两套字段由 docs 说明。README 与 docs 完全替换，12 张截图按生产构建重拍。
 
 收口动作：main 跑 `npm run verify`；demo 先把内容提交，再用 `npm run theme:update -- --include-fonts` 按文件三方合并到 0.2.6，站点自有路径保留，然后单独跑 demo 的 verify。main 的 verify 覆盖 check、build、`font:coverage --strict`、fixtures、单元测试、islands 与产物检查；内容改过之后，字体分片在 main 重建一次，`npm run font:build` 之后 coverage 必须过；demo 用 `--include-fonts` 取这套分片。
 
