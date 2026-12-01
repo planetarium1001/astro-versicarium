@@ -25,13 +25,13 @@ export const SUPPORTED_CONTENT_DATE_FORMATS = [
 ] as const;
 
 export type ParsedContentDate = {
-  /** 绝对时间点；纯日期按站点时区的当日零点解释。 */
+  /** 绝对时间点；纯日期按给定时区（默认站点时区）的当日零点解释。 */
   date: Date;
-  /** 站点时区下的日历日期（YYYY-MM-DD）。 */
+  /** 给定时区（默认站点时区）下的日历日期（YYYY-MM-DD）。 */
   dateText: string;
-  /** 站点时区下的时间文本（HH:mm:ss）；纯日期为 00:00:00。 */
+  /** 给定时区（默认站点时区）下的时间文本（HH:mm:ss）；纯日期为 00:00:00。 */
   timeText: string;
-  /** 站点时区在该时间点的 UTC 偏移（+08:00），供后台时区徽标使用。 */
+  /** 给定时区（默认站点时区）在该时间点的 UTC 偏移（+08:00），供时区徽标使用。 */
   offsetText: string;
   /** 输入是否包含时间部分。 */
   hasTime: boolean;
@@ -101,7 +101,7 @@ const getTimeZoneOffsetMs = (date: Date, timeZone: string): number => {
   return asUtc - date.getTime();
 };
 
-/** 把站点时区的本地时间转换为绝对时间；处理 DST 边界。 */
+/** 把给定时区的本地时间转换为绝对时间（默认站点时区）；处理 DST 边界。 */
 export const zonedDateTimeToUtc = (
   year: number,
   month: number,
@@ -123,7 +123,10 @@ export const zonedDateTimeToUtc = (
   return new Date(timestamp);
 };
 
-/** 站点时区下的日期 / 时间 / UTC 偏移文本；后台日期时间控件与时区徽标共用这一处换算。 */
+/**
+ * 给定时区（默认站点时区）下的日期 / 时间 / UTC 偏移文本；
+ * 后台日期时间控件、时区徽标与条目时区展示共用这一处换算。
+ */
 export const getSiteDateTimeParts = (
   date: Date,
   timeZone = getSiteTimezone()
@@ -196,6 +199,13 @@ const parseZonedDateTime = (
   };
 };
 
+/**
+ * 解析 frontmatter 的日期写法。
+ *
+ * `options.timeZone` 是解释「无偏移写法」并生成 `dateText` / `timeText` / `offsetText` 的时区：
+ * 内容 schema 传条目生效时区（条目 `timezone`，缺省站点时区），后台控件按控件上下文传入。
+ * 带 `Z` / `±HH:mm` 的写法永远是绝对时刻，不随该选项改变。
+ */
 export const parseContentDateInput = (
   value: unknown,
   options: { timeZone?: string } = {}
@@ -287,11 +297,19 @@ export const parseContentDateInput = (
 };
 
 /**
- * 后台 / 构建期的校验提示：列出人类可读书写方式，并点名无时区写法按站点时区解释。
- * 这里只给写法清单，详细示例由后台日期时间控件给出。
+ * 日期字段的字段级校验文案。
+ *
+ * 写法清单是给人看的，容易和解析器分叉；时区部分说明「无偏移写法按哪个时区解释」，
+ * 内容 schema 传条目时区时必须把称呼改成「条目时区」，否则作者会以为写的是站点时区。
  */
-export const formatContentDateError = (field: string): string =>
-  `${field} 必须是以下写法之一：${SUPPORTED_CONTENT_DATE_FORMATS.join('、')}；无时区写法按站点时区 ${getSiteTimezone()} 解释`;
+export const formatContentDateError = (
+  field: string,
+  options: { timeZone?: string; timeZoneLabel?: string } = {}
+): string => {
+  const timeZone = options.timeZone ?? getSiteTimezone();
+  const timeZoneLabel = options.timeZoneLabel ?? '站点时区';
+  return `${field} 必须是以下写法之一：${SUPPORTED_CONTENT_DATE_FORMATS.join('、')}；无时区写法按${timeZoneLabel} ${timeZone} 解释`;
+};
 
 /** 严格 UTC 日期：只用于确实需要 UTC 日期的工具与兼容层。 */
 export const parseDateOnlyUtc = (value: string): Date | null => {

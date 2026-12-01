@@ -2,13 +2,14 @@ import type {
   SiteSocialIconKey,
   SiteSocialPresetId,
   ThemeSettingsEditablePayload
-} from '@/lib/theme-settings';
+} from '../../../lib/theme-settings';
 import {
   createWithBase,
   normalizeHeroImageSrc as normalizeHeroImageSrcValue,
   normalizeSiteFaviconPath,
   type SiteFaviconSlot
-} from '@/utils/format';
+} from '../../../utils/format';
+import type { AdminThemeControls } from '../controls';
 import {
   ADMIN_HERO_IMAGE_ALT_DEFAULT,
   ADMIN_PAGINATION_DEFAULTS,
@@ -16,22 +17,31 @@ import {
   normalizeSingleLine as normalizeSingleLineValue,
   normalizeTrimmed,
   parseInteger
-} from '@/lib/admin-console/theme-shared';
+} from '../../../lib/admin-console/theme-shared';
 
 export type EditableSettings = ThemeSettingsEditablePayload['settings'];
 export type EditableCustomSocialItem = EditableSettings['site']['socialLinks']['custom'][number];
 export type EditableNavItem = EditableSettings['shell']['nav'][number];
 export type SocialPresetOrder = Record<SiteSocialPresetId, number>;
 
-type Query = <T extends Element>(parent: ParentNode, selector: string) => T | null;
+export type Query = <T extends Element>(parent: ParentNode, selector: string) => T | null;
 
 const base = import.meta.env.BASE_URL ?? '/';
 export const withBase = createWithBase(base);
 
-export type FormCodecContext = {
-  footerStartYearMax: number;
-  query: Query;
-  getNavRows: () => HTMLElement[];
+/**
+ * 表单编解码的域上下文。
+ *
+ * 旧实现是 111 字段的上帝字面量（`inputSiteTitle`、`getCustomRows`、预览元素……
+ * 全平铺在一层），新增一个设置项要同步改 4 处且无法单测。现在按域收敛：
+ * - `controls`：`controls.ts` 的 `AdminThemeControls`（DOM 查询的唯一入口）；
+ * - `social`：社交链接控制器的跨域动作（预设行/自定义行）；
+ * - 其余 3 个是表单级依赖。
+ *
+ * 各 codec 只 `Pick<FormCodecFields, ...>` 自己真正读写的字段（见各 codec 的
+ * `*CodecFields` 类型），装配点 `admin-console/index.ts` 只构造本对象。
+ */
+export type SocialLinksFormDeps = {
   getCustomRows: () => HTMLElement[];
   getCustomRowLabelInput: (row: Element | null) => HTMLInputElement | null;
   defaultCustomSocialIconKey: SiteSocialIconKey;
@@ -39,107 +49,42 @@ export type FormCodecContext = {
   replaceCustomRows: (items: EditableCustomSocialItem[]) => void;
   normalizeSocialOrders: () => void;
   getPresetSocialOrder: () => SocialPresetOrder;
-  articleMetaPreviewValueEl: HTMLElement;
-  footerPreviewValueEl: HTMLElement;
-  homeIntroMorePreviewEl: HTMLElement;
-  homeIntroMoreLinkSecondaryGroupEl: HTMLElement;
-  inputSiteTitle: HTMLInputElement;
-  inputShellTitleNarrow: HTMLInputElement;
-  inputSiteDescription: HTMLTextAreaElement;
-  inputSiteDefaultLocale: HTMLInputElement;
-  inputSiteTimezone: HTMLInputElement;
-  inputSiteTitleMaxPercent: HTMLInputElement;
-  inputSitePageGapPx: HTMLInputElement;
-  inputSiteRailOffsetPx: HTMLInputElement;
-  inputPageListRssEnabled: HTMLInputElement;
-  inputPageListRssBlog: HTMLInputElement;
-  inputPageListRssBits: HTMLInputElement;
-  inputPageListRssArchive: HTMLInputElement;
-  inputPageArchiveVersionMode: HTMLSelectElement;
-  inputUiArticleDateDisplay: HTMLSelectElement;
-  inputUiArticleDateGranularity: HTMLSelectElement;
-  inputUiCardDateDisplay: HTMLSelectElement;
-  pageListRssGroupEl: HTMLElement;
-  inputSiteFooterStartYear: HTMLInputElement;
-  inputSiteFooterShowCurrentYear: HTMLInputElement;
-  inputSiteFooterCopyright: HTMLInputElement;
-  inputSiteFilingsIcpNumber: HTMLInputElement;
-  inputSiteFilingsIcpLink: HTMLInputElement;
-  inputSiteFilingsPoliceNumber: HTMLInputElement;
-  inputSiteFilingsPoliceLink: HTMLInputElement;
-  inputSiteFilingsPoliceIcon: HTMLInputElement;
-  inputSiteFilingsScope: HTMLSelectElement;
-  filingsPreviewValueEl: HTMLElement;
-  filingsIconPreviewEl: HTMLElement;
-  inputSiteAdminOverviewPublicVisible: HTMLInputElement;
-  inputSiteAdminOverviewHiddenMessage: HTMLInputElement;
-  inputSiteFaviconSvg: HTMLInputElement;
-  inputSiteFaviconPng: HTMLInputElement;
-  inputSiteFaviconAppleTouchIcon: HTMLInputElement;
-  inputSiteSocialGithubOrder: HTMLInputElement;
-  inputSiteSocialGithub: HTMLInputElement;
-  inputSiteSocialXOrder: HTMLInputElement;
-  inputSiteSocialX: HTMLInputElement;
-  inputSiteSocialEmailOrder: HTMLInputElement;
-  inputSiteSocialEmail: HTMLInputElement;
-  inputShellBrandTitle: HTMLTextAreaElement;
-  inputShellQuote: HTMLTextAreaElement;
-  inputHomeShowIntroLead: HTMLInputElement;
-  inputHomeShowIntroMore: HTMLInputElement;
-  inputHomeIntroLead: HTMLTextAreaElement;
-  inputHomeIntroMore: HTMLTextAreaElement;
-  inputHomeIntroMoreLinkPrimary: HTMLSelectElement;
-  inputHomeIntroMoreLinkSecondaryEnabled: HTMLInputElement;
-  inputHomeIntroMoreLinkSecondary: HTMLSelectElement;
-  inputPageBlogTitle: HTMLInputElement;
-  inputPageBlogSubtitle: HTMLInputElement;
-  inputPageProjectsTitle: HTMLInputElement;
-  inputPageProjectsSubtitle: HTMLInputElement;
-  inputPageArchiveTitle: HTMLInputElement;
-  inputPageArchiveSubtitle: HTMLInputElement;
-  inputPageBitsTitle: HTMLInputElement;
-  inputPageBitsSubtitle: HTMLInputElement;
-  inputPageDevlogTitle: HTMLInputElement;
-  inputPageDevlogSubtitle: HTMLInputElement;
-  inputPageAboutTitle: HTMLInputElement;
-  inputPageAboutSubtitle: HTMLInputElement;
-  inputArticleMetaShowDate: HTMLInputElement;
-  inputArticleMetaDateLabel: HTMLInputElement;
-  inputArticleMetaShowTags: HTMLInputElement;
-  inputArticleMetaShowWordCount: HTMLInputElement;
-  inputArticleMetaShowReadingTime: HTMLInputElement;
-  inputPageBitsAuthorName: HTMLInputElement;
-  inputPageBitsAuthorAvatar: HTMLInputElement;
-  inputHomeShowHero: HTMLInputElement;
-  inputHeroImageSrc: HTMLInputElement;
-  inputHeroImageAlt: HTMLInputElement;
-  inputCodeLineNumbers: HTMLInputElement;
-  inputReadingEntry: HTMLInputElement;
-  inputFloatStackShowResumeReading: HTMLInputElement;
-  inputFloatStackShowScrollTop: HTMLInputElement;
-  inputViewStatsShowPv: HTMLInputElement;
-  inputViewStatsPvLabel: HTMLInputElement;
-  inputViewStatsShowUv: HTMLInputElement;
-  inputViewStatsUvLabel: HTMLInputElement;
-  inputViewStatsOnArticleMeta: HTMLInputElement;
-  inputViewStatsOnIndexPages: HTMLInputElement;
-  viewStatsPreviewMetaEl: HTMLElement;
-  viewStatsPreviewFooterEl: HTMLElement;
-  inputSidebarActionsShowRssLink: HTMLInputElement;
-  inputSidebarActionsShowThemeToggle: HTMLInputElement;
-  inputSidebarActionsShowAdminEntry: HTMLInputElement;
-  sidebarAdminEntryRowEl: HTMLElement;
-  inputSidebarDividerDefault: HTMLInputElement;
-  inputSidebarDividerSubtle: HTMLInputElement;
-  inputSidebarDividerNone: HTMLInputElement;
-  inputTypographyReadable: HTMLElement;
-  inputTypographyCopy: HTMLElement;
-  inputTypographyMono: HTMLElement;
-  inputTypographyBrand: HTMLElement;
-  inputFontCoverage: HTMLSelectElement;
-  inputEntryVersionName: HTMLSelectElement;
-  inputEntrySeriesMode: HTMLSelectElement;
-  inputEntrySeriesOrder: HTMLSelectElement;
+};
+
+export type FormCodecContext = {
+  footerStartYearMax: number;
+  query: Query;
+  getNavRows: () => HTMLElement[];
+  controls: AdminThemeControls;
+  social: SocialLinksFormDeps;
+};
+
+/** codec 拿到的扁平字段袋：`controls` 与 `social` 展开，避免每个 codec 多两层属性访问。 */
+export type FormCodecFields = AdminThemeControls
+  & SocialLinksFormDeps
+  & Pick<FormCodecContext, 'footerStartYearMax' | 'query' | 'getNavRows'>;
+
+/**
+ * 把「控件 + 社交动作 + 表单级依赖」合成 codec 需要的扁平字段袋。
+ *
+ * 用转发 Proxy 而不是对象展开：`AdminThemeControls` 有 100+ 字段，展开会把
+ * 「这一层有哪些字段」变成运行期快照；转发让 codec 按需读取，也让单测可以用
+ * 任意假控件（只实现被读到的键）构造上下文。
+ */
+export const flattenFormCodecContext = (context: FormCodecContext): FormCodecFields => {
+  const ownFields: Record<string, unknown> = {
+    footerStartYearMax: context.footerStartYearMax,
+    query: context.query,
+    getNavRows: context.getNavRows,
+    ...context.social
+  };
+  return new Proxy(ownFields as unknown as FormCodecFields, {
+    get(target, property, receiver) {
+      if (Reflect.has(target, property)) return Reflect.get(target, property, receiver);
+      if (typeof property !== 'string') return undefined;
+      return (context.controls as unknown as Record<string, unknown>)[property];
+    }
+  });
 };
 
 /**

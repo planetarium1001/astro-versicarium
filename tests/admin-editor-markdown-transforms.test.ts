@@ -8,10 +8,12 @@ import {
 } from '../src/components/admin/editor/markdown/editor-markdown-transforms';
 import { createMarkdownCommandDispatcher } from '../src/components/admin/editor/markdown/editor-markdown-command-dispatcher';
 import {
+  MARKDOWN_CENTER_INSERT_TOOL,
   MARKDOWN_DETAILS_INSERT_TOOL,
   MARKDOWN_DETAILS_SUMMARY_PLACEHOLDER,
   MARKDOWN_MATH_INSERT_TOOLS
 } from '../src/components/admin/editor/markdown/insert-tools';
+import { MARKDOWN_SYNTAX_EXAMPLES } from '../src/components/admin/editor/markdown/markdown-syntax-examples';
 import type { MarkdownToolbarCommand } from '../src/components/admin/editor/markdown/markdown-tools';
 
 const expectMarkdownEdit = (
@@ -150,8 +152,7 @@ describe('admin editor markdown transforms', () => {
     });
   });
 
-  it('replaces selected image ranges with inline or block output', () => {
-    expectMarkdownEdit(
+  it('replaces selected image ranges with inline or block output', () => {    expectMarkdownEdit(
       'Intro ![Old](./old.webp) outro',
       replaceMarkdownText(
         'Intro ![Old](./old.webp) outro',
@@ -191,6 +192,62 @@ describe('admin editor markdown transforms', () => {
     });
   });
 
+  it('wraps the current or selected lines into a :::center block', () => {
+    expect(MARKDOWN_CENTER_INSERT_TOOL).toMatchObject({
+      type: 'center',
+      id: 'center',
+      label: '居中块',
+      icon: 'text-align-center',
+      placement: 'block'
+    });
+    expect(MARKDOWN_SYNTAX_EXAMPLES.find((example) => example.label === '居中块')).toMatchObject({
+      icon: 'text-align-center',
+      syntax: ':::center'
+    });
+
+    // 空文档插入模板，光标选住占位内容
+    expectMarkdownEdit('', applyMarkdownToolToText('', { from: 0, to: 0 }, 'center'), {
+      value: ':::center\n\n内容\n\n:::\n',
+      selection: { from: 11, to: 13 }
+    });
+
+    // 选中行整段包一层，不做多余空行
+    expectMarkdownEdit('Alpha\nBeta\nGamma', applyMarkdownToolToText('Alpha\nBeta\nGamma', { from: 0, to: 10 }, 'center'), {
+      value: ':::center\nAlpha\nBeta\n:::\nGamma',
+      selection: { from: 10, to: 20 }
+    });
+
+    // 段落之间插入时保留原有空行
+    expectMarkdownEdit(
+      'Intro\n\nAlpha\nBeta\n\nOutro',
+      applyMarkdownToolToText('Intro\n\nAlpha\nBeta\n\nOutro', { from: 7, to: 17 }, 'center'),
+      {
+        value: 'Intro\n\n:::center\nAlpha\nBeta\n:::\n\nOutro',
+        selection: { from: 17, to: 27 }
+      }
+    );
+  });
+
+  it('再次应用居中会解开包裹，不会重复套一层', () => {
+    expectMarkdownEdit(
+      'Intro\n\n:::center\nAlpha\nBeta\n:::\n\nOutro',
+      applyMarkdownToolToText('Intro\n\n:::center\nAlpha\nBeta\n:::\n\nOutro', { from: 17, to: 27 }, 'center'),
+      {
+        value: 'Intro\n\nAlpha\nBeta\n\nOutro',
+        selection: { from: 7, to: 17 }
+      }
+    );
+
+    expectMarkdownEdit(
+      ':::center\n\nAlpha\n\n:::',
+      applyMarkdownToolToText(':::center\n\nAlpha\n\n:::', { from: 0, to: 21 }, 'center'),
+      {
+        value: 'Alpha',
+        selection: { from: 0, to: 5 }
+      }
+    );
+  });
+
   it('keeps existing code block and table transforms stable', () => {
     expectMarkdownEdit('Intro', applyMarkdownToolToText('Intro', { from: 5, to: 5 }, 'codeBlock'), {
       value: 'Intro\n```text\ncode\n```',
@@ -218,9 +275,11 @@ describe('admin editor markdown transforms', () => {
     busy = false;
     dispatcher.applyTool('blockMath');
     dispatcher.applyTool('details');
+    dispatcher.applyTool('center');
     expect(commands).toEqual([
       { id: 1, kind: 'tool', toolId: 'blockMath' },
-      { id: 2, kind: 'tool', toolId: 'details' }
+      { id: 2, kind: 'tool', toolId: 'details' },
+      { id: 3, kind: 'tool', toolId: 'center' }
     ]);
   });
 

@@ -62,6 +62,12 @@ describe('admin media api', () => {
     await writeFile(path.join(tempRoot, 'content', 'blog', 'version-group', '2026-01-01', 'files', 'note.pdf'), 'pdf');
     await writeFile(path.join(tempRoot, 'content', 'blog', 'version-group', '2026-01-01', 'files', 'old.txt'), 'orphan-ish');
     await writeFile(path.join(tempRoot, 'content', 'blog', 'gone.png'), PNG_1X1);
+    // 集合根级 `_` 前缀文件是系统元数据（排序表等），不是媒体资源。
+    await writeFile(
+      path.join(tempRoot, 'content', 'blog', '_order.json'),
+      JSON.stringify({ schema: 1, pinned: [], order: [] }),
+      'utf8'
+    );
   });
 
   afterEach(async () => {
@@ -131,6 +137,51 @@ describe('admin media api', () => {
     expect(payload.result.options.directories).toEqual(expect.arrayContaining([
       expect.objectContaining({ value: 'images', label: 'images' })
     ]));
+  });
+
+  it('hides collection-root system metadata from list, tree and counts', async () => {
+    const { GET } = await import('../src/pages/api/admin/media/list');
+    const list = async (query: string) => {
+      const response = await GET({
+        url: new URL(`http://127.0.0.1:4321/api/admin/media/list?${query}`)
+      } as never);
+      return JSON.parse(await response.text());
+    };
+
+    const payload = await list('collection=blog&limit=50');
+    const paths = payload.result.items.map((item: { path: string }) => item.path);
+    expect(paths).not.toContain('content/blog/_order.json');
+    expect(paths).toEqual(expect.arrayContaining([
+      'content/blog/gone.png',
+      'content/blog/version-group/2026-01-01/images/cover.png'
+    ]));
+
+    // 计数与树同步：根级系统文件不再被算成「附件 / 孤儿 / 未归属」。
+    expect(payload.result.totalCount).toBe(4);
+    expect(payload.result.typeOptions).toEqual([
+      { value: 'all', label: '全部类型', count: 4 },
+      { value: 'image', label: '图片', count: 2 },
+      { value: 'file', label: '附件', count: 2 }
+    ]);
+    expect(payload.result.referenceOptions).toEqual([
+      { value: 'all', label: '全部引用状态', count: 4 },
+      { value: 'referenced', label: '已引用', count: 2 },
+      { value: 'unreferenced', label: '未引用', count: 1 },
+      { value: 'orphan', label: '孤儿', count: 1 }
+    ]);
+    const collectionNode = payload.result.tree.find(
+      (node: { collection: string }) => node.collection === 'blog'
+    );
+    expect(collectionNode).toEqual(expect.objectContaining({ count: 4, fileCount: 2, orphanCount: 1 }));
+    const unassignedNode = collectionNode.children.find(
+      (node: { kind: string; label: string }) => node.kind === 'version' && node.label === '未归属资源'
+    );
+    expect(unassignedNode).toEqual(expect.objectContaining({ count: 1, orphanCount: 1 }));
+
+    const filePayload = await list('collection=blog&type=file');
+    expect(filePayload.result.items.map((item: { path: string }) => item.path)).not.toContain(
+      'content/blog/_order.json'
+    );
   });
 
   it('still reads the legacy ?series= query as the version group filter', async () => {

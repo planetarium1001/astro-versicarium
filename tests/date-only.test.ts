@@ -138,3 +138,75 @@ describe('date-only author input formats', () => {
     expect(message).not.toContain('must be one of');
   });
 });
+
+describe('date-only 条目时区（条目 timezone 覆盖站点时区）', () => {
+  it('无偏移写法按传入的条目时区解释', () => {
+    const tokyo = parseContentDateInput('2026-11-09 14:30', { timeZone: 'Asia/Tokyo' });
+
+    // 东京 14:30 = 05:30Z；按站点时区（上海）解释会是 06:30Z。
+    expect(tokyo?.date.toISOString()).toBe('2026-11-09T05:30:00.000Z');
+    expect(tokyo?.dateText).toBe('2026-11-09');
+    expect(tokyo?.timeText).toBe('14:30:00');
+    expect(tokyo?.offsetText).toBe('+09:00');
+    expect(tokyo?.hasTime).toBe(true);
+
+    const losAngeles = parseContentDateInput('2026-11-09 14:30', { timeZone: 'America/Los_Angeles' });
+    expect(losAngeles?.date.toISOString()).toBe('2026-11-09T22:30:00.000Z');
+    expect(losAngeles?.offsetText).toBe('-08:00');
+  });
+
+  it('纯日期按条目时区的当日零点解释，dateText 保留作者写的日历日期', () => {
+    const parsed = parseContentDateInput('2026-11-09', { timeZone: 'America/New_York' });
+
+    // 纽约 2026-11-09 00:00 是 EST（UTC-5）。
+    expect(parsed?.date.toISOString()).toBe('2026-11-09T05:00:00.000Z');
+    expect(parsed?.dateText).toBe('2026-11-09');
+    expect(parsed?.timeText).toBe('00:00:00');
+    expect(parsed?.offsetText).toBe('-05:00');
+    expect(parsed?.hasTime).toBe(false);
+  });
+
+  it('带 Z 的写法仍是绝对时刻，文本按条目时区换算', () => {
+    const parsed = parseContentDateInput('2026-11-09T06:30:00Z', { timeZone: 'America/Los_Angeles' });
+
+    expect(parsed?.date.toISOString()).toBe('2026-11-09T06:30:00.000Z');
+    expect(parsed?.dateText).toBe('2026-11-08');
+    expect(parsed?.timeText).toBe('22:30:00');
+    expect(parsed?.offsetText).toBe('-08:00');
+    expect(parsed?.iso).toBe('2026-11-09T06:30:00.000Z');
+  });
+
+  it('带 ±HH:mm 的写法与条目时区无关，但文本按条目时区换算', () => {
+    const parsed = parseContentDateInput('2026-11-09T23:30:00+08:00', { timeZone: 'Asia/Tokyo' });
+
+    // 15:30Z；东京已是 11 月 10 日 00:30。
+    expect(parsed?.date.toISOString()).toBe('2026-11-09T15:30:00.000Z');
+    expect(parsed?.dateText).toBe('2026-11-10');
+    expect(parsed?.timeText).toBe('00:30:00');
+    expect(parsed?.offsetText).toBe('+09:00');
+  });
+
+  it('条目时区按时刻套用夏令时偏移', () => {
+    // 2026-03-08 是纽约夏令时开始日：01:00 还是 EST，08:00 已是 EDT。
+    const beforeDst = parseContentDateInput('2026-03-08 01:00', { timeZone: 'America/New_York' });
+    const afterDst = parseContentDateInput('2026-03-08 08:00', { timeZone: 'America/New_York' });
+
+    expect(beforeDst?.date.toISOString()).toBe('2026-03-08T06:00:00.000Z');
+    expect(beforeDst?.offsetText).toBe('-05:00');
+    expect(afterDst?.date.toISOString()).toBe('2026-03-08T12:00:00.000Z');
+    expect(afterDst?.offsetText).toBe('-04:00');
+  });
+
+  it('校验文案可以点名条目时区，缺省仍是站点时区', () => {
+    const entryMessage = formatContentDateError('date', {
+      timeZone: 'Asia/Tokyo',
+      timeZoneLabel: '条目时区'
+    });
+
+    expect(entryMessage).toContain('无时区写法按条目时区 Asia/Tokyo 解释');
+    expect(entryMessage).not.toContain('站点时区 Asia/Shanghai');
+
+    const siteMessage = formatContentDateError('date', { timeZone: 'America/New_York' });
+    expect(siteMessage).toContain('无时区写法按站点时区 America/New_York 解释');
+  });
+});

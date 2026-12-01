@@ -1,10 +1,13 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
+  ADMIN_DEV_ONLY_NOT_FOUND,
   createAdminJsonErrorResponse,
+  createAdminJsonResponse,
+  createAdminJsonSuccess,
   isAdminDryRunRequest,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest
+  validateAdminJsonWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import {
   AdminContentOrderConflictError,
@@ -26,44 +29,32 @@ import { withAdminContentWriteLock } from '../../../../lib/admin-console/content
  * 只靠 DEV 门禁与同源校验）；统一鉴权归任务 `20261126-03`。
  */
 
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-
 /**
  * GET 静态壳：与兄弟 POST-only 路由（`create-version.ts` / `import.ts`）一致，生产构建里恒 404。
  * 这样即使部署平台把该路径当页面处理，也不会出现 HTML 回退。
  */
-export const GET: APIRoute = async () => DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
+export const GET: APIRoute = () => ADMIN_DEV_ONLY_NOT_FOUND();
 
 const CONFLICT_ERROR = '顺序已在其他窗口或文件中改动，已拒绝覆盖，请刷新最新顺序后重试';
 const WRITE_ERROR = '写入顺序文件失败，请检查本地文件权限或日志';
 
 const createConflictResponse = (state: AdminContentOrderState): Response =>
-  new Response(
-    JSON.stringify(
-      {
-        ok: false,
-        errors: [CONFLICT_ERROR],
-        // 最新权威顺序：客户端据此重排、把计数归零，不需要再发一次 GET。
-        conflict: {
-          collection: state.collection,
-          revision: state.revision,
-          pinned: state.pinned,
-          order: state.order
-        }
-      },
-      null,
-      2
-    ),
-    { status: 409, headers: JSON_HEADERS }
+  createAdminJsonResponse(
+    {
+      ok: false,
+      errors: [CONFLICT_ERROR],
+      // 最新权威顺序：客户端据此重排、把计数归零，不需要再发一次 GET。
+      conflict: {
+        collection: state.collection,
+        revision: state.revision,
+        pinned: state.pinned,
+        order: state.order
+      }
+    },
+    { status: 409 }
   );
 
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminJsonWriteRequest(request, url, 'Content Console order');
   if (requestError) {
     return createAdminJsonErrorResponse(requestError.status, [requestError.error]);
@@ -95,21 +86,13 @@ export const POST: APIRoute = async ({ request, url }) => {
         return createAdminJsonErrorResponse(400, [error.message]);
       }
       console.error('[astro-whono] Failed to persist admin content order:', error);
-      return new Response(
-        JSON.stringify({ ok: false, errors: [WRITE_ERROR] }, null, 2),
-        { status: 500, headers: JSON_HEADERS }
-      );
+      return createAdminJsonResponse({ ok: false, errors: [WRITE_ERROR] }, { status: 500 });
     }
 
-    return new Response(
-      JSON.stringify(
-        isDryRun
-          ? { ok: true, dryRun: true, result }
-          : { ok: true, result },
-        null,
-        2
-      ),
-      { headers: JSON_HEADERS }
-    );
+    return isDryRun
+      ? createAdminJsonSuccess(result, { extra: { dryRun: true } })
+      : createAdminJsonSuccess(result);
   });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

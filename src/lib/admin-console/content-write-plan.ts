@@ -1,9 +1,15 @@
 import { normalizeBitsAvatarPath } from '../../utils/format';
-import { formatSiteNowDateTimeText } from './datetime-field';
 import {
-  parseBlogDateInput,
-  parseBlogPublishedAtInput
-} from '../../utils/date-only';
+  formatContentDateFieldError,
+  formatSiteNowDateTimeText,
+  resolveDateTimeWriteText
+} from './datetime-field';
+import { parseContentDateInput } from '../../utils/date-only';
+import {
+  resolveEntryTimeZone,
+  resolveEntryTimeZoneField,
+  resolveWrittenEntryTimeZone
+} from './date-field';
 import { BLOG_PUBLIC_SLUG_RE } from '../../utils/slug-rules';
 import { normalizeAdminBitsImageSource } from './image-shared';
 import {
@@ -455,6 +461,7 @@ type AdminBlogCurrentFrontmatter = {
   preservedPublishedAt?: string;
   updatedAt: unknown;
   preservedUpdatedAt?: string;
+  timezone: unknown;
   tags: unknown;
   draft: unknown;
   slug: unknown;
@@ -485,13 +492,17 @@ type AdminBitsCurrentFrontmatter = {
 const buildBlogCurrentFrontmatter = (state: AdminContentSourceState): AdminBlogCurrentFrontmatter => {
   const frontmatter = state.rawFrontmatter;
   const currentDate = getCurrentTextValue(frontmatter, 'date', '');
+  // 磁盘上的日期也按磁盘 frontmatter 的条目时区解释（解析合法性不随时区变化，但口径保持一致）。
+  const currentTimeZone = resolveEntryTimeZone(
+    getCurrentOptionalTextValue(frontmatter, 'timezone') as string | undefined
+  );
   const currentPublishedAt = getCurrentOptionalTextValue(frontmatter, 'publishedAt');
   const preservedPublishedAt = typeof currentPublishedAt === 'string'
-    ? (parseBlogPublishedAtInput(currentPublishedAt) ? currentPublishedAt : undefined)
+    ? (parseContentDateInput(currentPublishedAt, { timeZone: currentTimeZone }) ? currentPublishedAt : undefined)
     : undefined;
   const currentUpdatedAt = getCurrentOptionalTextValue(frontmatter, 'updatedAt');
   const currentUpdatedAtText = typeof currentUpdatedAt === 'string' ? currentUpdatedAt : undefined;
-  const currentUpdatedAtResult = parseBlogDateInput(currentUpdatedAt);
+  const currentUpdatedAtResult = parseContentDateInput(currentUpdatedAt, { timeZone: currentTimeZone });
 
   return {
     title: getCurrentTextValue(frontmatter, 'title', ''),
@@ -502,6 +513,7 @@ const buildBlogCurrentFrontmatter = (state: AdminContentSourceState): AdminBlogC
     // 当前值保留原文：作者没改时间点时写回的也是原文，字段矩阵比较后不会产生 diff。
     updatedAt: currentUpdatedAt,
     ...(currentUpdatedAtText && currentUpdatedAtResult ? { preservedUpdatedAt: currentUpdatedAtText } : {}),
+    timezone: getCurrentOptionalTextValue(frontmatter, 'timezone'),
     tags: getCurrentStringArrayValue(frontmatter, 'tags', []),
     draft: getCurrentBooleanValue(frontmatter, 'draft', false),
     slug: getCurrentOptionalTextValue(frontmatter, 'slug'),
@@ -642,6 +654,7 @@ const buildBlogWritePlan = async (
     { field: 'date', path: ['date'], currentValue: current.date, nextValue: next.frontmatter.date },
     { field: 'publishedAt', path: ['publishedAt'], currentValue: current.publishedAt, nextValue: next.frontmatter.publishedAt },
     { field: 'updatedAt', path: ['updatedAt'], currentValue: current.updatedAt, nextValue: next.frontmatter.updatedAt },
+    { field: 'timezone', path: ['timezone'], currentValue: current.timezone, nextValue: next.frontmatter.timezone },
     { field: 'tags', path: ['tags'], currentValue: current.tags, nextValue: next.frontmatter.tags },
     { field: 'draft', path: ['draft'], currentValue: current.draft, nextValue: next.frontmatter.draft },
     { field: 'slug', path: ['slug'], currentValue: current.slug, nextValue: next.frontmatter.slug },
@@ -706,18 +719,32 @@ const buildTextFieldWritePlan = (
   });
 };
 
-const parseProjectsOptionalDate = (
+/**
+ * projects / devlog 的 `date` 与 blog 共用同一套写入口径（ROB-05）：
+ *
+ * - 用 `parseContentDateInput` 严格解析：只接受受支持写法清单，非法的（`2026`、`09/01/2026`）
+ *   给出字段级 issue，而不是像 `new Date()` 那样宽松接受后写坏；
+ * - 时间点没变（作者只是打开再保存，或控件把写法归一了）→ 原样保留原文，不产生无意义 diff；
+ * - 真改了 → 按站点时区写回文本（`YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm`），**不写 UTC ISO**：
+ *   写 UTC 零点会让西半球站点时区的日历日前移一天，而日期展示、归档分组与排序都按站点时区算。
+ */
+const resolveProjectsDateWriteText = (
   value: string,
-  issues: AdminContentValidationIssue[]
-): Date | undefined => {
+  currentText: unknown,
+  issues: AdminContentValidationIssue[],
+  timeZone: string
+): string | undefined => {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.valueOf())) {
-    issues.push(createIssue('date', 'frontmatter.date 必须是有效的 YYYY-MM-DD 或 ISO 8601 日期时间'));
+  if (!parseContentDateInput(trimmed, { timeZone })) {
+    issues.push(createIssue('date', formatContentDateFieldError('frontmatter.date', timeZone)));
     return undefined;
   }
-  return parsed;
+  return resolveDateTimeWriteText({
+    nextText: trimmed,
+    originalText: typeof currentText === 'string' ? currentText : '',
+    timeZone
+  });
 };
 
 const buildProjectsWritePlan = (
@@ -727,10 +754,17 @@ const buildProjectsWritePlan = (
 ): AdminWritePlan => {
   const issues: AdminContentValidationIssue[] = [];
   const frontmatter = state.rawFrontmatter;
+  const timezoneField = resolveEntryTimeZoneField(values.timezone);
+  if (timezoneField.error) issues.push(createIssue('timezone', timezoneField.error));
   const title = values.title.trim();
   if (!title) issues.push(createIssue('title', 'frontmatter.title 不能为空'));
 
-  const date = parseProjectsOptionalDate(values.date, issues);
+  const date = resolveProjectsDateWriteText(
+    values.date,
+    getCurrentTextValue(frontmatter, 'date', ''),
+    issues,
+    timezoneField.timeZone
+  );
   const slug = values.slug.trim();
   if (slug && !BLOG_PUBLIC_SLUG_RE.test(slug)) {
     issues.push(createIssue('slug', 'frontmatter.slug 必须是 lowercase kebab-case（允许 CJK）'));
@@ -747,7 +781,8 @@ const buildProjectsWritePlan = (
     { field: 'icon', path: ['icon'], currentValue: getCurrentOptionalText(frontmatter, 'icon'), nextValue: values.icon.trim() || undefined },
     { field: 'image', path: ['image'], currentValue: getCurrentOptionalText(frontmatter, 'image'), nextValue: values.image.trim() || undefined },
     { field: 'slug', path: ['slug'], currentValue: getCurrentOptionalText(frontmatter, 'slug'), nextValue: slug || undefined },
-    { field: 'date', path: ['date'], currentValue: getCurrentTextValue(frontmatter, 'date', ''), nextValue: date?.toISOString() },
+    { field: 'date', path: ['date'], currentValue: getCurrentTextValue(frontmatter, 'date', ''), nextValue: date },
+    { field: 'timezone', path: ['timezone'], currentValue: getCurrentOptionalText(frontmatter, 'timezone'), nextValue: resolveWrittenEntryTimeZone(values.timezone) },
     { field: 'draft', path: ['draft'], currentValue: getCurrentBooleanValue(frontmatter, 'draft', false), nextValue: values.draft }
   ];
 
@@ -761,11 +796,18 @@ const buildDevlogWritePlan = (
 ): AdminWritePlan => {
   const issues: AdminContentValidationIssue[] = [];
   const frontmatter = state.rawFrontmatter;
+  const timezoneField = resolveEntryTimeZoneField(values.timezone);
+  if (timezoneField.error) issues.push(createIssue('timezone', timezoneField.error));
 
   if (!values.title.trim()) issues.push(createIssue('title', 'frontmatter.title 不能为空'));
   if (!values.project.trim()) issues.push(createIssue('project', 'frontmatter.project 不能为空'));
 
-  const date = parseProjectsOptionalDate(values.date, issues);
+  const date = resolveProjectsDateWriteText(
+    values.date,
+    getCurrentTextValue(frontmatter, 'date', ''),
+    issues,
+    timezoneField.timeZone
+  );
   if (date === undefined && !issues.some((issue) => issue.path === 'date')) {
     issues.push(createIssue('date', 'frontmatter.date 不能为空'));
   }
@@ -775,11 +817,12 @@ const buildDevlogWritePlan = (
 
   const fieldMatrix: FrontmatterDiffField[] = [
     { field: 'title', path: ['title'], currentValue: getCurrentOptionalText(frontmatter, 'title'), nextValue: values.title.trim() },
-    { field: 'date', path: ['date'], currentValue: getCurrentTextValue(frontmatter, 'date', ''), nextValue: date?.toISOString() },
+    { field: 'date', path: ['date'], currentValue: getCurrentTextValue(frontmatter, 'date', ''), nextValue: date },
     { field: 'project', path: ['project'], currentValue: getCurrentOptionalText(frontmatter, 'project'), nextValue: values.project.trim() },
     { field: 'projectSlug', path: ['projectSlug'], currentValue: getCurrentOptionalText(frontmatter, 'projectSlug'), nextValue: values.projectSlug.trim() || undefined },
     { field: 'kind', path: ['kind'], currentValue: getCurrentOptionalText(frontmatter, 'kind'), nextValue: values.kind.trim() || undefined },
     { field: 'description', path: ['description'], currentValue: getCurrentOptionalText(frontmatter, 'description'), nextValue: values.description.trim() || undefined },
+    { field: 'timezone', path: ['timezone'], currentValue: getCurrentOptionalText(frontmatter, 'timezone'), nextValue: resolveWrittenEntryTimeZone(values.timezone) },
     // 没有 links 字段：外链直接写正文 markdown，不写回 frontmatter
     { field: 'draft', path: ['draft'], currentValue: getCurrentBooleanValue(frontmatter, 'draft', false), nextValue: values.draft }
   ];
@@ -955,7 +998,8 @@ export const parseAdminProjectsEditorInput = (
     'icon',
     'image',
     'slug',
-    'date'
+    'date',
+    'timezone'
   ]);
 
 export const parseAdminDevlogEditorInput = (
@@ -967,5 +1011,6 @@ export const parseAdminDevlogEditorInput = (
     'project',
     'projectSlug',
     'kind',
-    'description'
+    'description',
+    'timezone'
   ]);

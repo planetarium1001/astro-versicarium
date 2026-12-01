@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getTimeZoneShortName, resolveArticleDateItems } from '../src/lib/display-date';
+import { getTimeZoneOffsetLabel, getTimeZoneShortName, resolveArticleDateItems } from '../src/lib/display-date';
 
 const firstItem = (items: ReturnType<typeof resolveArticleDateItems>[number][]) => {
   const item = items[0];
@@ -87,5 +87,48 @@ describe('resolveArticleDateItems 日期粒度', () => {
     expect(getTimeZoneShortName('Asia/Shanghai', DATE_WITH_TIME)).toBe('CST');
     expect(getTimeZoneShortName('UTC', DATE_WITH_TIME)).toBe('UTC');
     expect(getTimeZoneShortName('Asia/Tokyo', DATE_WITH_TIME)).toBe('UTC+9');
+  });
+});
+
+describe('resolveArticleDateItems 条目时区', () => {
+  // 2026-03-20T06:30:00Z = 东京 15:30 / 上海 14:30 / 洛杉矶 23:30（前一天）
+  const TOKYO = 'Asia/Tokyo';
+  const LOS_ANGELES = 'America/Los_Angeles';
+
+  it('条目时区决定带时分文案的墙上时间与偏移标签', () => {
+    const item = firstItem(resolveArticleDateItems({
+      mode: 'updated',
+      granularity: 'datetime',
+      timeZone: TOKYO,
+      date: { date: DATE_WITH_TIME, text: '2026-03-20', hasTime: true }
+    }));
+
+    expect(item.text).toBe('2026-03-20 15:30');
+    expect(item.iso).toBe(DATE_WITH_TIME.toISOString());
+    expect(item.timeZone).toBe(TOKYO);
+    expect(item.timeZoneLabel).toBe('UTC+9');
+    expect(item.text).not.toContain('CST');
+  });
+
+  it('纯日期文案用条目日期文本，不按展示时区重新格式化日历日', () => {
+    // 东京 2026-03-20 00:00 = 2026-03-19T15:00Z：按站点时区格式化会落到 3 月 19 日。
+    const dateOnly = new Date('2026-03-19T15:00:00.000Z');
+    const item = firstItem(resolveArticleDateItems({
+      mode: 'updated',
+      granularity: 'datetime',
+      timeZone: TOKYO,
+      date: { date: dateOnly, text: '2026-03-20', hasTime: false }
+    }));
+
+    expect(item.text).toBe('2026-03-20');
+    expect(item.iso).toBe('2026-03-20');
+    expect(item.hasTime).toBe(false);
+    expect(item.timeZoneLabel).toBe('UTC+9');
+  });
+
+  it('偏移标签按时区与时刻计算（洛杉矶冬夏不同）', () => {
+    expect(getTimeZoneOffsetLabel(LOS_ANGELES, new Date('2026-03-01T02:00:00.000Z'))).toBe('UTC-8');
+    expect(getTimeZoneOffsetLabel(LOS_ANGELES, new Date('2026-07-01T02:00:00.000Z'))).toBe('UTC-7');
+    expect(getTimeZoneOffsetLabel(TOKYO, DATE_WITH_TIME)).toBe('UTC+9');
   });
 });

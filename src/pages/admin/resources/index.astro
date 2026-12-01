@@ -15,12 +15,25 @@ import {
 import { ADMIN_CONTENT_COLLECTIONS } from '../../../lib/admin-console/content-routes';
 import { getAdminContentCollectionCapability } from '../../../lib/admin-console/content-collections';
 import { createWithBase } from '../../../utils/format';
-import '../../../styles/components/admin/resources.css';
 
 const isDev = import.meta.env.DEV;
 const base = import.meta.env.BASE_URL ?? '/';
 const withBase = createWithBase(base);
 const { default: adminShellStylesHref } = await import('../../../styles/components/admin/shell.css?url');
+
+// RESOURCE-B0：资源页样式只在 DEV 加载（与 content/theme/data 一致）。
+// 顶层静态 CSS import 会让生产构建把 24KB 后台 CSS 链接进只读壳页面。
+const loadResourcesDevState = async () => {
+  const [{ default: resourcesStylesHref }] = await Promise.all([
+    import('../../../styles/components/admin/resources.css?url')
+  ]);
+  return { resourcesStylesHref };
+};
+const resourcesStylesHref = isDev ? (await loadResourcesDevState()).resourcesStylesHref : null;
+const adminStylesHref = resourcesStylesHref
+  ? [adminShellStylesHref, resourcesStylesHref]
+  : adminShellStylesHref;
+
 const collectionOptions = ADMIN_CONTENT_COLLECTIONS.map((collection) => ({
   value: collection,
   label: getAdminContentCollectionCapability(collection).label
@@ -34,9 +47,12 @@ const endpoints = {
   import: withBase(ADMIN_CONTENT_IMPORT_API_PATH),
   fileUpload: withBase(ADMIN_CONTENT_FILES_UPLOAD_API_PATH)
 };
+const TREE_MIN_WIDTH = 180;
+const TREE_MAX_WIDTH = 560;
+const TREE_DEFAULT_WIDTH = 248;
 ---
 
-<AdminLayout title="资源管理" stylesHref={adminShellStylesHref}>
+<AdminLayout title="资源管理" stylesHref={adminStylesHref}>
   <AdminShell currentRoute="resources" title="资源" subtitle="图片与附件" showNav={isDev}>
     {isDev ? (
       <div slot="status" class="admin-status-slot">
@@ -57,100 +73,49 @@ const endpoints = {
         data-export-endpoint={endpoints.export}
         data-import-endpoint={endpoints.import}
       >
-        <div class="resources-intro">
-          <p class="resources-intro__description">
-            按内容区、版本组和版本浏览资源。上传会自动落到当前条目的 images/ 或 files/，构建时只输出被引用的文件。
-          </p>
-          <div class="resources-intro__actions">
-            <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-import-open>
-              <AdminIcon name="download" size={15} />
-              <span>导入条目</span>
+        <div class="admin-toolbar" role="group" aria-label="资源工具栏">
+          <div class="admin-toolbar__lead">
+            <button
+              class="admin-btn admin-btn--tool admin-btn--compact"
+              type="button"
+              data-resources-tree-toggle
+              aria-expanded="true"
+              aria-controls="resources-tree-panel"
+            >
+              <AdminIcon name="admin-sidebar" size={14} />
+              <span data-resources-tree-toggle-label>目录</span>
             </button>
-            <button class="admin-btn admin-btn--primary admin-btn--compact" type="button" data-resources-upload-open>
-              <AdminIcon name="plus" size={15} />
-              <span>上传资源</span>
-            </button>
+            <nav class="resources-breadcrumb" data-resources-breadcrumb aria-label="资源面包屑"></nav>
           </div>
-        </div>
 
-        <div class="resources-layout" data-resources-layout>
-          <aside class="resources-tree" id="resources-tree-panel" aria-label="资源目录">
-            <div class="resources-tree__head">
-              <div>
-                <p class="resources-tree__eyebrow">目录</p>
-                <p class="resources-tree__title">内容库</p>
-              </div>
-              <button class="resources-tree__refresh" type="button" data-resources-refresh aria-label="刷新资源目录">
-                <AdminIcon name="refresh" size={14} />
-              </button>
-            </div>
-            <div class="resources-tree__body" data-resources-tree>
-              <p class="resources-tree__loading">正在载入目录…</p>
-            </div>
-          </aside>
+          <label class="admin-toolbar__search">
+            <AdminIcon name="search" size={16} />
+            <input
+              type="search"
+              name="q"
+              autocomplete="off"
+              placeholder="搜索文件名、版本组或条目…"
+              aria-label="搜索资源"
+              data-resources-search
+            />
+          </label>
 
-          <div
-            class="resources-resizer"
-            data-resources-resizer
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="调整目录宽度"
-            tabindex="0"
-          ></div>
+          <div class="admin-toolbar__segmented" role="group" aria-label="资源类型">
+            <button class="admin-toolbar__segmented-item" type="button" data-resources-type="" aria-pressed="true">全部</button>
+            <button class="admin-toolbar__segmented-item" type="button" data-resources-type="image" aria-pressed="false">图片</button>
+            <button class="admin-toolbar__segmented-item" type="button" data-resources-type="file" aria-pressed="false">附件</button>
+          </div>
 
-          <main class="resources-main">
-            <div class="resources-main__head">
-              <div class="resources-main__lead">
-                <button
-                  class="resources-tree-toggle"
-                  type="button"
-                  data-resources-tree-toggle
-                  aria-expanded="true"
-                  aria-controls="resources-tree-panel"
-                >
-                  <AdminIcon name="admin-sidebar" size={14} />
-                  <span data-resources-tree-toggle-label>收起目录</span>
-                </button>
-                <nav class="resources-breadcrumb" data-resources-breadcrumb aria-label="资源面包屑"></nav>
-              </div>
-              <div class="resources-view" role="group" aria-label="视图">
-                <button class="resources-view__button is-active" type="button" data-resources-view="grid" aria-label="网格视图" aria-pressed="true">
-                  <AdminIcon name="grid-tiles" size={15} />
-                </button>
-                <button class="resources-view__button" type="button" data-resources-view="list" aria-label="列表视图" aria-pressed="false">
-                  <AdminIcon name="list" size={15} />
-                </button>
-              </div>
-            </div>
-
-            <div class="resources-toolbar">
-              <label class="resources-search">
-                <AdminIcon name="search" size={16} />
-                <input
-                  type="search"
-                  name="q"
-                  autocomplete="off"
-                  placeholder="搜索文件名、版本组或条目…"
-                  aria-label="搜索资源"
-                  data-resources-search
-                />
-              </label>
-              <div class="resources-tabs" role="group" aria-label="资源类型">
-                <button class="resources-tabs__item is-active" type="button" data-resources-type="" aria-pressed="true">全部</button>
-                <button class="resources-tabs__item" type="button" data-resources-type="image" aria-pressed="false">图片</button>
-                <button class="resources-tabs__item" type="button" data-resources-type="file" aria-pressed="false">附件</button>
-              </div>
-              <button class="resources-filter-toggle" type="button" data-resources-filter-toggle aria-expanded="false">
-                <AdminIcon name="funnel" size={15} />
-                <span>筛选</span>
-              </button>
-            </div>
-
-            <form class="resources-filters" data-resources-filters hidden>
+          <details class="admin-toolbar__filter">
+            <summary class="admin-toolbar__filter-trigger" data-resources-filter-toggle>
+              <AdminIcon name="funnel" size={14} />
+              <span>筛选</span>
+            </summary>
+            <form class="resources-filters" data-resources-filters>
               <div class="resources-filters__grid">
-                <label class="resources-field">
-                  <span class="resources-field__label">内容区</span>
-                  <select class="resources-field__control" name="collection">
+                <label class="admin-field admin-field--compact">
+                  <span class="admin-field__label">内容区</span>
+                  <select class="admin-field__control" name="collection">
                     <option value="">全部内容区</option>
                     {collectionOptions.map((option) => <option value={option.value}>{option.label}</option>)}
                   </select>
@@ -158,9 +123,9 @@ const endpoints = {
 
                 <!-- 版本组是同一篇文章的多个版本（frontmatter versionGroup），与内容系列 series 不是一回事。 -->
                 <div class="resources-combobox" data-resources-combobox="versionGroup">
-                  <span class="resources-field__label">版本组</span>
+                  <span class="admin-field__label">版本组</span>
                   <div class="resources-combobox__control">
-                    <input class="resources-field__control" type="text" autocomplete="off" placeholder="输入或选择版本组" role="combobox" aria-expanded="false" aria-autocomplete="list" />
+                    <input class="admin-field__control" type="text" autocomplete="off" placeholder="输入或选择版本组" role="combobox" aria-expanded="false" aria-autocomplete="list" />
                     <button type="button" class="resources-combobox__clear" aria-label="清除版本组" hidden>×</button>
                   </div>
                   <input type="hidden" name="versionGroup" />
@@ -168,9 +133,9 @@ const endpoints = {
                 </div>
 
                 <div class="resources-combobox" data-resources-combobox="entry">
-                  <span class="resources-field__label">版本 / 条目</span>
+                  <span class="admin-field__label">版本 / 条目</span>
                   <div class="resources-combobox__control">
-                    <input class="resources-field__control" type="text" autocomplete="off" placeholder="输入或选择版本" role="combobox" aria-expanded="false" aria-autocomplete="list" />
+                    <input class="admin-field__control" type="text" autocomplete="off" placeholder="输入或选择版本" role="combobox" aria-expanded="false" aria-autocomplete="list" />
                     <button type="button" class="resources-combobox__clear" aria-label="清除版本" hidden>×</button>
                   </div>
                   <input type="hidden" name="entry" />
@@ -178,18 +143,18 @@ const endpoints = {
                 </div>
 
                 <div class="resources-combobox" data-resources-combobox="dir">
-                  <span class="resources-field__label">目录</span>
+                  <span class="admin-field__label">目录</span>
                   <div class="resources-combobox__control">
-                    <input class="resources-field__control" type="text" autocomplete="off" placeholder="输入或选择目录" role="combobox" aria-expanded="false" aria-autocomplete="list" />
+                    <input class="admin-field__control" type="text" autocomplete="off" placeholder="输入或选择目录" role="combobox" aria-expanded="false" aria-autocomplete="list" />
                     <button type="button" class="resources-combobox__clear" aria-label="清除目录" hidden>×</button>
                   </div>
                   <input type="hidden" name="dir" />
                   <ul class="resources-combobox__menu" role="listbox" hidden></ul>
                 </div>
 
-                <label class="resources-field">
-                  <span class="resources-field__label">引用状态</span>
-                  <select class="resources-field__control" name="ref">
+                <label class="admin-field admin-field--compact">
+                  <span class="admin-field__label">引用状态</span>
+                  <select class="admin-field__control" name="ref">
                     <option value="">全部状态</option>
                     <option value="referenced">已引用</option>
                     <option value="unreferenced">未引用</option>
@@ -197,23 +162,86 @@ const endpoints = {
                   </select>
                 </label>
 
-                <label class="resources-field">
-                  <span class="resources-field__label">开始日期</span>
-                  <input class="resources-field__control" type="date" name="from" />
+                <label class="admin-field admin-field--compact">
+                  <span class="admin-field__label">开始日期</span>
+                  <input class="admin-field__control" type="date" name="from" />
                 </label>
 
-                <label class="resources-field">
-                  <span class="resources-field__label">结束日期</span>
-                  <input class="resources-field__control" type="date" name="to" />
+                <label class="admin-field admin-field--compact">
+                  <span class="admin-field__label">结束日期</span>
+                  <input class="admin-field__control" type="date" name="to" />
                 </label>
-
-                <div class="resources-filters__actions">
-                  <button class="admin-btn admin-btn--primary admin-btn--compact" type="submit">应用筛选</button>
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-reset>重置</button>
-                </div>
+              </div>
+              <div class="resources-filters__actions">
+                <button class="admin-btn admin-btn--primary admin-btn--compact" type="submit">应用筛选</button>
+                <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-reset>重置</button>
               </div>
             </form>
+          </details>
 
+          <div class="admin-toolbar__actions">
+            <div class="admin-toolbar__view" role="group" aria-label="视图">
+              <button
+                class="admin-btn admin-btn--tool admin-btn--icon admin-btn--compact"
+                type="button"
+                data-resources-view="grid"
+                aria-label="网格视图"
+                aria-pressed="true"
+              >
+                <AdminIcon name="grid-tiles" size={15} />
+              </button>
+              <button
+                class="admin-btn admin-btn--tool admin-btn--icon admin-btn--compact"
+                type="button"
+                data-resources-view="list"
+                aria-label="列表视图"
+                aria-pressed="false"
+              >
+                <AdminIcon name="list" size={15} />
+              </button>
+            </div>
+            <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-import-open>
+              <AdminIcon name="download" size={14} />
+              <span>导入条目</span>
+            </button>
+            <button class="admin-btn admin-btn--primary admin-btn--compact" type="button" data-resources-upload-open>
+              <AdminIcon name="plus" size={14} />
+              <span>上传资源</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="resources-layout" data-resources-layout>
+          <aside class="admin-tree" id="resources-tree-panel" aria-label="资源目录">
+            <div class="admin-tree__head">
+              <h2 class="admin-tree__title">内容库</h2>
+              <button
+                class="admin-btn admin-btn--tool admin-btn--icon admin-btn--compact"
+                type="button"
+                data-resources-refresh
+                aria-label="刷新资源目录"
+              >
+                <AdminIcon name="refresh" size={14} />
+              </button>
+            </div>
+            <nav class="admin-tree__nav" data-resources-tree aria-label="资源目录树">
+              <p class="admin-tree__empty">正在载入目录…</p>
+            </nav>
+          </aside>
+
+          <div
+            class="resources-tree-resizer"
+            data-resources-resizer
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整目录宽度"
+            aria-valuemin={TREE_MIN_WIDTH}
+            aria-valuemax={TREE_MAX_WIDTH}
+            aria-valuenow={TREE_DEFAULT_WIDTH}
+            tabindex="0"
+          ></div>
+
+          <main class="resources-main">
             <div class="resources-selection" data-resources-selection hidden>
               <span class="resources-selection__count" data-resources-selected-count>已选 0 项</span>
               <div class="resources-selection__actions">
@@ -224,106 +252,112 @@ const endpoints = {
             </div>
 
             <div class="resources-results" data-resources-results></div>
-            <div class="resources-empty" data-resources-empty hidden>
-              <p class="resources-empty__title">没有找到资源</p>
-              <p class="resources-empty__text">试试切换目录、清除筛选，或上传第一张图片。</p>
+            <div class="resources-empty admin-empty" data-resources-empty hidden>
+              <p class="admin-empty__title">没有找到资源</p>
+              <p class="admin-empty__text">试试切换目录、清除筛选，或上传第一张图片或附件。</p>
               <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-reset>清除筛选</button>
             </div>
 
-            <footer class="resources-pager">
-              <p class="resources-pager__summary" data-resources-summary></p>
-              <div class="resources-pager__actions">
-                <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-prev>上一页</button>
-                <span data-resources-page>1 / 1</span>
-                <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-next>下一页</button>
+            <nav class="admin-pagination" aria-label="资源分页">
+              <p class="admin-pagination__summary" data-resources-summary></p>
+              <div class="admin-pagination__actions">
+                <button class="admin-btn admin-btn--ghost admin-btn--compact" type="button" data-resources-prev>上一页</button>
+                <span class="admin-pagination__status" data-resources-page>1 / 1</span>
+                <button class="admin-btn admin-btn--ghost admin-btn--compact" type="button" data-resources-next>下一页</button>
               </div>
-            </footer>
+            </nav>
           </main>
         </div>
 
-        <dialog class="resources-dialog" data-resources-upload-dialog aria-labelledby="resources-upload-title">
-          <form method="dialog" class="resources-dialog__panel" data-resources-upload-form>
-            <div class="resources-dialog__head">
-              <div>
-                <p class="resources-dialog__eyebrow">上传</p>
-                <h2 class="resources-dialog__title" id="resources-upload-title">上传资源</h2>
+        <dialog class="admin-modal resources-modal" data-resources-upload-dialog aria-labelledby="resources-upload-title">
+          <form method="dialog" class="admin-modal__panel" data-resources-upload-form>
+            <header class="admin-modal__head">
+              <h2 class="admin-modal__title" id="resources-upload-title">上传资源</h2>
+              <button class="admin-modal__close" type="button" data-resources-close aria-label="关闭">×</button>
+            </header>
+            <div class="admin-modal__body">
+              <p class="resources-modal__hint" data-resources-upload-target>请先从左侧目录选择版本或条目。</p>
+              <div class="resources-modal__fields">
+                <label class="admin-field">
+                  <span class="admin-field__label">类型</span>
+                  <select class="admin-field__control" name="kind">
+                    <option value="image">图片 → images/</option>
+                    <option value="file">附件 → files/</option>
+                  </select>
+                </label>
+                <label class="admin-field">
+                  <span class="admin-field__label">文件</span>
+                  <input class="admin-field__control" type="file" name="file" required />
+                </label>
               </div>
-              <button class="resources-dialog__close" type="button" data-resources-close aria-label="关闭">×</button>
             </div>
-            <p class="resources-dialog__hint" data-resources-upload-target>请先从左侧目录选择版本或条目。</p>
-            <label class="resources-field">
-              <span class="resources-field__label">类型</span>
-              <select class="resources-field__control" name="kind">
-                <option value="image">图片 → images/</option>
-                <option value="file">附件 → files/</option>
-              </select>
-            </label>
-            <label class="resources-field">
-              <span class="resources-field__label">文件</span>
-              <input class="resources-field__control" type="file" name="file" required />
-            </label>
-            <div class="resources-dialog__actions">
+            <footer class="admin-modal__actions">
               <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-close>取消</button>
               <button class="admin-btn admin-btn--primary admin-btn--compact" type="submit">开始上传</button>
-            </div>
+            </footer>
           </form>
         </dialog>
 
-        <dialog class="resources-dialog" data-resources-import-dialog aria-labelledby="resources-import-title">
-          <form method="dialog" class="resources-dialog__panel" data-resources-import-form>
-            <div class="resources-dialog__head">
-              <div>
-                <p class="resources-dialog__eyebrow">导入</p>
-                <h2 class="resources-dialog__title" id="resources-import-title">导入条目</h2>
+        <dialog class="admin-modal resources-modal" data-resources-import-dialog aria-labelledby="resources-import-title">
+          <form method="dialog" class="admin-modal__panel" data-resources-import-form>
+            <header class="admin-modal__head">
+              <h2 class="admin-modal__title" id="resources-import-title">导入条目</h2>
+              <button class="admin-modal__close" type="button" data-resources-close aria-label="关闭">×</button>
+            </header>
+            <div class="admin-modal__body">
+              <p class="resources-modal__hint">选择一个条目目录的压缩包，包含 Markdown、图片和附件。导入不会覆盖已有条目。</p>
+              <div class="resources-modal__fields">
+                <label class="admin-field">
+                  <span class="admin-field__label">压缩包文件</span>
+                  <input class="admin-field__control" type="file" name="file" accept=".zip,application/zip" required />
+                </label>
               </div>
-              <button class="resources-dialog__close" type="button" data-resources-close aria-label="关闭">×</button>
             </div>
-            <p class="resources-dialog__hint">选择一个条目目录的压缩包，包含 Markdown、图片和附件。导入不会覆盖已有条目。</p>
-            <label class="resources-field">
-              <span class="resources-field__label">压缩包文件</span>
-              <input class="resources-field__control" type="file" name="file" accept=".zip,application/zip" required />
-            </label>
-            <div class="resources-dialog__actions">
+            <footer class="admin-modal__actions">
               <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-close>取消</button>
               <button class="admin-btn admin-btn--primary admin-btn--compact" type="submit">导入</button>
-            </div>
+            </footer>
           </form>
         </dialog>
 
-        <dialog class="resources-drawer" data-resources-detail aria-labelledby="resources-detail-title">
-          <div class="resources-drawer__panel">
-            <div class="resources-drawer__head">
+        <dialog class="admin-modal resources-modal resources-modal--detail" data-resources-detail aria-labelledby="resources-detail-title">
+          <div class="admin-modal__panel">
+            <header class="admin-modal__head">
               <div>
-                <p class="resources-drawer__eyebrow" data-resources-detail-kind>资源详情</p>
-                <h2 class="resources-drawer__title" id="resources-detail-title" data-resources-detail-title></h2>
+                <p class="admin-modal__eyebrow" data-resources-detail-kind>资源详情</p>
+                <h2 class="admin-modal__title" id="resources-detail-title" data-resources-detail-title></h2>
               </div>
-              <button class="resources-drawer__close" type="button" data-resources-detail-close aria-label="关闭详情">×</button>
+              <button class="admin-modal__close" type="button" data-resources-detail-close aria-label="关闭详情">×</button>
+            </header>
+            <div class="admin-modal__body resources-detail__body">
+              <div class="resources-detail__preview" data-resources-detail-preview></div>
+              <dl class="resources-drawer__meta" data-resources-detail-meta></dl>
             </div>
-            <div class="resources-drawer__preview" data-resources-detail-preview></div>
-            <dl class="resources-drawer__meta" data-resources-detail-meta></dl>
-            <div class="resources-drawer__actions">
-              <div class="resources-drawer__action-group">
-                <span class="resources-drawer__action-label">复制</span>
-                <div class="resources-drawer__action-buttons">
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-copy-path>复制路径</button>
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-copy-md>复制引用</button>
+            <footer class="admin-modal__actions">
+              <div class="resources-drawer__actions">
+                <div class="resources-drawer__action-group">
+                  <span class="resources-drawer__action-label">复制</span>
+                  <div class="resources-drawer__action-buttons">
+                    <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-copy-path>复制路径</button>
+                    <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-copy-md>复制引用</button>
+                  </div>
+                </div>
+                <div class="resources-drawer__action-group">
+                  <span class="resources-drawer__action-label">整理</span>
+                  <div class="resources-drawer__action-buttons">
+                    <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-rename>重命名</button>
+                    <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-move>移动</button>
+                    <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-export>导出条目</button>
+                  </div>
+                </div>
+                <div class="resources-drawer__action-group resources-drawer__action-group--danger">
+                  <span class="resources-drawer__action-label">危险操作</span>
+                  <div class="resources-drawer__action-buttons">
+                    <button class="admin-btn admin-btn--danger admin-btn--compact" type="button" data-resources-detail-delete>删除资源</button>
+                  </div>
                 </div>
               </div>
-              <div class="resources-drawer__action-group">
-                <span class="resources-drawer__action-label">整理</span>
-                <div class="resources-drawer__action-buttons">
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-rename>重命名</button>
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-move>移动</button>
-                  <button class="admin-btn admin-btn--tool admin-btn--compact" type="button" data-resources-detail-export>导出条目</button>
-                </div>
-              </div>
-              <div class="resources-drawer__action-group resources-drawer__action-group--danger">
-                <span class="resources-drawer__action-label">危险操作</span>
-                <div class="resources-drawer__action-buttons">
-                  <button class="admin-btn admin-btn--danger admin-btn--compact" type="button" data-resources-detail-delete>删除资源</button>
-                </div>
-              </div>
-            </div>
+            </footer>
           </div>
         </dialog>
       </section>

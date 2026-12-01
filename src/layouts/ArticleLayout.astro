@@ -27,7 +27,7 @@ import type {
   ViewStatsSettings
 } from '../lib/theme-settings';
 import { createWithBase } from '../utils/format';
-import { getSiteTimezone } from '../utils/site-timezone';
+import { getEntryTimezone } from '../lib/entry-timezone';
 import { resolveArticleDateItems } from '../lib/display-date';
 import { truncateText } from '../utils/excerpt';
 import { isRoutableTagKey, toTagKey } from '../lib/tags';
@@ -111,9 +111,10 @@ const activeNavId: SidebarNavId = 'blog';
 const hasMath = containsMarkdownMath(entry.body ?? '');
 const katexStylesheetAttrs = { [MARKDOWN_MATH_STYLESHEET_DATA_ATTR]: 'true' };
 const updatedAt = entry.data.updatedAt ?? null;
+// 条目时区：frontmatter `timezone` 优先，缺省站点时区；文章页的日期/时刻都按它展示。
 const dateItems = resolveArticleDateItems({
   mode: entry.data.articleDateDisplay ?? articleMetaSettings.dateDisplay ?? 'updated',
-  timeZone: getSiteTimezone(),
+  timeZone: getEntryTimezone(entry),
   granularity: dateGranularity ?? articleMetaSettings.dateGranularity ?? 'date',
   date: {
     date: entry.data.date,
@@ -192,8 +193,10 @@ const shouldShowMetaLine = articleMetaSettings.showDate
     ) : null}
     {hasToc ? (
       <script is:inline>
-        // 目录状态须在首绘前落到 <html>：手动收起过就保持收起，否则先按收起态渲染
-        // （data-toc-intro），由 article-toc.ts 撤掉后平滑展开；键名与 TOC_COLLAPSED_KEY 一致。
+        // 目录状态须在首绘前落到 <html>：手动收起过就保持收起，否则打入场态
+        // （data-toc-intro），由 article-toc.ts 撤掉属性后让目录淡入。
+        // 入场只做 opacity / visibility：列宽从一开始就是展开态，撤属性时不改布局（避免 CLS）；
+        // 键名与 TOC_COLLAPSED_KEY 一致。
         (() => {
           try {
             const root = document.documentElement;

@@ -156,9 +156,16 @@ body.immersive-page .prose :is(h2, h3)[id][tabindex]:focus-visible {
   --article-toc-column: calc(var(--article-toc-inline-size) - var(--page-inline));
 }
 
-/* 收起状态（article-toc.ts 切换并记忆）；data-toc-intro 是入场用的临时收起态 */
-:root[data-toc-collapsed='true'],
-:root[data-toc-intro='true'] {
+/**
+ * 收起状态（article-toc.ts 切换并记忆）。
+ *
+ * 入场态（data-toc-intro）**不在这里**：它曾经复用这条规则把第 4 列压到把手宽，
+ * 首绘后再撤掉属性，`body.immersive-page .shell` 的 520ms `grid-template-columns`
+ * 过渡就让正文整体重排（1440×900 实测 CLS 0.33）—— 入场是首访用户必然经历的动画，
+ * 不能动布局。入场现在只做淡入（opacity / visibility，见下方 rail-body / title），
+ * 列宽从第一帧就是展开态。
+ */
+:root[data-toc-collapsed='true'] {
   --article-toc-column: var(--article-toc-handle-column);
 }
 
@@ -183,17 +190,13 @@ body.immersive-page .prose :is(h2, h3)[id][tabindex]:focus-visible {
   transition: opacity 240ms ease, visibility 0s linear 240ms;
 }
 
+/* 入场态（data-toc-intro）只让标题淡入：列宽、内边距都跟展开态一致，撤掉属性时不能有
+   任何盒模型变化，否则把手会横跳一段 —— 淡入是唯一的入场效果。 */
 :root[data-toc-collapsed='true'] .article-toc__title,
 :root[data-toc-intro='true'] .article-toc__title {
   opacity: 0;
   visibility: hidden;
   transition: opacity 160ms ease, visibility 0s linear 160ms;
-}
-
-/* 入场态（data-toc-intro）列宽已是把手列：右内边距归零，把手位置交给表头的负外边距补偿，
-   与展开态落在同一条竖线上；左内边距留一份偏移，窄轨里把手不贴左。 */
-:root[data-toc-intro='true'] .article-toc--rail {
-  padding: var(--sidebar-padding-block) 0 40px var(--rail-action-offset);
 }
 
 /* 收起态把手已由 fixed 定位贴到竖线上，表头不再做右补偿，否则会再往右推一段。
@@ -339,7 +342,8 @@ body.immersive-page .prose :is(h2, h3)[id][tabindex]:focus-visible {
   transition: opacity 240ms ease 240ms, visibility 0s linear 0s;
 }
 
-/* 入场态：目录区不可见，撤掉 data-toc-intro 后淡入 */
+/* 入场态：目录区不可见，撤掉 data-toc-intro 后淡入。只改可见性——撤属性时盒模型与
+   列宽都没有变化，因此不会产生 layout shift。 */
 :root[data-toc-intro='true'] .article-toc__rail-body {
   opacity: 0;
   visibility: hidden;

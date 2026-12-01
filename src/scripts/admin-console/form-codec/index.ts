@@ -1,14 +1,15 @@
-import type { FormCodecContext } from './context';
+import { flattenFormCodecContext, type FormCodecContext } from './context';
 import { createHomeIntroCodec } from './home-intro';
 import { createNavSocialCodec } from './nav-social';
 import { createPreviewCodec } from './previews';
 import { createSettingsCodec } from './settings';
 
 export const createFormCodec = (context: FormCodecContext) => {
-  const homeIntro = createHomeIntroCodec(context);
-  const navSocial = createNavSocialCodec(context);
-  const previews = createPreviewCodec(context);
-  const settings = createSettingsCodec(context, { homeIntro, navSocial, previews });
+  const fields = flattenFormCodecContext(context);
+  const homeIntro = createHomeIntroCodec(fields);
+  const navSocial = createNavSocialCodec(fields);
+  const previews = createPreviewCodec(fields);
+  const settings = createSettingsCodec(fields, { homeIntro, navSocial, previews });
 
   return {
     canonicalize: settings.canonicalize,

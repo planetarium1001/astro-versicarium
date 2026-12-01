@@ -2,17 +2,38 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
-
+import {
+  fillAdminThemeSettingsGroupCompatibilityDefaults
+} from '../src/lib/admin-console/theme-shared';
+import {
+  DEFAULT_ENTRY_VERSION_NAME_MODE,
+  ENTRY_VERSION_NAME_MODES
+} from '../src/lib/entry-display';
+import { toEditableThemeSettingsPayload } from '../src/lib/settings/editor';
+import { resolveThemeSettings } from '../src/lib/settings/resolve';
 
 const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
+
+// form-codec 是浏览器模块（`@/` alias 只在 astro 构建期解析，vitest 没有 alias），不能 import；
+// 这里按显式文件清单读取源码，守住「只有一个版本名称 select」这条接线。
+const FORM_CODEC_FILES = [
+  'context.ts',
+  'home-intro.ts',
+  'index.ts',
+  'nav-social.ts',
+  'previews.ts',
+  'settings.ts'
+] as const;
+const readFormCodec = async (): Promise<string> => (
+  await Promise.all(FORM_CODEC_FILES.map((name) => read(`src/scripts/admin-console/form-codec/${name}`)))
+).join('\n');
 
 describe('后台：条目版本名称唯一选项', () => {
   it('界面只保留一个版本名称 select，字段组合器已删除', async () => {
     const [uiSection, themeConsole, composer, section, css] = await Promise.all([
       read('src/components/admin/AdminUiSection.astro'),
       read('src/components/admin/AdminThemeDevConsole.astro'),
-      readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec'),
+      readFormCodec(),
       read('src/lib/entry-display.ts'),
       read('src/styles/components/admin/theme/index.css')
     ]);
@@ -31,7 +52,7 @@ describe('后台：条目版本名称唯一选项', () => {
     const [uiSection, section, composer, bindings, css] = await Promise.all([
       read('src/components/admin/AdminUiSection.astro'),
       read('src/lib/entry-display.ts'),
-      readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec'),
+      readFormCodec(),
       read('src/scripts/admin-console/bindings.ts'),
       read('src/styles/components/admin/theme/form.css')
     ]);
@@ -75,19 +96,45 @@ describe('后台：条目版本名称唯一选项', () => {
   });
 
   it('设置链路从类型到表单 codec 都使用 entryVersionName', async () => {
-    const [settings, shared, controls, validation] = await Promise.all([
-      read('src/lib/theme-settings.ts'),
-      readModuleDir(process.cwd(), 'src/lib/admin-console/theme-shared'),
+    const [controls, validation] = await Promise.all([
       read('src/scripts/admin-console/controls.ts'),
       read('src/scripts/admin-console/validation.ts')
     ]);
 
-    for (const source of [settings, shared, controls, validation]) {
-      expect(source).toMatch(/entryVersionName|inputEntryVersionName/);
+    // 读取层：默认值来自 entry-display 的三档枚举，非法值收敛到默认且来源标成 default。
+    const defaults = resolveThemeSettings({}, {}, { heroImageExists: () => true });
+    expect(defaults.settings.ui.entryVersionName).toBe(DEFAULT_ENTRY_VERSION_NAME_MODE);
+    expect(defaults.sources.ui.entryVersionName).toBe('default');
+
+    for (const mode of ENTRY_VERSION_NAME_MODES) {
+      const resolved = resolveThemeSettings(
+        { ui: { entryVersionName: mode } },
+        {},
+        { heroImageExists: () => true }
+      );
+      expect(resolved.settings.ui.entryVersionName).toBe(mode);
+      expect(resolved.sources.ui.entryVersionName).toBe('new');
     }
-    // 旧键只在 theme-shared 的兼容迁移里出现一次，用于读取时忽略并让保存自然清掉。
-    expect(shared).toContain('_removedEntryFormat');
-    for (const source of [settings, controls, validation]) {
+
+    const invalid = resolveThemeSettings(
+      { ui: { entryVersionName: 'sideways' } },
+      {},
+      { heroImageExists: () => true }
+    );
+    expect(invalid.settings.ui.entryVersionName).toBe(DEFAULT_ENTRY_VERSION_NAME_MODE);
+
+    // 旧键只在兼容迁移里出现：读取比对前被丢弃，旧 ui.json 不会被判成 schema-mismatch。
+    const editable = toEditableThemeSettingsPayload(defaults).settings;
+    const compatible = fillAdminThemeSettingsGroupCompatibilityDefaults(
+      'ui',
+      { entryVersionName: DEFAULT_ENTRY_VERSION_NAME_MODE, entryFormat: { list: { tokens: [] } } },
+      editable.ui
+    ) as Record<string, unknown>;
+    expect(compatible).not.toHaveProperty('entryFormat');
+    expect(compatible.entryVersionName).toBe(DEFAULT_ENTRY_VERSION_NAME_MODE);
+
+    for (const source of [controls, validation]) {
+      expect(source).toMatch(/entryVersionName|inputEntryVersionName/);
       expect(source).not.toContain('entryFormat');
     }
   });

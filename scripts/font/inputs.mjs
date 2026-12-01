@@ -22,7 +22,9 @@ const INPUT_FILES = () => [
   ['charsetCommon', PATHS.charsetCommon],
   ['charsetBase', PATHS.charsetBase],
   ['charsetRoles', PATHS.charsetRoles],
-  ['charsetFrequency', PATHS.charsetFrequency]
+  ['charsetFrequency', PATHS.charsetFrequency],
+  // font_ops.py 的字节输出逻辑：脚本变了但字符集没变时也必须重跑 font:build。
+  ['fontOps', PATHS.fontOps]
 ];
 
 /** 源字体清单的语义摘要：只有 path/sha256/weights/variable 影响字形，URL/版本/镜像校正不应使资产过期。 */

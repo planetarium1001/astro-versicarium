@@ -2,6 +2,7 @@ import path from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 import { PATHS } from './font/config.mjs';
+import { collectContentDisplayChars } from './font/content-display.mjs';
 import { formatBytes, listFiles, readText, writeText } from './font/io.mjs';
 import {
   createEmptyRoleCharsets,
@@ -10,8 +11,13 @@ import {
   setToSortedString
 } from './font/roles.mjs';
 
-/* font:roles：从构建产物 dist 下的全部 HTML 提取 text/display/meta/brand 角色字符集。
-   输出 tools/charset-roles.json（确定性内容：无时间戳，便于 manifest.inputs 做过期校验）。
+/* font:roles：从构建产物 dist 下的全部 HTML 提取 text/display/meta/brand 角色字符集，
+   再把 content 源文件里「会以 display 字重渲染」的字符（frontmatter title / ATX 标题 / 粗体）
+   并入 display 角色，输出 tools/charset-roles.json（确定性内容：无时间戳，便于
+   manifest.inputs 做过期校验）。
+   为什么要并入 content：dev 预览会渲染 draft（content.ts 里 includeDraft = !PROD），
+   而 draft 不进生产 dist；只看 dist 会让 600 字重面缺 draft 标题字，浏览器在 600 段
+   不会回退同 family 的 400 面，dev 预览于是混入系统字体（macOS Songti SC）。
    前置：npm run build（font:build 会先构建一次以取得 dist）。 */
 
 const ROLE_KEYS = ['text', 'textOnly', 'display', 'meta', 'brand'];
@@ -55,17 +61,30 @@ const main = async () => {
     }
   }
 
+  // content display 语义字符：draft 也包含；并入 display 角色，让 600 base 面自给自足。
+  const contentDisplay = await collectContentDisplayChars();
+  if (contentDisplay.files === 0 || contentDisplay.chars.length === 0) {
+    fail(
+      'content 中没有提取到 display 语义字符（frontmatter title / ATX 标题 / 粗体）。',
+      '检查 site.config.mjs 的 CONTENT_ROOT 与内容目录；`/**` 围栏与行内代码会被跳过。'
+    );
+  }
+  for (const ch of contentDisplay.chars) merged.display.add(ch);
+
   const charsets = Object.fromEntries(ROLE_KEYS.map((key) => [key, setToSortedString(merged[key])]));
   const counts = Object.fromEntries(ROLE_KEYS.map((key) => [key, merged[key].size]));
   const frequency = countObject(merged.frequency);
 
   const payload = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generator: 'scripts/font-roles.mjs',
     pageCount: htmlFiles.length,
     htmlBytes: bytes,
     charsets,
     counts,
+    // content 侧 display 语义字符（已并入 charsets.display；单独记录便于门禁做 content 一致性校验）。
+    contentDisplay: contentDisplay.chars,
+    contentDisplayFiles: contentDisplay.files,
     frequency
   };
 
@@ -75,6 +94,9 @@ const main = async () => {
   for (const key of ROLE_KEYS) {
     console.log(`- ${key}: ${counts[key]} 字符`);
   }
+  console.log(
+    `- contentDisplay（content 标题/小标题/粗体）: ${contentDisplay.chars.length} 字符 / ${contentDisplay.files} 个 md，已并入 display`
+  );
   const top = Object.entries(frequency)
     .filter(([ch]) => {
       const cp = ch.codePointAt(0);

@@ -118,7 +118,7 @@ export const evaluatePublishChecklist = ({
     items.push({
       id: 'title-empty',
       level: 'blocker',
-      text: '标题为空，无法发布。',
+      text: '标题还没有填，填好才能发布。',
       action: { id: 'open-info', label: '去填写' }
     });
   }
@@ -128,14 +128,14 @@ export const evaluatePublishChecklist = ({
     items.push({
       id: 'date-invalid',
       level: 'blocker',
-      text: '发布日期格式不合法：需要 YYYY-MM-DD 或带时区的 ISO 8601。',
+      text: '发布日期无法识别：可以写 2026-12-01，也可以写 2026-12-01 14:30 或带时区的 ISO 8601。',
       action: { id: 'open-info', label: '去修改' }
     });
   } else if (today && dateText > today) {
     items.push({
       id: 'future-date',
       level: 'warning',
-      text: '发布日期在未来，但前台仍会立即显示；需要定时请先保持草稿。'
+      text: '发布日期在未来：前台仍会立即显示，要定时发布请先保持草稿。'
     });
   }
 
@@ -146,7 +146,7 @@ export const evaluatePublishChecklist = ({
     items.push({
       id: 'description-empty',
       level: 'warning',
-      text: '没有摘要：列表卡片、搜索结果与分享卡只显示标题。',
+      text: '没有摘要：列表卡片、搜索结果与分享卡只会显示标题。',
       action: { id: 'open-info', label: '去补充' }
     });
   }
@@ -174,7 +174,7 @@ export const evaluatePublishChecklist = ({
     items.push({
       id: 'version-orphan',
       level: 'warning',
-      text: '填了版本号/版本顺序但没填版本组：版本信息不会生效。',
+      text: '填了版本号 / 版本顺序却没填版本组：版本信息不会生效。',
       action: { id: 'open-info', label: '去设置' }
     });
   }
@@ -183,7 +183,7 @@ export const evaluatePublishChecklist = ({
     items.push({
       id: 'og-image-missing',
       level: 'info',
-      text: '未设置分享图：分享卡不会输出 og:image。',
+      text: '未设置分享图，分享卡不会输出 og:image。',
       action: { id: 'open-info', label: '去设置' }
     });
   }

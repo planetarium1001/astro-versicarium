@@ -11,7 +11,8 @@ import {
   getSelectedAstroApiFonts,
   resolveTypographyFromRawUiSettings
 } from './src/lib/fonts/registry';
-import { site, hasSiteUrl } from './site.config.mjs';
+import { collectCanonicalBlogPaths, filterSitemapXml } from './src/lib/sitemap-blog-filter.mjs';
+import { site, hasSiteUrl, DEFAULT_SITE_TIMEZONE } from './site.config.mjs';
 
 const isProductionBuild = process.env.NODE_ENV === 'production';
 const SITEMAP_ROUTE_ROOTS = new Set(['about', 'admin', 'archive', 'bits', 'checks', 'blog', 'devlog', 'projects']);
@@ -67,6 +68,10 @@ const isExcludedSitemapEntry = (page) => isExcludedSitemapPathname(normalizeSite
 /**
  * @astrojs/sitemap 只看到 URL，不知道博客版本关系。
  * 构建结束后用 /blog/index.json 的最新版 allowlist 移除旧版本与最新版 dated alias。
+ *
+ * 比对口径统一到「无部署 base 的站内路径」：index.json 的 href 与 sitemap 的 <loc> 都带 base，
+ * 两边由 `src/lib/sitemap-blog-filter.mjs` 各自剥一次。早先只剥 sitemap 一侧，子路径部署下
+ * 永不命中、会把全部博客 URL 当旧版本删光（FWS-01）。
  */
 const createSitemapBlogFilter = () => ({
   name: 'astro-whono:sitemap-blog-filter',
@@ -77,48 +82,20 @@ const createSitemapBlogFilter = () => ({
       if (!existsSync(indexPath)) return;
 
       const items = JSON.parse(readFileSync(indexPath, 'utf8'));
-      const canonicalPaths = new Set(
-        (Array.isArray(items) ? items : [])
-          .filter((item) => item && item.isLatest === true && typeof item.href === 'string')
-          .map((item) => item.href)
-      );
+      const canonicalPaths = collectCanonicalBlogPaths(items, deploymentBase);
       if (canonicalPaths.size === 0) return;
 
-      const basePrefix = deploymentBase === '/' ? '' : deploymentBase.replace(/\/+$/, '');
       const sitemapFiles = readdirSync(distDirectory).filter((name) => /^sitemap-\d+\.xml$/.test(name));
       let removed = 0;
 
       for (const fileName of sitemapFiles) {
         const filePath = path.join(distDirectory, fileName);
         const xml = readFileSync(filePath, 'utf8');
-        const nextXml = xml.replace(/<url>[\s\S]*?<\/url>/g, (block) => {
-          const loc = /<loc>([^<]+)<\/loc>/.exec(block)?.[1];
-          if (!loc) return block;
+        const filtered = filterSitemapXml(xml, { canonicalPaths, base: deploymentBase });
+        if (filtered.xml === xml) continue;
 
-          const pathname = new URL(loc).pathname;
-          // RSS 与 blog/index.json 的 href 是未编码的 CJK 路径；sitemap 的 <loc> 是百分号编码的。
-          // 先 decode，才能把中文 slug 与 canonicalPaths 对上，避免整类中文 URL 被误删。
-          let decodedPathname = pathname;
-          try {
-            decodedPathname = decodeURIComponent(pathname);
-          } catch {
-            // 非法百分号编码保持原样，交给下面的 /blog/ 判断。
-          }
-          const stripped = basePrefix && decodedPathname.startsWith(basePrefix)
-            ? decodedPathname.slice(basePrefix.length)
-            : decodedPathname;
-          if (!stripped.startsWith('/blog/')) return block;
-
-          const segments = stripped.split('/').filter(Boolean);
-          if (segments.length !== 2) return block;
-          const canonicalPath = stripped.endsWith('/') ? stripped : `${stripped}/`;
-          if (canonicalPaths.has(canonicalPath)) return block;
-
-          removed += 1;
-          return '';
-        });
-
-        if (nextXml !== xml) writeFileSync(filePath, nextXml, 'utf8');
+        writeFileSync(filePath, filtered.xml, 'utf8');
+        removed += filtered.removed.length;
       }
 
       if (removed > 0) {
@@ -151,13 +128,27 @@ const readUiSettingsRaw = () => {
 };
 
 // 编辑器岛在浏览器里解析日期时需要站点时区；浏览器读不到 site.json，配置期注入快照。
+// 优先级与 server 侧 `resolveSiteTimezone` 一致：`SITE_TIMEZONE` > site.json 的 timezone > 默认值，
+// 否则设了 env 的站点会出现「构建期/编辑器」两套时区。
 const readSiteTimezoneForClient = () => {
+  const envTimezone = String(process.env.SITE_TIMEZONE ?? '').trim();
+  if (envTimezone) {
+    try {
+      // 校验 IANA 时区；拼错时在启动/构建期直接炸，不静默回退。
+      new Intl.DateTimeFormat('en-US', { timeZone: envTimezone });
+      return envTimezone;
+    } catch {
+      throw new Error(
+        `Invalid SITE_TIMEZONE "${envTimezone}": expected an IANA timezone name such as "Asia/Shanghai".`
+      );
+    }
+  }
   try {
     const parsed = JSON.parse(readFileSync(new URL('./src/data/settings/site.json', import.meta.url), 'utf8'));
     const timezone = typeof parsed?.timezone === 'string' ? parsed.timezone.trim() : '';
-    return timezone || 'Asia/Shanghai';
+    return timezone || DEFAULT_SITE_TIMEZONE;
   } catch {
-    return 'Asia/Shanghai';
+    return DEFAULT_SITE_TIMEZONE;
   }
 };
 

@@ -82,6 +82,17 @@ export const ROLE_SELECTORS = {
 /** 提取时排除的容器：不参与任何角色的可见文本。 */
 export const TEXT_EXCLUDE_SELECTORS = ['script', 'style', 'noscript', 'template', 'svg', 'head', 'title'];
 
+/**
+ * 构建时刻文本（`data-font-role-clock`）：admin 概览的 Last Build 把 `new Date()`
+ * 渲进页面文本，采样进 meta 角色后，字符集随「构建时刻的分钟/小时」漂移——
+ * 快照缺某个数字时 `font:coverage --strict` 会间歇性变红（见 pitfall 2026-11-26-admin-meta）。
+ * 采样时把数字统一替换成完整 0–9（保留 `-`、`:` 等分隔符）：门禁确定，分片覆盖全部数字。
+ */
+export const CLOCK_TEXT_SELECTORS = ['[data-font-role-clock]'];
+
+/** 时刻文本采样时使用的数字全集（与真实文本里的分隔符拼接）。 */
+export const CLOCK_TEXT_DIGITS = '0123456789';
+
 /** 合并选择器为单个 matches() 字符串。 */
 export const selectorGroup = (role) => ROLE_SELECTORS[role].selectors.join(',');
 

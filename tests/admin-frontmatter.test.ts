@@ -285,4 +285,103 @@ describe('admin blog frontmatter from editor values', () => {
       expect(frontmatter, seriesOrder).toBeUndefined();
     }
   });
+
+  describe('条目时区（ac-3）', () => {
+    it('覆盖时写入 IANA 时区；空值与站点时区都不写该键', () => {
+      const overridden = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({ timezone: 'America/New_York' })
+      );
+      expect(overridden.issues).toEqual([]);
+      expect(overridden.frontmatter?.timezone).toBe('America/New_York');
+
+      const empty = buildBlogFrontmatterFromValues(toBlogEditorValues({ timezone: '' }));
+      expect(empty.issues).toEqual([]);
+      expect(empty.frontmatter).not.toHaveProperty('timezone');
+
+      // 站点时区是 site.json 的 Asia/Shanghai：显式填成同一个值也不落键。
+      const sameAsSite = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({ timezone: 'Asia/Shanghai' })
+      );
+      expect(sameAsSite.issues).toEqual([]);
+      expect(sameAsSite.frontmatter).not.toHaveProperty('timezone');
+    });
+
+    it('非法 IANA 时区是字段级 issue，不产出 frontmatter', () => {
+      const { frontmatter, issues } = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({ timezone: 'Mars/Olympus' })
+      );
+
+      expect(frontmatter).toBeUndefined();
+      expect(issues).toEqual([
+        expect.objectContaining({ path: 'timezone', message: expect.stringContaining('IANA') })
+      ]);
+    });
+
+    it('更新日期与发布日期的比较在条目时区下进行', () => {
+      // 发布日期带绝对时刻 2026-12-01T00:00Z，更新日期是无偏移写法 2026-11-30 20:00：
+      // - 条目时区 America/New_York：11-30 20:00 = 12-01 01:00Z，晚于发布日期，合法；
+      // - 跟随站点 Asia/Shanghai：11-30 20:00 = 11-30 12:00Z，早于发布日期，拒绝。
+      const values = {
+        date: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-11-30 20:00'
+      };
+
+      const entryTz = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({ ...values, timezone: 'America/New_York' })
+      );
+      expect(entryTz.issues).toEqual([]);
+      expect(entryTz.frontmatter?.updatedAt).toBe('2026-11-30 20:00');
+      expect(entryTz.frontmatter?.timezone).toBe('America/New_York');
+
+      const siteTz = buildBlogFrontmatterFromValues(toBlogEditorValues(values));
+      expect(siteTz.frontmatter).toBeUndefined();
+      expect(siteTz.issues).toEqual([expect.objectContaining({ path: 'updatedAt' })]);
+    });
+
+    it('改写 updatedAt 时按条目时区归一，且时间点没变就保留原文', () => {
+      const normalized = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({
+          updatedAt: '2026-12-01T06:30Z',
+          timezone: 'America/New_York'
+        })
+      );
+      // 2026-12-01T06:30Z = 纽约 01:30：写回条目时区字面量。
+      expect(normalized.issues).toEqual([]);
+      expect(normalized.frontmatter?.updatedAt).toBe('2026-12-01 01:30');
+
+      const preserved = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({
+          updatedAt: '2026-12-01 01:30',
+          timezone: 'America/New_York'
+        }),
+        { originalUpdatedAt: '2026-12-01T06:30Z' }
+      );
+      expect(preserved.issues).toEqual([]);
+      expect(preserved.frontmatter?.updatedAt).toBe('2026-12-01T06:30Z');
+    });
+
+    it('publishedAt 保留作者原文，写法校验按条目时区解释', () => {
+      const accepted = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({
+          publishedAt: '2026-12-01 10:00',
+          timezone: 'Asia/Tokyo'
+        })
+      );
+      expect(accepted.issues).toEqual([]);
+      expect(accepted.frontmatter?.publishedAt).toBe('2026-12-01 10:00');
+
+      const rejected = buildBlogFrontmatterFromValues(
+        toBlogEditorValues({
+          publishedAt: '下周一',
+          timezone: 'Asia/Tokyo'
+        })
+      );
+      expect(rejected.issues).toEqual([
+        expect.objectContaining({
+          path: 'publishedAt',
+          message: expect.stringContaining('Asia/Tokyo')
+        })
+      ]);
+    });
+  });
 });

@@ -27,9 +27,17 @@ import {
   formatSiteNowDateTimeText,
   formatSiteTodayDateText,
   formatSiteTodayDateTimeText,
+  getDateTimeFieldHint,
   getDateTimeInputErrorMessage
 } from '../../../../lib/admin-console/datetime-field';
+import {
+  getEntryTimezoneHint,
+  getEntryTimezoneInfo,
+  getTimeZoneOptions,
+  resolveEntryTimeZone
+} from '../../../../lib/admin-console/date-field';
 import { parseContentDateInput } from '../../../../utils/date-only';
+import { getSiteTimezone } from '../../../../utils/site-timezone';
 import AdminCombobox from './AdminCombobox.svelte';
 import AdminDateField from './AdminDateField.svelte';
 import AdminDateTimeField from './AdminDateTimeField.svelte';
@@ -183,24 +191,52 @@ const handleGroupToggle = (groupId: string, nextOpen: boolean) => {
 const getGroupIssues = (groupId: string): number => groupById.get(groupId)?.issueCount ?? 0;
 
 /**
- * 时间字段一律按站点时区取值与展示：后台可能在不等于站点时区的浏览器里打开，
+ * 时间字段一律按「条目时区」（缺省站点时区）取值与展示：后台可能在不等于站点时区的浏览器里打开，
  * 早先按浏览器本地时区生成 `...T...+08:00` 会把机器写法带进正文。
  */
+const siteTimeZone = getSiteTimezone();
+const timeZoneOptions = getTimeZoneOptions();
+/** 条目时区的原始覆盖值（空串 = 跟随站点）；非法历史值也原样交给输入框让作者修正。 */
+const rawEntryTimeZone = $derived.by(() => {
+  const record = value as unknown as Record<string, unknown>;
+  return typeof record.timezone === 'string' ? record.timezone : '';
+});
+const entryTimeZone = $derived(resolveEntryTimeZone(rawEntryTimeZone));
+const entryTimeZoneInfo = $derived(getEntryTimezoneInfo(rawEntryTimeZone));
+const entryTimeZoneHint = $derived(getEntryTimezoneHint());
+
+/** 条目时区控件的 id 前缀：blog / projects / devlog 三个分支共用同一个字段块。 */
+const timezoneFieldPrefix = $derived(
+  collection === 'projects' ? 'admin-projects' : collection === 'devlog' ? 'admin-devlog' : 'admin-blog'
+);
+
+const updateEntryTimeZone = (next: string) => {
+  (value as unknown as Record<string, unknown>).timezone = next;
+  onDirty?.();
+};
+
+/** 日期类字段的人类口径说明：悬停提示、aria 描述与错误句同源。 */
+const getDateTimeHint = (field: 'date' | 'publishedAt' | 'updatedAt'): string =>
+  getDateTimeFieldHint(field, { timeZone: entryTimeZone });
+
 const getPublishedAtSyncDate = (current: string): string =>
-  parseContentDateInput(current)?.dateText ?? '';
+  parseContentDateInput(current, { timeZone: entryTimeZone })?.dateText ?? '';
 
 const getEffectivePublishDateResult = (date: string, publishedAt: string) =>
-  parseContentDateInput(publishedAt) ?? parseContentDateInput(date);
+  parseContentDateInput(publishedAt, { timeZone: entryTimeZone })
+  ?? parseContentDateInput(date, { timeZone: entryTimeZone });
 
 const getPublishedAtInputIssue = (current: string): string =>
-  current.trim() && !parseContentDateInput(current) ? getDateTimeInputErrorMessage() : '';
+  current.trim() && !parseContentDateInput(current, { timeZone: entryTimeZone })
+    ? getDateTimeInputErrorMessage(entryTimeZone)
+    : '';
 
 const getUpdatedAtInputIssue = (current: string, date: string, publishedAt: string): string => {
   const trimmed = current.trim();
   if (!trimmed) return '';
 
-  const result = parseContentDateInput(trimmed);
-  if (!result) return getDateTimeInputErrorMessage();
+  const result = parseContentDateInput(trimmed, { timeZone: entryTimeZone });
+  if (!result) return getDateTimeInputErrorMessage(entryTimeZone);
 
   const publishDateResult = getEffectivePublishDateResult(date, publishedAt);
   return publishDateResult && result.date.valueOf() < publishDateResult.date.valueOf()
@@ -226,15 +262,15 @@ const updatedAtIssue = $derived(
 const setPublishedAtNow = () => {
   if (!isBlogEditorValues(value)) return;
   const now = new Date();
-  value.date = formatSiteTodayDateText(now);
-  value.publishedAt = formatSiteNowDateTimeText(now);
+  value.date = formatSiteTodayDateText(now, entryTimeZone);
+  value.publishedAt = formatSiteNowDateTimeText(now, entryTimeZone);
   onDirty?.();
 };
 
 const setUpdatedAtToday = () => {
   if (!isBlogEditorValues(value)) return;
   // 只换日期；原文已有时刻时保留该时刻，避免一键操作静默丢掉精度。
-  value.updatedAt = formatSiteTodayDateTimeText(value.updatedAt, new Date());
+  value.updatedAt = formatSiteTodayDateTimeText(value.updatedAt, new Date(), entryTimeZone);
   onDirty?.();
 };
 
@@ -363,6 +399,53 @@ const bitsAuthorAvatarFallback = $derived(
 );
 </script>
 
+{#snippet entryTimezoneField()}
+  <div class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('timezone'))}>
+    <div class="admin-editor-frontmatter__label-row admin-editor-frontmatter__label-row--with-action">
+      <span id={`${timezoneFieldPrefix}-timezone-label`} class="admin-field__label">{getLabel('timezone').text}</span>
+      {#if rawEntryTimeZone.trim()}
+        <button
+          class="admin-editor-frontmatter__text-action"
+          type="button"
+          {disabled}
+          onclick={() => updateEntryTimeZone('')}
+        >跟随站点</button>
+      {/if}
+    </div>
+    <div class="admin-editor-frontmatter__timezone">
+      <input
+        id={`${timezoneFieldPrefix}-timezone`}
+        class="admin-field__control"
+        name="timezone"
+        type="text"
+        list={`${timezoneFieldPrefix}-timezone-options`}
+        value={rawEntryTimeZone}
+        placeholder={`跟随站点（${siteTimeZone}）`}
+        spellcheck="false"
+        autocomplete="off"
+        aria-labelledby={`${timezoneFieldPrefix}-timezone-label`}
+        aria-invalid={getIssue('timezone') ? 'true' : undefined}
+        aria-describedby={getFieldDescribedBy('timezone', getIssue('timezone'), [`${timezoneFieldPrefix}-timezone-hint`])}
+        {disabled}
+        oninput={(event) => updateEntryTimeZone(event.currentTarget.value)}
+      />
+      <datalist id={`${timezoneFieldPrefix}-timezone-options`}>
+        {#each timeZoneOptions as zone (zone)}
+          <option value={zone}></option>
+        {/each}
+      </datalist>
+      <span
+        class="admin-badge admin-editor-frontmatter__timezone-offset"
+        data-tone="neutral"
+        data-admin-entry-timezone={entryTimeZoneInfo.timeZoneLabel}
+        title={`日期按 ${entryTimeZoneInfo.timeZoneLabel} 解释与回显`}
+      >生效 {entryTimeZoneInfo.offsetLabel}</span>
+    </div>
+    <p id={`${timezoneFieldPrefix}-timezone-hint`} class="admin-frontmatter-group__hint">{entryTimeZoneHint}</p>
+    <p id={getFieldIssueId('timezone')} class="admin-content-editor__error" hidden={!getIssue('timezone')}>{getIssue('timezone')}</p>
+  </div>
+{/snippet}
+
 <aside
   class="admin-editor-frontmatter"
   data-frontmatter-collection={collection}
@@ -415,22 +498,30 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-blog-date">{getLabel('date').text}</label>
+                <!-- 用 span+aria-labelledby 而不是 label[for]：Chromium 会把 label 的 hover/click
+                     转发给被标注控件，label 又被网格拉满整行，于是「悬停/点击标签文字」会点亮并触发
+                     整行的日期控件。可访问名保持逐字不变（面访问名见 tests/admin-frontmatter-hover-contract）。 -->
+                <span id="admin-blog-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-blog-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
-                  describedBy={getFieldDescribedBy('date')}
+                  describedBy={getFieldDescribedBy('date', getIssue('date'), ['admin-blog-date-hint'])}
+                  labelledBy="admin-blog-date-label"
+                  timeZone={entryTimeZone}
                   onDirty={onDirty}
                 />
+                <p id="admin-blog-date-hint" class="admin-frontmatter-group__hint">{getDateTimeHint('date')}</p>
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
               </div>
+
+              {@render entryTimezoneField()}
 
               <div class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(publishedAtIssue)}>
                 <div class="admin-editor-frontmatter__label-row admin-editor-frontmatter__label-row--with-action">
                   <span class="admin-editor-frontmatter__label-help">
-                    <label class="admin-field__label" for="admin-blog-published-at">{getLabel('publishedAt').text}（可选）</label>
+                    <span id="admin-blog-published-at-label" class="admin-field__label">{getLabel('publishedAt').text}（可选）</span>
                     <button
                       class="admin-editor-frontmatter__hint-trigger"
                       type="button"
@@ -440,7 +531,7 @@ const bitsAuthorAvatarFallback = $derived(
                       <AdminEditorIcon name="info" size={13} strokeWidth={2} />
                     </button>
                     <span id="admin-blog-published-at-tip" class="admin-editor-frontmatter__tooltip" role="tooltip">
-                      支持 2026-11-09、2026-11-09 14:30、2026-11-09T14:30、2026-11-09T06:30Z 等写法，无时区按站点时区解释；日期需与发布日期一致，留空时仅使用发布日期。
+                      {getDateTimeHint('publishedAt')}
                     </span>
                   </span>
                   <button
@@ -458,7 +549,9 @@ const bitsAuthorAvatarFallback = $derived(
                   bind:value={value.publishedAt}
                   {disabled}
                   invalid={Boolean(publishedAtIssue)}
+                  labelledBy="admin-blog-published-at-label"
                   ariaDescribedby={getFieldDescribedBy('publishedAt', publishedAtIssue, ['admin-blog-published-at-tip'])}
+                  timeZone={entryTimeZone}
                   onDirty={onDirty}
                 />
               </div>
@@ -475,7 +568,7 @@ const bitsAuthorAvatarFallback = $derived(
                 <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(updatedAtIssue)}>
                   <div class="admin-editor-frontmatter__label-row admin-editor-frontmatter__label-row--with-action">
                     <span class="admin-editor-frontmatter__label-help">
-                      <label class="admin-field__label" for="admin-blog-updated-at">{getLabel('updatedAt').text}</label>
+                      <span id="admin-blog-updated-at-label" class="admin-field__label">{getLabel('updatedAt').text}</span>
                       <button
                         class="admin-editor-frontmatter__hint-trigger"
                         type="button"
@@ -485,7 +578,7 @@ const bitsAuthorAvatarFallback = $derived(
                         <AdminEditorIcon name="info" size={13} strokeWidth={2} />
                       </button>
                       <span id="admin-blog-updated-at-tip" class="admin-editor-frontmatter__tooltip" role="tooltip">
-                        与详细时间同样的写法，可精确到分钟；填写后文章日期显示为“更新于：YYYY-MM-DD”。
+                        {getDateTimeHint('updatedAt')}
                       </span>
                     </span>
                     <button
@@ -503,7 +596,9 @@ const bitsAuthorAvatarFallback = $derived(
                     bind:value={value.updatedAt}
                     {disabled}
                     invalid={Boolean(updatedAtIssue)}
+                    labelledBy="admin-blog-updated-at-label"
                     ariaDescribedby={getFieldDescribedBy('updatedAt', updatedAtIssue, ['admin-blog-updated-at-tip'])}
+                    timeZone={entryTimeZone}
                     onDirty={onDirty}
                   />
                   <p id={getFieldIssueId('updatedAt')} class="admin-editor-frontmatter__note admin-editor-frontmatter__note--error" hidden={!updatedAtIssue}>
@@ -906,17 +1001,22 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-projects-date">{getLabel('date').text}</label>
+                <span id="admin-projects-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-projects-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
-                  describedBy={getFieldDescribedBy('date')}
+                  describedBy={getFieldDescribedBy('date', getIssue('date'), ['admin-projects-date-hint'])}
+                  labelledBy="admin-projects-date-label"
+                  timeZone={entryTimeZone}
                   onDirty={onDirty}
                 />
+                <p id="admin-projects-date-hint" class="admin-frontmatter-group__hint">{getDateTimeHint('date')}</p>
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
               </div>
+
+              {@render entryTimezoneField()}
             {:else if group.id === 'publish'}
               <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}
@@ -999,17 +1099,22 @@ const bitsAuthorAvatarFallback = $derived(
           >
             {#if group.id === 'time'}
               <div class="admin-field admin-content-editor__field" class:is-invalid={Boolean(getIssue('date'))}>
-                <label class="admin-field__label" for="admin-devlog-date">{getLabel('date').text}</label>
+                <span id="admin-devlog-date-label" class="admin-field__label">{getLabel('date').text}</span>
                 <AdminDateField
                   id="admin-devlog-date"
                   bind:value={value.date}
                   {disabled}
                   invalid={Boolean(getIssue('date'))}
-                  describedBy={getFieldDescribedBy('date')}
+                  describedBy={getFieldDescribedBy('date', getIssue('date'), ['admin-devlog-date-hint'])}
+                  labelledBy="admin-devlog-date-label"
+                  timeZone={entryTimeZone}
                   onDirty={onDirty}
                 />
+                <p id="admin-devlog-date-hint" class="admin-frontmatter-group__hint">{getDateTimeHint('date')}</p>
                 <p id={getFieldIssueId('date')} class="admin-content-editor__error" hidden={!getIssue('date')}>{getIssue('date')}</p>
               </div>
+
+              {@render entryTimezoneField()}
             {:else if group.id === 'publish'}
               <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}

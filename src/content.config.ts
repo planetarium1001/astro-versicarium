@@ -3,6 +3,8 @@ import { z } from 'astro/zod';
 import { BLOG_PUBLIC_SLUG_RE } from './utils/slug-rules';
 import { normalizeBitsAvatarPath } from './utils/format';
 import { formatContentDateError, parseContentDateInput } from './utils/date-only';
+import { getSiteTimezone } from './utils/site-timezone';
+import { formatEntryTimezoneError, normalizeEntryTimezone } from './lib/entry-timezone';
 import { entryDirLoader } from './lib/content-loader';
 
 const createSlugRule = (field: string) =>
@@ -19,8 +21,15 @@ const seriesRule = createSlugRule('series');
 
 const orderRule = z.number().int().min(0);
 
+/**
+ * 条目时区（IANA）：缺省跟随站点时区；写了就按它解释无偏移的日期写法。
+ * 类型放宽到 unknown，非法值统一在 transform 里给中文字段级提示（非字符串也一样）。
+ */
+const timezoneRule = z.unknown().optional();
+
 const baseFields = {
   date: z.unknown(),
+  timezone: timezoneRule,
   draft: z.boolean().default(false),
   entry: z.boolean().optional(),
   /** 创建时间：新建条目时由写入计划自动写一次，之后作者可手改；缺失按「未知」处理。 */
@@ -75,25 +84,63 @@ type NormalizedDate = {
   hasTime: boolean;
 };
 
+type ResolvedEntryTimezone = {
+  /** frontmatter 原样（trim 后）的条目时区；未写 / 空白为 undefined。 */
+  timezone: string | undefined;
+  /** 解析日期用的生效时区：条目时区优先，缺省站点时区。 */
+  effectiveTimeZone: string;
+};
+
+const hasOwnValue = (value: unknown): boolean =>
+  value != null && !(typeof value === 'string' && value.trim() === '');
+
+/**
+ * 先校验时区，再决定解析日期用的时区。
+ *
+ * 非法时区只报 `timezone` 字段并终止解析：时区不可用时拿站点时区去猜日期，
+ * 只会把「时区写错了」伪装成日期错位，作者很难查。
+ */
+const resolveEntryTimezone = (
+  value: unknown,
+  ctx: z.RefinementCtx
+): ResolvedEntryTimezone | null => {
+  if (!hasOwnValue(value)) {
+    return { timezone: undefined, effectiveTimeZone: getSiteTimezone() };
+  }
+
+  const timezone = normalizeEntryTimezone(value);
+  if (!timezone) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['timezone'],
+      message: formatEntryTimezoneError()
+    });
+    return null;
+  }
+
+  return { timezone, effectiveTimeZone: timezone };
+};
+
 const parseDateOrReport = (
   value: unknown,
   field: string,
-  ctx: z.RefinementCtx
+  ctx: z.RefinementCtx,
+  entryTimezone: ResolvedEntryTimezone
 ): NormalizedDate | null => {
-  const parsed = parseContentDateInput(value);
+  const parsed = parseContentDateInput(value, { timeZone: entryTimezone.effectiveTimeZone });
   if (!parsed) {
     ctx.addIssue({
       code: 'custom',
       path: [field],
-      message: formatContentDateError(field)
+      message: formatContentDateError(field, {
+        timeZone: entryTimezone.effectiveTimeZone,
+        timeZoneLabel: entryTimezone.timezone ? '条目时区' : '站点时区'
+      })
     });
     return null;
   }
   return parsed;
 };
-
-const hasOwnValue = (value: unknown): boolean =>
-  value != null && !(typeof value === 'string' && value.trim() === '');
 
 const normalizeDateFields = (
   data: {
@@ -101,7 +148,8 @@ const normalizeDateFields = (
     publishedAt?: unknown;
     updatedAt?: unknown;
   },
-  ctx: z.RefinementCtx
+  ctx: z.RefinementCtx,
+  entryTimezone: ResolvedEntryTimezone
 ): {
   date: Date;
   dateText: string;
@@ -113,28 +161,35 @@ const normalizeDateFields = (
   updatedAtText?: string;
   updatedAtHasTime?: boolean;
 } | null => {
-  const date = parseDateOrReport(data.date, 'date', ctx);
+  const date = parseDateOrReport(data.date, 'date', ctx, entryTimezone);
   if (!date) return null;
 
   let publishedAt: NormalizedDate | null = null;
   if (hasOwnValue(data.publishedAt)) {
-    publishedAt = parseDateOrReport(data.publishedAt, 'publishedAt', ctx);
+    publishedAt = parseDateOrReport(data.publishedAt, 'publishedAt', ctx, entryTimezone);
     if (!publishedAt) return null;
   }
 
   let updatedAt: NormalizedDate | null = null;
   if (hasOwnValue(data.updatedAt)) {
-    updatedAt = parseDateOrReport(data.updatedAt, 'updatedAt', ctx);
+    updatedAt = parseDateOrReport(data.updatedAt, 'updatedAt', ctx, entryTimezone);
     if (!updatedAt) return null;
   }
 
-  if (updatedAt && updatedAt.date.valueOf() < date.date.valueOf()) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'updatedAt must not be earlier than date'
-    });
-    return null;
+  if (updatedAt) {
+    // 「更新于」不能早于读者可见的任何一个时间点：锚点取 `date` 与 `publishedAt` 中较晚者。
+    // 比较用解析后的绝对时刻（已按条目时区解释），不比较日期文本。
+    const anchor = publishedAt && publishedAt.date.valueOf() > date.date.valueOf()
+      ? { field: 'publishedAt', value: publishedAt.date.valueOf() }
+      : { field: 'date', value: date.date.valueOf() };
+    if (updatedAt.date.valueOf() < anchor.value) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['updatedAt'],
+        message: `updatedAt must not be earlier than ${anchor.field}`
+      });
+      return null;
+    }
   }
 
   return {
@@ -158,6 +213,19 @@ const normalizeDateFields = (
   };
 };
 
+/** 输出条目时区：只写合法值；未写 / 空白不回写空字符串，避免产生多余 frontmatter diff。 */
+const spreadEntryTimezone = (timezone: string | undefined): { timezone?: string } =>
+  timezone ? { timezone } : {};
+
+/** 剥掉原始 `timezone`：归一化后的值由 `spreadEntryTimezone` 统一回填，未写时不留下空键。 */
+const stripTimezoneField = <T extends { timezone?: unknown }>(
+  data: T
+): Omit<T, 'timezone'> => {
+  const { timezone: _timezone, ...rest } = data;
+  return rest;
+};
+
+/** 剥掉原始日期字段：`date` / `publishedAt` / `updatedAt` 由 transform 归一化后统一输出。 */
 const stripRawDateFields = <T extends Record<string, unknown>>(
   data: T
 ): Omit<T, 'date' | 'publishedAt' | 'updatedAt'> => {
@@ -243,11 +311,14 @@ const blog = defineCollection({
         badge: z.string().trim().optional()
       })
       .transform((data, ctx) => {
-        const dates = normalizeDateFields(data, ctx);
+        const entryTimezone = resolveEntryTimezone(data.timezone, ctx);
+        if (!entryTimezone) return z.NEVER;
+        const dates = normalizeDateFields(data, ctx, entryTimezone);
         if (!dates) return z.NEVER;
-        const { ogImage, ...rest } = stripRawDateFields(data);
+        const { ogImage, ...rest } = stripTimezoneField(stripRawDateFields(data));
         return {
           ...rest,
+          ...spreadEntryTimezone(entryTimezone.timezone),
           ...dates,
           ogImage
         };
@@ -260,6 +331,7 @@ const bits = defineCollection({
     z
       .object({
         date: z.unknown(),
+        timezone: timezoneRule,
         title: z.string().trim().optional(),
         description: z.string().trim().optional(),
         tags: z.array(z.string()).default([]),
@@ -270,10 +342,13 @@ const bits = defineCollection({
         author: bitsAuthor.optional()
       })
       .transform((data, ctx) => {
-        const date = parseDateOrReport(data.date, 'date', ctx);
+        const entryTimezone = resolveEntryTimezone(data.timezone, ctx);
+        if (!entryTimezone) return z.NEVER;
+        const date = parseDateOrReport(data.date, 'date', ctx, entryTimezone);
         if (!date) return z.NEVER;
         return {
-          ...data,
+          ...stripTimezoneField(data),
+          ...spreadEntryTimezone(entryTimezone.timezone),
           date: date.date,
           dateText: date.dateText,
           dateHasTime: date.hasTime
@@ -299,7 +374,9 @@ const projects = defineCollection({
         ...baseFields
       })
       .transform((data, ctx) => {
-        const date = parseDateOrReport(data.date, 'date', ctx);
+        const entryTimezone = resolveEntryTimezone(data.timezone, ctx);
+        if (!entryTimezone) return z.NEVER;
+        const date = parseDateOrReport(data.date, 'date', ctx, entryTimezone);
         if (!date) return z.NEVER;
 
         const rawVersions = data.versions ?? [];
@@ -312,7 +389,7 @@ const projects = defineCollection({
         }
 
         const versions = rawVersions.flatMap((version, index) => {
-          const parsed = parseDateOrReport(version.date, `versions.${index}.date`, ctx);
+          const parsed = parseDateOrReport(version.date, `versions.${index}.date`, ctx, entryTimezone);
           if (!parsed) return [];
           if (parsed.date.valueOf() > date.date.valueOf()) {
             ctx.addIssue({
@@ -335,7 +412,8 @@ const projects = defineCollection({
         });
 
         return {
-          ...data,
+          ...stripTimezoneField(data),
+          ...spreadEntryTimezone(entryTimezone.timezone),
           ...(data.versions === undefined ? {} : { versions }),
           date: date.date,
           dateText: date.dateText,
@@ -356,10 +434,13 @@ const devlog = defineCollection({
       ...baseFields
     })
     .transform((data, ctx) => {
-      const date = parseDateOrReport(data.date, 'date', ctx);
+      const entryTimezone = resolveEntryTimezone(data.timezone, ctx);
+      if (!entryTimezone) return z.NEVER;
+      const date = parseDateOrReport(data.date, 'date', ctx, entryTimezone);
       if (!date) return z.NEVER;
       return {
-        ...data,
+        ...stripTimezoneField(data),
+        ...spreadEntryTimezone(entryTimezone.timezone),
         date: date.date,
         dateText: date.dateText,
         dateHasTime: date.hasTime

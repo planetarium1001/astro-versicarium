@@ -19,12 +19,19 @@ import {
   CONTENT_LIST_DELETE_FEEDBACK_VALUE
 } from '../shared/content-list-feedback';
 import {
-  deleteContentEntry as requestContentDelete,
-  renderContentPreview,
   saveContentEntry,
   type AdminContentIssue,
   type AdminContentWriteResult
 } from '../shared/content-editor-client';
+import {
+  clearEditorWriteFeedback,
+  markEditorDirty,
+  runEditorDelete,
+  runEditorSave,
+  setEditorStatus,
+  type EditorFeedbackState
+} from '../shared/editor-write-controller';
+import { createEditorPreviewController } from '../shared/editor-preview-controller';
 import {
   getContentEditorAdapter,
   isBitsEditorValues
@@ -34,7 +41,6 @@ import {
   EDITOR_OUTLINE_TARGET_SCROLL_OFFSET_RATIO,
   getEditorBodyCharCount,
   getEditorScrollSyncToggleLabel,
-  getPreviewDebounceMs,
   normalizeEditorBodyValue,
   type StatusState
 } from '../shared/editor-shell-helpers';
@@ -56,13 +62,14 @@ import {
 import type { MarkdownToolbarCommand } from '../markdown/markdown-tools';
 import { createEditorScrollBinding } from '../shared/editor-scroll-binding.svelte';
 import { attachEditorScrollListeners } from '../shared/editor-scroll-listeners';
+import { createEditorOutlineActions } from '../shared/editor-outline-actions';
 import { buildEditorTopControlsProps } from '../shared/editor-top-controls-props';
 import { createMarkdownCommandDispatcher } from '../markdown/editor-markdown-command-dispatcher';
-import { createEditorPreviewRequestGuard } from '../shared/editor-preview-request-guard';
 import ArticleInfoDialog from '../frontmatter/ArticleInfoDialog.svelte';
 import EditorFooterActions from '../shared/EditorFooterActions.svelte';
 import EditorTopControls from '../shared/EditorTopControls.svelte';
 import EditorWorkspace from '../shared/EditorWorkspace.svelte';
+import { getSiteTimezone } from '../../../../utils/site-timezone';
 import BitsImageRowsEditor from './BitsImageRowsEditor.svelte';
 import BitsPublishStrip from './BitsPublishStrip.svelte';
 import BitsPreviewPane from './BitsPreviewPane.svelte';
@@ -76,6 +83,13 @@ import {
   getBitsEditorImages,
   getBitsEditorTags
 } from './bits-editor-values';
+import {
+  BITS_INFO_FIELD_PATHS,
+  createBitsInitialSnapshot,
+  getBitsInfoValues,
+  isBitsInfoFieldPath,
+  normalizeBitsValues
+} from './bits-editor-workspace-config';
 
 type Props = {
   endpoint: string;
@@ -101,27 +115,6 @@ const BITS_INFO_PANEL_ID = 'admin-editor-frontmatter-panel';
 const OUTLINE_PANEL_ID = 'admin-bits-editor-outline-panel';
 const SYNTAX_PANEL_ID = 'admin-bits-editor-syntax-panel';
 const BITS_EDITOR_SIDE_PANEL_PREFERENCE_STORAGE_KEY = `${ADMIN_EDITOR_SIDE_PANEL_PREFERENCE_STORAGE_KEY}:bits`;
-const BITS_INFO_FIELD_PATHS = [
-  'title',
-  'description',
-  'draft',
-  'authorName',
-  'authorAvatar'
-] as const satisfies readonly (keyof AdminBitsEditorValues)[];
-type BitsInfoFieldPath = (typeof BITS_INFO_FIELD_PATHS)[number];
-
-const isBitsInfoFieldPath = (path: string): path is BitsInfoFieldPath =>
-  BITS_INFO_FIELD_PATHS.includes(path as BitsInfoFieldPath);
-
-const getBitsInfoValues = (values: AdminBitsEditorValues): Pick<AdminBitsEditorValues, BitsInfoFieldPath> => ({
-  title: values.title,
-  description: values.description,
-  draft: values.draft,
-  authorName: values.authorName,
-  authorAvatar: values.authorAvatar
-});
-const editorAdapter = getContentEditorAdapter('bits');
-
 let {
   endpoint,
   exportEndpoint,
@@ -139,30 +132,25 @@ let {
   bitsOutlineItems = []
 }: Props = $props();
 
-const normalizeBitsValues = (values: AdminBitsEditorValues): AdminBitsEditorValues => {
-  const rows = getEditableBitsImageRows(values.imagesText);
-  return {
-    ...values,
-    imagesText: serializeBitsImageRows(rows)
-  };
-};
+/**
+ * bits 集合的编辑器适配器。
+ *
+ * 0.2.2 这一行就在（`const editorAdapter = getContentEditorAdapter('bits')`），
+ * 0.2.3 收敛三编辑器时被删掉，但 import 与 7 处使用都留着 →
+ * 组件初始化即抛 `ReferenceError: editorAdapter is not defined`，bits 编辑页整页白屏。
+ */
+const editorAdapter = getContentEditorAdapter('bits');
 
-const cloneBitsValues = (values: AdminBitsEditorValues): AdminBitsEditorValues => {
-  const cloned = editorAdapter.cloneValues(values);
-  return normalizeBitsValues(cloned);
-};
+const cloneBitsValues = (values: AdminBitsEditorValues): AdminBitsEditorValues =>
+  normalizeBitsValues(editorAdapter.cloneValues(values));
 
-const createInitialSnapshot = () => {
-  const frontmatter = cloneBitsValues(initialFrontmatter);
-  return {
-    revision,
-    frontmatter,
-    body: normalizeEditorBodyValue(initialBody),
-    imageRows: getEditableBitsImageRows(frontmatter.imagesText)
-  };
-};
-
-const initialSnapshot = createInitialSnapshot();
+const initialSnapshot = createBitsInitialSnapshot({
+  revision,
+  initialFrontmatter,
+  initialBody,
+  normalizeBody: normalizeEditorBodyValue,
+  cloneValues: editorAdapter.cloneValues
+});
 const exportHref = $derived(buildContentExportHref(exportEndpoint, 'bits', entryId));
 
 let topActionsEl = $state<HTMLDivElement | null>(null);
@@ -173,20 +161,26 @@ let baselineBody = $state(initialSnapshot.body);
 let frontmatter = $state(cloneBitsValues(initialSnapshot.frontmatter));
 let body = $state(initialSnapshot.body);
 let imageRows = $state<BitsImageRowDraft[]>(initialSnapshot.imageRows);
-let busy = $state(false);
 let imageUploadPending = $state(false);
-let statusState = $state<StatusState>('idle');
-let statusText = $state('');
-let errors = $state<string[]>([]);
-let issues = $state<AdminContentIssue[]>([]);
-let writeResult = $state<AdminContentWriteResult | null>(null);
-let previewHtml = $state('');
-let previewBusy = $state(false);
-let previewError = $state('');
-let previewWarnings = $state<string[]>([]);
 let bitsInfoOpen = $state(false);
 let bitsInfoDialog = $state<ArticleInfoDialog | null>(null);
-const previewRequestGuard = createEditorPreviewRequestGuard();
+const state = $state<EditorFeedbackState & {
+  previewHtml: string;
+  previewBusy: boolean;
+  previewError: string;
+  previewWarnings: string[];
+}>({
+  busy: false,
+  statusState: 'idle',
+  statusText: '',
+  errors: [],
+  issues: [],
+  writeResult: null,
+  previewHtml: '',
+  previewBusy: false,
+  previewError: '',
+  previewWarnings: []
+});
 const readDevAdminEditorDefaults = () =>
   import.meta.env.DEV ? readStoredAdminEditorDefaults(ADMIN_EDITOR_DEFAULTS_STORAGE_KEY) : null;
 const shell = createEditorShellController({
@@ -201,7 +195,6 @@ let toolbarCommand = $state<MarkdownToolbarCommand | null>(null);
 let outlineJumpCommand = $state<MarkdownOutlineJumpCommand | null>(null);
 let editorShellEl = $state<HTMLElement | null>(null);
 let syncScrollEnabled = $state(true);
-let outlineJumpCommandId = 0;
 
 const scrollBinding = createEditorScrollBinding({
   getEffectiveViewMode: () => shell.effectiveViewMode,
@@ -211,7 +204,7 @@ const scrollBinding = createEditorScrollBinding({
   },
   isSyncAvailable: () => scrollSyncAvailable,
   setPreviewHtml: (html) => {
-    previewHtml = html;
+    state.previewHtml = html;
   }
 });
 
@@ -219,6 +212,18 @@ const markdownCommandDispatcher = createMarkdownCommandDispatcher({
   isBusy: () => editorBusy,
   onCommand: (command) => {
     toolbarCommand = command;
+  }
+});
+
+const previewController = createEditorPreviewController({
+  state,
+  endpoint: previewEndpoint,
+  collection: 'bits',
+  entryId,
+  getSource: () => body,
+  isEnabled: () => previewViewModel.body.shouldRenderFull,
+  onSuccess: async (result) => {
+    await scrollBinding.refreshPreviewHtml(result.html);
   }
 });
 
@@ -232,11 +237,11 @@ const bitsInfoDirty = $derived(
   BITS_INFO_FIELD_PATHS.some((field) => frontmatter[field] !== baselineFrontmatter[field])
 );
 const bitsInfoIssueCount = $derived(
-  issues.filter((issue) => isBitsInfoFieldPath(issue.path)).length
+  state.issues.filter((issue) => isBitsInfoFieldPath(issue.path)).length
 );
 const bodyDirty = $derived(body !== baselineBody);
 const dirty = $derived(frontmatterDirty || bodyDirty);
-const editorBusy = $derived(busy || imageUploadPending);
+const editorBusy = $derived(state.busy || imageUploadPending);
 const canWriteContent = $derived(!editorBusy && dirty);
 const previewViewModel = $derived(buildBitsCardViewModel({
   id: entryId,
@@ -269,21 +274,16 @@ const scrollTopControlDisabled = $derived(
   !scrollBinding.bodyScrollElement && !scrollBinding.previewScrollElement
 );
 
-const setStatus = (state: StatusState, text: string) => {
-  statusState = state;
-  statusText = text;
+const setStatus = (status: StatusState, text: string) => {
+  setEditorStatus(state, status, text);
 };
 
 const clearWriteFeedback = () => {
-  errors = [];
-  issues = [];
-  writeResult = null;
+  clearEditorWriteFeedback(state);
 };
 
 const markDirty = () => {
-  clearWriteFeedback();
-  if (statusState === 'error' || statusState === 'warn') return;
-  if (dirty) setStatus('idle', '');
+  markEditorDirty(state, dirty);
 };
 
 const handleImageToolRequest = () => {
@@ -298,35 +298,17 @@ const handleGalleryEditRequest = () => {
   setStatus('warn', '正文暂不提供图片画廊');
 };
 
-const scrollBodyToOutlineTarget = (item: MarkdownOutlineItem): boolean => {
-  if (!scrollBinding.bodyScrollElement) return false;
-
-  outlineJumpCommandId += 1;
-  outlineJumpCommand = {
-    id: outlineJumpCommandId,
-    item,
-    targetOffsetRatio: EDITOR_OUTLINE_TARGET_SCROLL_OFFSET_RATIO
-  };
-  return true;
-};
-
-const handleBodyOutlineJump = (element: HTMLElement) => {
-  scrollBinding.controller.markElementScrolling(element);
-};
-
-const handleOutlineHeadingSelect = (item: MarkdownOutlineItem) => {
-  if (shell.effectiveViewMode === 'preview') return;
-
-  scrollBinding.controller.cancelQueued();
-  const bodyScrolled = scrollBodyToOutlineTarget(item);
-  if (bodyScrolled) {
-    scrollBinding.controller.setLastSource('body');
+const outlineActions = createEditorOutlineActions({
+  getBodyScrollElement: () => scrollBinding.bodyScrollElement,
+  getEffectiveViewMode: () => shell.effectiveViewMode,
+  controller: scrollBinding.controller,
+  setOutlineJumpCommand: (command) => {
+    outlineJumpCommand = command;
   }
-};
+});
 
 const abortActivePreviewRequest = (invalidate = false) => {
-  previewRequestGuard.abortActiveRequest({ invalidate });
-  if (invalidate) previewBusy = false;
+  previewController.abort(invalidate);
 };
 
 const resetToBaseline = () => {
@@ -334,7 +316,7 @@ const resetToBaseline = () => {
   body = baselineBody;
   imageRows = getEditableBitsImageRows(frontmatter.imagesText);
   clearWriteFeedback();
-  setStatus('idle', '');
+  setEditorStatus(state, 'idle', '');
 };
 
 const resetBitsInfoToBaseline = () => {
@@ -399,99 +381,48 @@ const applyLatestBaseline = (latestValues: AdminBitsEditorValues | null, latestB
   return true;
 };
 
-const requestContentWrite = async () => {
-  busy = true;
-  clearWriteFeedback();
-  setStatus('loading', '正在保存内容');
+const BIT_WRITE_COPY = {
+  saving: '正在保存内容',
+  saved: '内容已保存',
+  noChange: '当前没有变更',
+  saveFallbackError: '保存失败，请检查当前内容与磁盘状态',
+  conflictHint: '已载入磁盘最新版本作为冲突基线，当前编辑内容仍保留。请核对后再次保存，或通过“还原更改”载入磁盘版本。',
+  conflictStatusText: '检测到外部更新，草稿已保留',
+  conflictState: 'warn' as const,
+  conflictResolvedStatusText: '检测到外部更新',
+  conflictResolvedState: 'warn' as const,
+  saveFailedStatusText: '写入失败',
+  missingResultError: '响应体缺少 result 字段，请检查开发日志',
+  writeResponseStatusText: '写入响应异常',
+  requestFailedError: '保存请求失败，请稍后重试',
+  requestFailedStatusText: '保存请求失败'
+};
 
-  try {
-    const saveOutcome = await saveContentEntry({
+const requestContentWrite = async (): Promise<void> => {
+  await runEditorSave({
+    state,
+    copy: BIT_WRITE_COPY,
+    save: () => saveContentEntry({
       endpoint,
       collection: 'bits',
       entryId,
       revision: currentRevision,
       frontmatter: currentFrontmatter,
       ...(bodyDirty ? { body } : {})
-    });
-
-    if (saveOutcome.revision && saveOutcome.responseOk) currentRevision = saveOutcome.revision;
-
-    if (!saveOutcome.responseOk || !saveOutcome.payloadOk) {
-      issues = saveOutcome.issues;
-      const nextErrors = saveOutcome.errors.length > 0
-        ? saveOutcome.errors
-        : ['保存失败，请检查当前内容与磁盘状态'];
-      if (saveOutcome.status === 409 && applyLatestBaseline(
-        isBitsEditorValues(saveOutcome.latestValues) ? saveOutcome.latestValues : null,
-        saveOutcome.latestBody
-      )) {
-        if (saveOutcome.revision) currentRevision = saveOutcome.revision;
-        errors = [
-          ...nextErrors,
-          '已载入磁盘最新版本作为冲突基线，当前编辑内容仍保留。请核对后再次保存，或通过“还原更改”载入磁盘版本。'
-        ];
-        setStatus('warn', '检测到外部更新，草稿已保留');
-        return;
-      }
-
-      errors = nextErrors;
-      setStatus(saveOutcome.status === 409 ? 'warn' : 'error', saveOutcome.status === 409 ? '检测到外部更新' : '写入失败');
-      return;
-    }
-
-    const result = saveOutcome.result;
-    if (!result) {
-      errors = ['响应体缺少 result 字段，请检查开发日志'];
-      setStatus('error', '写入响应异常');
-      return;
-    }
-
-    writeResult = result;
-    commitLatestValues(isBitsEditorValues(saveOutcome.latestValues) ? saveOutcome.latestValues : null, saveOutcome.latestBody);
-    setStatus(result.changed ? 'ok' : 'ready', result.changed ? '内容已保存' : '当前没有变更');
-  } catch {
-    errors = ['保存请求失败，请稍后重试'];
-    setStatus('error', '保存请求失败');
-  } finally {
-    busy = false;
-  }
-};
-
-const requestPreview = async (sourceSnapshot: string) => {
-  const previewRequest = previewRequestGuard.beginRequest(sourceSnapshot);
-
-  previewBusy = true;
-  previewError = '';
-  previewWarnings = [];
-
-  try {
-    const previewOutcome = await renderContentPreview({
-      endpoint: previewEndpoint,
-      collection: 'bits',
-      entryId,
-      source: sourceSnapshot,
-      signal: previewRequest.signal
-    });
-
-    if (!previewRequest.isCurrentForSource(body)) return;
-
-    const previewResult = previewOutcome.result;
-    if (!previewOutcome.responseOk || !previewOutcome.payloadOk || !previewResult) {
-      previewError = previewOutcome.errors[0] ?? '预览生成失败，请检查响应与控制台日志';
-      return;
-    }
-
-    await scrollBinding.refreshPreviewHtml(previewResult.html);
-    previewWarnings = previewResult.warnings;
-  } catch {
-    if (previewRequest.signal.aborted || !previewRequest.isCurrent()) return;
-    previewError = '预览请求失败，请稍后重试';
-  } finally {
-    if (previewRequest.isCurrent()) {
-      previewBusy = false;
-      previewRequestGuard.finishRequest(previewRequest);
-    }
-  }
+    }),
+    getRevision: () => currentRevision,
+    setRevision: (next) => {
+      currentRevision = next;
+    },
+    applyConflictBaseline: (saveOutcome) => applyLatestBaseline(
+      isBitsEditorValues(saveOutcome.latestValues) ? saveOutcome.latestValues : null,
+      saveOutcome.latestBody
+    ),
+    commitSuccess: (saveOutcome) => commitLatestValues(
+      isBitsEditorValues(saveOutcome.latestValues) ? saveOutcome.latestValues : null,
+      saveOutcome.latestBody
+    )
+  });
 };
 
 const storeContentListDeleteFeedback = () => {
@@ -502,64 +433,33 @@ const storeContentListDeleteFeedback = () => {
   }
 };
 
-const deleteContentEntry = async (event: MouseEvent) => {
+const deleteContentEntry = async (event: MouseEvent): Promise<void> => {
   closeActionMenu(event.currentTarget);
-
-  if (busy) {
+  if (state.busy) {
     setStatus('warn', '操作进行中');
     return;
   }
-
-  const confirmed = window.confirm([
-    `确认删除《${editorAdapter.getDeleteTitle(frontmatter, entryId)}》？`,
-    '',
-    `源文件：${relativePath}`,
-    ...(dirty ? ['', '当前未保存改动不会写入文件，删除会移动当前源文件。'] : []),
-    '',
-    '文件会移到 .trash/content/，之后可从回收站手动恢复。'
-  ].join('\n'));
-  if (!confirmed) return;
-
-  busy = true;
-  clearWriteFeedback();
-  setStatus('loading', '正在移动到回收站');
-
-  try {
-    const deleteOutcome = await requestContentDelete({
-      endpoint: deleteEndpoint,
-      collection: 'bits',
-      entryId,
-      revision: currentRevision,
-      expectedRelativePath: relativePath
-    });
-    if (deleteOutcome.revision) currentRevision = deleteOutcome.revision;
-
-    if (!deleteOutcome.responseOk || !deleteOutcome.payloadOk) {
-      errors = deleteOutcome.errors;
-      issues = deleteOutcome.issues;
-      setStatus(deleteOutcome.status === 409 ? 'warn' : 'error', deleteOutcome.errors[0] ?? '删除失败');
-      return;
-    }
-
-    const result = deleteOutcome.result;
-    if (!result || !result.deleted || !result.trashedPath) {
-      errors = ['删除响应异常，请检查开发日志'];
-      issues = [];
-      setStatus('error', '删除响应异常');
-      return;
-    }
-
-    baselineFrontmatter = cloneBitsValues(currentFrontmatter);
-    baselineBody = body;
-    storeContentListDeleteFeedback();
-    window.location.assign(returnHref || '/admin/content/');
-  } catch {
-    errors = ['删除请求失败，请稍后重试'];
-    issues = [];
-    setStatus('error', '删除请求失败');
-  } finally {
-    busy = false;
-  }
+  await runEditorDelete({
+    state,
+    endpoint: deleteEndpoint,
+    collection: 'bits',
+    entryId,
+    relativePath,
+    returnHref,
+    getRevision: () => currentRevision,
+    setRevision: (next) => {
+      currentRevision = next;
+    },
+    getDeleteTitle: () => editorAdapter.getDeleteTitle(frontmatter, entryId),
+    isDirty: () => dirty,
+    commitBaselineBeforeLeave: () => {
+      baselineFrontmatter = cloneBitsValues(currentFrontmatter);
+      baselineBody = body;
+    },
+    storeListFeedback: storeContentListDeleteFeedback,
+    assignLocation: (href) => window.location.assign(href),
+    loading: '正在移动到回收站'
+  });
 };
 
 $effect(() => {
@@ -621,39 +521,19 @@ $effect(() => {
 $effect(() => {
   return () => {
     scrollBinding.destroy();
-    previewRequestGuard.destroy();
+    previewController.destroy();
   };
 });
 
 $effect(() => {
-  const bodySnapshot = body;
-  const shouldRenderFull = previewViewModel.body.shouldRenderFull;
-
-  if (!shouldRenderFull) {
-    abortActivePreviewRequest(true);
-    previewRequestGuard.setLatestSource(bodySnapshot);
-    previewHtml = '';
-    previewError = '';
-    previewWarnings = [];
+  if (!previewViewModel.body.shouldRenderFull) {
+    previewController.abort(true);
+    state.previewHtml = '';
+    state.previewError = '';
+    state.previewWarnings = [];
     return;
   }
-
-  if (previewRequestGuard.consumeInitialRequest()) {
-    void requestPreview(bodySnapshot);
-    return;
-  }
-
-  if (bodySnapshot === previewRequestGuard.getLatestSource()) {
-    previewRequestGuard.clearScheduledRequest();
-    return;
-  }
-
-  abortActivePreviewRequest(true);
-  return previewRequestGuard.scheduleRequest(
-    bodySnapshot,
-    Math.max(320, getPreviewDebounceMs(bodySnapshot)),
-    requestPreview
-  );
+  return previewController.sync();
 });
 
 onMount(() => {
@@ -676,8 +556,8 @@ onMount(() => {
       shell,
       dispatcher: markdownCommandDispatcher,
       onOpenGallery: openGalleryInsert,
-      statusText,
-      statusState,
+      statusText: state.statusText,
+      statusState: state.statusState,
       canWriteContent,
       dirty,
       returnHref,
@@ -708,10 +588,10 @@ onMount(() => {
     effectiveViewMode={shell.effectiveViewMode}
     {bodyLineCount}
     {bodyCharCount}
-    {errors}
-    {issues}
-    {previewError}
-    {previewWarnings}
+    errors={state.errors}
+    issues={state.issues}
+    previewError={state.previewError}
+    previewWarnings={state.previewWarnings}
     {syncScrollEnabled}
     {scrollSyncToggleLabel}
     {scrollSyncControlDisabled}
@@ -719,8 +599,8 @@ onMount(() => {
     getWriteFieldLabel={editorAdapter.getWriteFieldLabel}
     mediaEditEnabled={editorAdapter.capabilities.bodyImageInsert}
     galleryEditEnabled={editorAdapter.capabilities.bodyGalleryInsert}
-    {previewHtml}
-    {previewBusy}
+    previewHtml={state.previewHtml}
+    previewBusy={state.previewBusy}
     sidePanelsVisible={shell.sidePanelsVisible}
     sidePanelLayout={shell.sidePanelLayout}
     outlinePanelId={OUTLINE_PANEL_ID}
@@ -733,7 +613,7 @@ onMount(() => {
     outlineListEmptyText="暂无絮语"
     outlinePanelLabel="动态辅助目录"
     onBodyScrollElementChange={scrollBinding.setBodyScrollElement}
-    onBodyOutlineJump={handleBodyOutlineJump}
+    onBodyOutlineJump={outlineActions.handleBodyOutlineJump}
     onImageToolRequest={handleImageToolRequest}
     onGalleryEditRequest={handleGalleryEditRequest}
     onBodyChange={markDirty}
@@ -742,21 +622,22 @@ onMount(() => {
     onToggleScrollSync={scrollBinding.toggleSync}
     onScrollToTop={scrollBinding.scrollToTop}
     onOutlineTabChange={shell.setOutlineTab}
-    onOutlineHeadingSelect={handleOutlineHeadingSelect}
+    onOutlineHeadingSelect={outlineActions.handleOutlineHeadingSelect}
     onSyntaxMaximizeToggle={shell.toggleSyntaxMaximize}
   >
     {#snippet bodyFooterContent()}
       <BitsPublishStrip
         bind:value={frontmatter}
-        {issues}
+        issues={state.issues}
         disabled={editorBusy}
+        timeZone={frontmatter.timezone?.trim() || getSiteTimezone()}
         onDirty={markDirty}
       />
 
       <section class="admin-bits-assets">
         <BitsImageRowsEditor
           bind:rows={imageRows}
-          {issues}
+          issues={state.issues}
           disabled={editorBusy}
           uploadEndpoint={imageUploadEndpoint}
           {entryId}
@@ -773,9 +654,9 @@ onMount(() => {
     {#snippet previewContent()}
       <BitsPreviewPane
         viewModel={previewViewModel}
-        {previewHtml}
-        {previewBusy}
-        {previewError}
+        previewHtml={state.previewHtml}
+        previewBusy={state.previewBusy}
+        previewError={state.previewError}
         onScrollElementChange={scrollBinding.setPreviewScrollElement}
       />
     {/snippet}
@@ -786,7 +667,7 @@ onMount(() => {
     bind:value={frontmatter}
     collection="bits"
     open={bitsInfoOpen}
-    {issues}
+    issues={state.issues}
     disabled={editorBusy}
     dirty={bitsInfoDirty}
     canSave={!editorBusy && bitsInfoDirty}

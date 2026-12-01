@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CONTENT_ROOT } from '../../site.config.mjs';
 import {
   CONTENT_ORDER_FILE_NAME,
+  CONTENT_ORDER_SCHEMA_VERSION,
   createEmptyContentOrderDoc,
   parseContentOrderDoc,
   type ContentOrderCollection,
@@ -161,26 +162,42 @@ export const resolveCollectionEntryFiles = async (
 
 export type ContentOrderDocFileRead = {
   doc: ContentOrderDoc;
-  /** `missing` = 文件不存在（现状 = 日期序）；`invalid` = 文件存在但不可用（回退日期序）。 */
+  /**
+   * `ok` = 可应用（可能只有键级自愈）；`missing` = 文件不存在；`invalid` = 文件不可用
+   * （坏 JSON / `schema` 不匹配 / 字段类型错误），调用方应回退日期序。
+   */
   status: 'ok' | 'missing' | 'invalid';
   relativePath: string;
-  /** 坏文件的可读提示；`ok` / `missing` 为 null。 */
+  /** 坏文件 / 自愈问题的可读提示；`ok` / `missing` 为 null。 */
   problem: string | null;
 };
 
 /** 同一个坏文件只在进程内提示一次，避免每次列表渲染刷屏。 */
 const warnedOrderDocPaths = new Set<string>();
 
-const describeOrderDocProblem = (doc: ContentOrderDoc): string | null => {
-  if (doc.issues.invalidDocument) return '内容不是合法 JSON 对象';
+type OrderDocProblem = {
+  /** `true` = 整份文档不可用（回退日期序）；`false` = 键级问题，其余顺序照常生效。 */
+  fatal: boolean;
+  message: string;
+};
+
+/**
+ * 区分「整份不可用」与「局部自愈」：前者回退日期序，后者只忽略坏键。
+ * 与 `content-order.ts` 的 `isContentOrderDocUsable` 同一口径，也对应 `docs/content.md` 的自愈承诺。
+ */
+const describeOrderDocProblem = (doc: ContentOrderDoc): OrderDocProblem | null => {
+  if (doc.issues.invalidDocument) return { fatal: true, message: '内容不是合法 JSON 对象' };
   if (doc.issues.unsupportedSchema !== null) {
-    return `schema ${doc.issues.unsupportedSchema} 不是当前版本 ${1}`;
+    return {
+      fatal: true,
+      message: `schema ${doc.issues.unsupportedSchema} 不是当前版本 ${CONTENT_ORDER_SCHEMA_VERSION}`
+    };
   }
   if (doc.issues.invalidFields.length > 0) {
-    return `字段类型无效：${doc.issues.invalidFields.join('、')}`;
+    return { fatal: true, message: `字段类型无效：${doc.issues.invalidFields.join('、')}` };
   }
   if (doc.issues.invalidKeys.length > 0) {
-    return '存在非字符串或空键';
+    return { fatal: false, message: '存在非字符串或空键（已忽略）' };
   }
   return null;
 };
@@ -188,7 +205,8 @@ const describeOrderDocProblem = (doc: ContentOrderDoc): string | null => {
 /**
  * 读取集合的顺序表 `content/<collection>/_order.json`。
  *
- * 缺失 = 现状（日期序），坏文件也回退日期序，但会给出 `problem` 并在控制台提示一次；
+ * 缺失 = 现状（日期序）；坏 JSON / `schema` 不匹配 / 字段类型错误 = `invalid`（回退日期序）；
+ * 键级问题（非字符串键等）只算局部自愈，`status` 仍为 `ok`。两种情况都会在控制台提示一次，
  * 页面、后台索引与写入侧都走这里，不各自拼路径。
  */
 export const readContentOrderDocFile = async (
@@ -212,8 +230,10 @@ export const readContentOrderDocFile = async (
   if (!warnedOrderDocPaths.has(filePath)) {
     warnedOrderDocPaths.add(filePath);
     console.warn(
-      `[astro-whono] ${relativePath} 无法解析（${problem}）；已回退按日期排序。修好或删除该文件即可。`
+      problem.fatal
+        ? `[astro-whono] ${relativePath} 无法解析（${problem.message}）；已回退按日期排序。修好或删除该文件即可。`
+        : `[astro-whono] ${relativePath} 有可自愈问题（${problem.message}）；其余顺序照常生效。`
     );
   }
-  return { doc, status: 'invalid', relativePath, problem };
+  return { doc, status: problem.fatal ? 'invalid' : 'ok', relativePath, problem: problem.message };
 };

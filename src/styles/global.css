@@ -15,7 +15,13 @@
   --bg: #fffefc;
   --text: #292524;
   --muted: #57534e;
-  --faint: #a8a29e;
+  /**
+   * 次要文本（日期行、页脚、目录标题、上一页/下一页标签、后台指标名）。
+   * 两套主题都必须对 --bg 与 --panel 达到 4.5:1（WCAG 1.4.3）；
+   * 它同时是 faint 系元素的焦点环颜色（`--focus-ring: currentColor`），还要达到 3:1（1.4.11）。
+   * 契约由 tests/a11y-contrast-tokens.test.ts 断言，改值必须同步 index.astro 的首屏快照。
+   */
+  --faint: #6f6a64;
   --border: #e7e5e4;
   --accent: #b91c1c;
   --overlay-20: rgba(0, 0, 0, 0.2);
@@ -95,7 +101,7 @@
   --bg: #1a1a1a;
   --text: #e5e5e5;
   --muted: #a3a3a3;
-  --faint: #737373;
+  --faint: #949494;
   --border: #333333;
   --accent: #f87171;
   --code-header-bg: #2a2a2a;
@@ -405,7 +411,7 @@ hr {
     --bg: #1a1a1a;
     --text: #e5e5e5;
     --muted: #a3a3a3;
-    --faint: #737373;
+    --faint: #949494;
     --border: #333333;
     --accent: #f87171;
     --code-content-bg: #222222;

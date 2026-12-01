@@ -12,12 +12,9 @@ import {
 } from '../lib/admin-console/routes';
 import { createWithBase } from '../utils/format';
 import { renderSettingHtml, toSettingPlainText } from '../lib/setting-html';
-import {
-  getSidebarHref,
-  getSiteFaviconLinks,
-  getThemeSettings,
-  type SidebarNavId
-} from '../lib/theme-settings';
+import { getSiteFaviconLinks, getThemeSettings } from '../lib/theme-settings';
+import { getSidebarHref } from '../lib/settings/public';
+import type { SidebarNavId } from '../lib/settings/schema';
 
 const {
   siteTitle = 'Versicarium',
@@ -107,7 +104,8 @@ const adminSidebarRoutes = ADMIN_ROUTES.map((route) => {
 });
 ---
 
-<aside id="site-sidebar" class="sidebar">
+{/* 侧栏是 complementary 地标：命名后读屏的地标列表里能认出它；主导航的 landmark 在 SidebarPublicNav。 */}
+<aside id="site-sidebar" class="sidebar" aria-label="站点侧栏">
   <a class="sidebar__title sidebar__title--site" href={homeHref} aria-label={siteTitleLabel}>
     <div class="sidebar__title-text" set:html={siteTitleHtml} />
   </a>

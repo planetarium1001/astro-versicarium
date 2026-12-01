@@ -63,9 +63,10 @@ describe('admin-console/content-source-index', () => {
     await Promise.all([
       mkdir(path.join(tempRoot, 'content/blog'), { recursive: true }),
       mkdir(path.join(tempRoot, 'content/bits'), { recursive: true }),
-      mkdir(path.join(tempRoot, 'content/projects'), { recursive: true }),
-      mkdir(path.join(tempRoot, 'content/about'), { recursive: true })
+      mkdir(path.join(tempRoot, 'content/projects'), { recursive: true })
     ]);
+    // `content/about` 是固定页（`content/about/index.md`）：只在用例里用 writeContent 建。
+    // 目录存在但主文件缺失现在是 fail-closed 错误（不再返回空清单），fixture 不能预建空目录。
   });
 
   afterEach(async () => {
@@ -194,6 +195,34 @@ describe('admin-console/content-source-index', () => {
       dateLabel: formatDateTimeInTimeZone(bitsDate, DEFAULT_SITE_TIMEZONE),
       year: 2025
     });
+  });
+
+  it('uses the entry timezone for date labels when frontmatter overrides it (ac-3)', async () => {
+    // 同一绝对时刻在不同条目时区下归属不同日历日：后台列表必须按条目时区给出日期。
+    await writeContent('blog', 'tz-blog/index.md', markdown(`
+      title: TZ Blog
+      date: 2026-12-01T03:30:00Z
+      timezone: America/New_York
+    `));
+    await writeContent('bits', 'tz-bit/index.md', markdown(`
+      date: 2026-12-01T03:30:00Z
+      timezone: Asia/Tokyo
+    `));
+    await writeContent('projects', 'tz-project/index.md', markdown(`
+      title: TZ Project
+      date: 2026-12-01T03:30:00Z
+      timezone: America/New_York
+    `));
+
+    const manifest = await loadAdminContentSourceManifest();
+    const blog = (await loadAdminContentSourceIndex(manifest, 'blog'))[0];
+    const bit = (await loadAdminContentSourceIndex(manifest, 'bits'))[0];
+    const project = (await loadAdminContentSourceIndex(manifest, 'projects'))[0];
+
+    expect(blog).toMatchObject({ dateLabel: '2026-11-30', year: 2026 });
+    // 带时刻的 bits 日期标签用条目时区格式化（2026-12-01T03:30Z = 东京 12:30）。
+    expect(bit?.dateLabel).toBe(formatDateTimeInTimeZone(new Date('2026-12-01T03:30:00Z'), 'Asia/Tokyo'));
+    expect(project).toMatchObject({ dateLabel: '2026-11-30', year: 2026 });
   });
 
   it('reads blog version group metadata and marks the latest version per group', async () => {

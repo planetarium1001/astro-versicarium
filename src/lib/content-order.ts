@@ -9,7 +9,9 @@
  * - 文件 `content/<collection>/_order.json` 形如
  *   `{ "schema": 1, "updatedAt": "...", "pinned": ["<key>"], "order": ["<key>"] }`（projects 无 `pinned`）；
  * - 次序 `pinned`（保持 pinned 内次序）→ `order` → 未列条目按 `date` 倒序补；
- * - 自愈：未知 / 重复 / 非法键忽略并进 `issues`；文件缺失或损坏 = 现状（日期序）；
+ * - 自愈分两档：键级问题（未知 / 重复 / 非法键）只忽略该键；坏 JSON、`schema` 不是当前版本、
+ *   字段类型写错时整份文档不可用，应用顺序时回退日期序（`isContentOrderDocUsable`）；
+ * - 文件缺失 = 现状（日期序）；
  * - 键是「展示单元」：blog 的版本组共用一个键（`versionGroup`），发新版本不换键。
  */
 
@@ -79,6 +81,24 @@ export const createEmptyContentOrderDoc = (): ContentOrderDoc => ({
 
 export const hasContentOrderKeys = (doc: ContentOrderDoc | null | undefined): boolean =>
   Boolean(doc && (doc.pinned.length > 0 || doc.order.length > 0));
+
+/**
+ * 文档能否用于排序。
+ *
+ * 只有「整份文档不可信」的问题才算不可用，并与 `docs/content.md` 的承诺一致：
+ * 坏 JSON / 非对象（`invalidDocument`）、`schema` 不是当前版本（`unsupportedSchema`）、
+ * 顶层字段类型写错（`invalidFields`，例如 `order` 写成字符串）→ 忽略 `pinned`/`order`，回退日期序。
+ *
+ * 键级问题（`invalidKeys` / `duplicateKeys` / `unknownKeys` / `unknownFields`）只是局部自愈，
+ * 文档仍可用：解析期已把坏键剔除，其余键照常生效。
+ */
+export const isContentOrderDocUsable = (doc: ContentOrderDoc | null | undefined): boolean =>
+  Boolean(
+    doc
+    && !doc.issues.invalidDocument
+    && doc.issues.unsupportedSchema === null
+    && doc.issues.invalidFields.length === 0
+  );
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -262,6 +282,8 @@ const mergeIssues = (
  * - 同一展示单元键的条目保持输入相对次序并聚在一起（版本组在列表里不会被打散）；
  * - `pinned` 最前、保持 pinned 内次序；随后按 `order`；未列单元按组内最新日期倒序；
  * - 文档缺失（`doc` 为 null）或空表 = 现状（日期序）；
+ * - 文档不可用（坏 JSON / `schema` 不匹配 / 字段类型错误，见 `isContentOrderDocUsable`）
+ *   同样回退日期序，`issues` 原样带出，便于调用方提示；
  * - 未知键忽略并进 `issues.unknownKeys`（自愈）。
  */
 export const applyContentOrder = <T>(
@@ -270,6 +292,8 @@ export const applyContentOrder = <T>(
   accessor: ContentOrderAccessor<T>
 ): ApplyContentOrderResult<T> => {
   const baseIssues = doc?.issues ?? createContentOrderIssues();
+  // 不可用的文档当作「没有顺序表」：残留的 pinned/order 一律不生效，否则警告与文档承诺相反。
+  const usableDoc = isContentOrderDocUsable(doc) ? doc : null;
   const groups = new Map<string, T[]>();
   const firstIndexByKey = new Map<string, number>();
   const timeByKey = new Map<string, number>();
@@ -289,17 +313,17 @@ export const applyContentOrder = <T>(
   });
 
   const existingKeys = new Set(groups.keys());
-  const pinnedAllowed = accessor.supportsPinned !== false && doc !== null && doc.pinned.length > 0;
-  const requestedPinned = doc?.pinned ?? [];
+  const pinnedAllowed = accessor.supportsPinned !== false && usableDoc !== null && usableDoc.pinned.length > 0;
+  const requestedPinned = usableDoc?.pinned ?? [];
   const unsupportedPinned = accessor.supportsPinned === false && requestedPinned.length > 0;
 
   const pinned = pinnedAllowed ? requestedPinned.filter((key) => existingKeys.has(key)) : [];
   const pinnedSet = new Set(pinned);
-  const order = (doc?.order ?? []).filter((key) => existingKeys.has(key) && !pinnedSet.has(key));
+  const order = (usableDoc?.order ?? []).filter((key) => existingKeys.has(key) && !pinnedSet.has(key));
   const listedSet = new Set([...pinned, ...order]);
 
   const unknownKeys = Array.from(new Set(
-    [...requestedPinned, ...(doc?.order ?? [])].filter((key) => !existingKeys.has(key))
+    [...requestedPinned, ...(usableDoc?.order ?? [])].filter((key) => !existingKeys.has(key))
   ));
 
   const unlisted = Array.from(existingKeys)

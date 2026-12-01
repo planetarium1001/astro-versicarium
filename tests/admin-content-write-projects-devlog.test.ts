@@ -16,7 +16,7 @@ describe('admin content projects/devlog write contract', () => {
     const current = await readAdminContentEntryEditorPayload('projects', 'demo-project');
     // 字段袋只有基础字段（slug 是项目稳定公开键）
     expect(Object.keys(current.values).sort()).toEqual(
-      ['title', 'subtitle', 'description', 'type', 'icon', 'image', 'slug', 'date', 'draft'].sort()
+      ['title', 'subtitle', 'description', 'type', 'icon', 'image', 'slug', 'date', 'draft', 'timezone'].sort()
     );
 
     const nextValues = {
@@ -89,7 +89,7 @@ describe('admin content projects/devlog write contract', () => {
 
     const current = await readAdminContentEntryEditorPayload('projects', 'demo-project');
     expect(Object.keys(current.values).sort()).toEqual(
-      ['title', 'subtitle', 'description', 'type', 'icon', 'image', 'slug', 'date', 'draft'].sort()
+      ['title', 'subtitle', 'description', 'type', 'icon', 'image', 'slug', 'date', 'draft', 'timezone'].sort()
     );
     expect('image' in current.values ? current.values.image : undefined).toBe('');
 

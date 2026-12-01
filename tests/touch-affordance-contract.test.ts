@@ -316,9 +316,8 @@ describe('导航点按：去掉设计外的焦点框与点按高亮，保留键�
     const baseCurrent = ruleBody(layout, /\.nav a\[aria-current="page"\]/);
     expect(baseCurrent).toContain('text-decoration: underline');
 
-    // 首页首屏内联快照在 global/layout 之后输出，必须同步删掉胶囊，否则首页仍是圆弧外观。
-    const home = await read('src/pages/index.astro');
-    const snapshot = /String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(home)?.[1] ?? '';
+    // 首页首屏 critical CSS 在 global/layout 之后内联输出，必须同步删掉胶囊，否则首页仍是圆弧外观。
+    const snapshot = await read('src/styles/home-critical.css');
     const homeNarrow = mediaBodies(snapshot, '@media (max-width: 900px)').join('\n');
     const homeNavLink = ruleBody(homeNarrow, /\.nav a\b/);
     expect(homeNavLink, '首页快照需要有窄屏 .nav a 规则').not.toBe('');

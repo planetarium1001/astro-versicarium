@@ -80,9 +80,10 @@ export const ADMIN_CONTENT_FIELD_COPY: Readonly<Record<string, string>> = {
   title: '标题',
   subtitle: '副标题',
   description: '摘要',
-  date: '日期',
+  date: '发布日期',
   publishedAt: '详细时间',
   updatedAt: '更新日期',
+  timezone: '条目时区',
   tags: '标签',
   tagsText: '标签',
   draft: '草稿状态',
@@ -387,8 +388,8 @@ export const getAdminContentSeriesIndexMetaLabel = (input: {
 };
 
 export const ADMIN_CONTENT_SERIES_INDEX_COPY = {
-  link: '调整阅读次序',
-  linkTitle: (name: string) => `进入「${name}」系列视图调整阅读次序`,
+  // 0.2.1：系列带右端的「调整阅读次序」入口已移除；系列条之间也不再提供手工排序，
+  // 成员次序展开后拖把手 + 「保存次序」完成，系列视图仍可从行内系列胶囊进入。
   slugTitle: (slug: string) => `内容系列标识 ${slug}`
 } as const;
 

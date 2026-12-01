@@ -10,6 +10,7 @@ import {
   reduceDateFieldKey,
   type DateFieldKeyboardState
 } from '../../../../lib/admin-console/date-field';
+import { placeAnchoredPopover } from '../../../../lib/admin-console/date-field-position';
 import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
 
 /**
@@ -26,6 +27,10 @@ type Props = {
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  /** 外部标签（`<span class="admin-field__label" id=…>`）的 id：用 aria-labelledby 代替 `<label for>`。 */
+  labelledBy?: string;
+  /** 条目时区（IANA）；空串 = 跟随站点时区。决定「今天」高亮与快捷项落在哪一天。 */
+  timeZone?: string;
   placeholder?: string;
   /** 选中 / 清空后的回调（父组件据此重组成完整时间文本）。 */
   onChange?: (next: string) => void;
@@ -38,6 +43,8 @@ let {
   disabled = false,
   invalid = false,
   describedBy,
+  labelledBy,
+  timeZone = '',
   placeholder = '选择日期',
   onChange = () => {},
   onDirty
@@ -47,38 +54,83 @@ let triggerEl = $state<HTMLButtonElement | null>(null);
 let popoverEl = $state<HTMLDivElement | null>(null);
 let open = $state(false);
 let popoverStyle = $state('top: 0; left: 0;');
+/**
+ * 上一次实测的浮层高度。打开前只有估计值可用，渲染完再量真值重排。
+ * 旧实现把高度硬编码成 340，与实测 311（桌面）/347（≤680px，日格 34px）不符：
+ * `placeAbove` 分支反推出来的位置会压住触发器上沿。
+ */
+let measuredPopoverHeight = 0;
+const POPOVER_HEIGHT_ESTIMATE = 320;
+const POPOVER_MIN_WIDTH = 268;
 let keyboard = $state<DateFieldKeyboardState>(createDateFieldKeyboardState({ open: false }));
 
 const popoverId = $derived(`${id}-popover`);
+/** 「今天」按条目时区算：空串显式交回 getSiteTimezone 的默认口径。 */
+const getTodayText = (): string => getTodayDateText(new Date(), timeZone || undefined);
 const grid = $derived(buildDateFieldMonthGrid({
   year: keyboard.viewYear,
   month: keyboard.viewMonth,
   selectedDate: value,
-  todayDate: getTodayDateText()
+  todayDate: getTodayText()
 }));
 const weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'] as const;
 
-const readRectStyle = () => {
+/**
+ * 按触发器实时矩形放置浮层：算法在 `date-field-position.ts`（纯函数、可单测），
+ * 这里只负责量 rect、写样式。两侧都放不下时用返回的 `maxHeight` 收窄高度，
+ * 让月历自己滚动，而不是跨过触发器去盖住「时间」控件。
+ */
+const applyPopoverPlacement = () => {
   const rect = triggerEl?.getBoundingClientRect();
   if (!rect) return;
-  const viewportHeight = window.innerHeight || 0;
-  const popoverHeight = 340;
-  const placeAbove = viewportHeight > 0 && rect.bottom + popoverHeight + 8 > viewportHeight;
-  const top = placeAbove ? Math.max(8, rect.top - popoverHeight - 4) : rect.bottom + 4;
-  const width = Math.max(rect.width, 268);
-  const maxLeft = Math.max(8, window.innerWidth - width - 8);
-  const left = Math.max(8, Math.min(rect.left, maxLeft));
-  popoverStyle = `top: ${Math.round(top)}px; left: ${Math.round(left)}px; width: ${Math.round(width)}px;`;
+  const placement = placeAnchoredPopover({
+    anchor: { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
+    popover: { width: rect.width, height: measuredPopoverHeight || POPOVER_HEIGHT_ESTIMATE },
+    viewport: { width: window.innerWidth || 0, height: window.innerHeight || 0 },
+    minWidth: POPOVER_MIN_WIDTH
+  });
+  const clampStyle = placement.clamped && placement.maxHeight > 0
+    ? ` max-height: ${placement.maxHeight}px; overflow-y: auto;`
+    : '';
+  popoverStyle = `top: ${placement.top}px; left: ${placement.left}px; width: ${placement.width}px;${clampStyle}`;
+};
+
+/** 渲染后把估计高度换成实测值；高度不变就不重排，避免每帧抖一次。 */
+const measurePopoverHeight = () => {
+  const height = Math.round(popoverEl?.getBoundingClientRect().height ?? 0);
+  if (height <= 0 || height === measuredPopoverHeight) return;
+  measuredPopoverHeight = height;
+  applyPopoverPlacement();
 };
 
 const openPopover = () => {
   if (disabled) return;
-  keyboard = createDateFieldKeyboardState({ selectedDate: value, open: true });
+  keyboard = createDateFieldKeyboardState({ selectedDate: value, open: true, todayDate: getTodayText() });
   open = true;
-  readRectStyle();
-  // 等 popover 渲染后把焦点给它：键盘事件集中在容器上，日格不抢 Tab 序。
-  void Promise.resolve().then(() => popoverEl?.focus({ preventScroll: true }));
+  // 先按估计高度放好（不会闪到 0,0），渲染后再用实测高度校准。
+  applyPopoverPlacement();
+  void Promise.resolve().then(() => {
+    measurePopoverHeight();
+    // 等 popover 渲染后把焦点给它：键盘事件集中在容器上，日格不抢 Tab 序。
+    popoverEl?.focus({ preventScroll: true });
+  });
 };
+
+/*
+ * 打开期间跟随锚点。弹窗 body 是内部滚动容器（overflow: auto），
+ * 捕获阶段的 scroll 才能收到它的滚动事件；resize 覆盖窗口尺寸与缩放变化。
+ * 少了这段监听就会出现用户实测的「滚 160px 后浮层与触发器间距 4 → 164px」。
+ */
+$effect(() => {
+  if (!open) return;
+  const handle = () => applyPopoverPlacement();
+  window.addEventListener('scroll', handle, true);
+  window.addEventListener('resize', handle);
+  return () => {
+    window.removeEventListener('scroll', handle, true);
+    window.removeEventListener('resize', handle);
+  };
+});
 
 const closePopover = () => {
   open = false;
@@ -101,7 +153,7 @@ const selectDay = (dateText: string) => {
 
 const shiftMonth = (delta: number) => {
   // 保住「日」：31 日换到 2 月时收敛到月末（与键盘 PgUp/PgDn 同一规则）。
-  const focusDate = addDateFieldMonths(keyboard.focusDate || getTodayDateText(), delta);
+  const focusDate = addDateFieldMonths(keyboard.focusDate || getTodayText(), delta);
   const parts = parseDateFieldText(focusDate);
   keyboard = {
     ...keyboard,
@@ -124,7 +176,7 @@ const applyQuickAction = (action: 'today' | 'now' | 'clear') => {
     commit('');
     return;
   }
-  commit(getTodayDateText());
+  commit(getTodayText());
 };
 
 const handleFocusOut = (event: FocusEvent) => {
@@ -145,6 +197,7 @@ const handleFocusOut = (event: FocusEvent) => {
     aria-expanded={open}
     aria-controls={open ? popoverId : undefined}
     data-invalid={invalid ? 'true' : undefined}
+    aria-labelledby={labelledBy}
     aria-describedby={describedBy}
     {disabled}
     onclick={() => (open ? closePopover() : openPopover())}

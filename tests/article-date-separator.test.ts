@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createPreviewCodec } from '../src/scripts/admin-console/form-codec/previews';
 
-import { readModuleDir } from './module-source-reader';
 
 
 const read = (file: string) => readFile(path.join(process.cwd(), file), 'utf8');
@@ -43,16 +43,69 @@ describe('文章日期分隔符', () => {
   });
 
   it('首页 critical CSS 与全局列表的 tag 间距一致', async () => {
-    const home = await read('src/pages/index.astro');
-    expect(home).toMatch(/\.meta-line\s*\{[^}]*--meta-line-tag-gap:\s*0\.65em/);
-    expect(home).toMatch(/\.meta-line--items \.meta-line__item--tags::before\s*\{[^}]*margin-right:\s*0/);
-    expect(home).not.toContain('margin: 0 0.45em');
+    // 快照已外移到 src/styles/home-critical.css：断言直接读该文件的声明。
+    const criticalCss = await read('src/styles/home-critical.css');
+    expect(criticalCss).toMatch(/\.meta-line\s*\{[^}]*--meta-line-tag-gap:\s*0\.65em/);
+    expect(criticalCss).toMatch(
+      /\.meta-line--items \.meta-line__item--tags::before\s*\{[^}]*margin-right:\s*0/
+    );
+    expect(criticalCss).not.toContain('margin: 0 0.45em');
   });
 
-  it('后台预览的 tag 之间使用单个 NBSP', async () => {
-    const codec = await readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec');
-    expect(codec).toContain("ARTICLE_META_PREVIEW_TAGS.join('\\u00A0')");
-    expect(codec).not.toContain("ARTICLE_META_PREVIEW_TAGS.join('\\u00A0\\u00A0')");
+  it('后台预览的 tag 之间使用单个 NBSP（行为断言）', async () => {
+    // 行为化：不再读 form-codec 目录源码，而是用假 DOM 驱动预览编解码，断言真实输出文案。
+    type FakeElement = {
+      value: string;
+      checked: boolean;
+      disabled: boolean;
+      textContent: string;
+      hidden: boolean;
+      dataset: Record<string, string>;
+      attrs: Record<string, string>;
+      setAttribute: (name: string, value: string) => void;
+      getAttribute: (name: string) => string | null;
+      closest: () => null;
+      querySelector: () => null;
+      querySelectorAll: () => [];
+      addEventListener: () => undefined;
+      removeEventListener: () => undefined;
+      classList: { add: () => undefined, remove: () => undefined, toggle: () => undefined, contains: () => false };
+    };
+    const fakeElement = (): FakeElement => ({
+      value: '',
+      checked: false,
+      disabled: false,
+      textContent: '',
+      hidden: false,
+      dataset: {},
+      attrs: {},
+      setAttribute(name, value) {
+        this.attrs[name] = value;
+      },
+      getAttribute: () => null,
+      closest: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      classList: { add: () => undefined, remove: () => undefined, toggle: () => undefined, contains: () => false }
+    });
+    const fake = new Proxy({} as Record<string, FakeElement>, {
+      get(target, key: string) {
+        if (!(key in target)) target[key] = fakeElement();
+        return target[key];
+      }
+    });
+    fake.inputArticleMetaShowDate!.checked = false;
+    fake.inputArticleMetaShowTags!.checked = true;
+    fake.inputArticleMetaShowWordCount!.checked = false;
+    fake.inputArticleMetaShowReadingTime!.checked = false;
+    fake.inputUiArticleDateGranularity!.value = 'date';
+
+    createPreviewCodec(fake as unknown as Parameters<typeof createPreviewCodec>[0]).refreshArticleMetaPreview();
+    const preview = fake.articleMetaPreviewValueEl!.textContent;
+    expect(preview).toContain('#Astro\u00A0#写作');
+    expect(preview).not.toContain('\u00A0\u00A0');
 
     const section = await read('src/components/admin/AdminPageSection.astro');
     expect(section).toContain('\\u00A0#写作');

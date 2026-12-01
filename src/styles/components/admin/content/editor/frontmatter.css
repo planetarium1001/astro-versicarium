@@ -36,6 +36,16 @@
   line-height: 1.3;
 }
 
+/* 命中盒收敛：`.admin-field` 是单轨网格，`<span|label class="admin-field__label">` 作为网格项默认
+   stretch 会被拉成整行（实测「日期 date」900px、「时间（可留空）」542px）。盒宽一旦超过文字，
+   悬停/点击文字外的空白也会命中它关联的控件（Playwright 实测：悬停标签会点亮 29px 外控件的
+   :hover，点行尾 880px 处会打开日期浮层）。收到文字宽即可，视觉零变化（文本本来就左对齐）。 */
+.admin-editor-frontmatter .admin-field > .admin-field__label {
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+}
+
 .admin-editor-frontmatter .admin-field.is-invalid .admin-field__label {
   color: var(--admin-field-invalid-label);
 }
@@ -109,6 +119,7 @@
 }
 
 .admin-frontmatter-tags-input__remove {
+  position: relative;
   display: inline-grid;
   flex: 0 0 auto;
   width: 17px;
@@ -125,6 +136,22 @@
     background-color 120ms ease,
     color 120ms ease,
     box-shadow 120ms ease;
+}
+
+/* 命中区覆盖层：视觉 17px，命中盒 17+8=25px（WCAG 2.5.8 AA 24px 下限）；
+   触摸端 44px。与 hint-trigger 同一手法，不改视觉尺寸。 */
+.admin-frontmatter-tags-input__remove::before {
+  content: '';
+  position: absolute;
+  inset-block: -4px;
+  inset-inline: -4px;
+}
+
+@media (pointer: coarse) {
+  .admin-frontmatter-tags-input__remove::before {
+    inset-block: -14px;
+    inset-inline: -14px;
+  }
 }
 
 .admin-frontmatter-tags-input__remove:hover,
@@ -184,6 +211,32 @@
   min-width: 0;
 }
 
+/* 条目时区：搜索框（datalist）+ 生效偏移徽标同一行；窄屏允许徽标换到下一行。 */
+.admin-editor-frontmatter__timezone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-editor-frontmatter__timezone .admin-field__control {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.admin-editor-frontmatter__timezone-offset {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 信息弹窗头部：源文件路径旁的只读生效时区徽标（切换时间组选择器时随之更新）。 */
+.admin-editor-frontmatter-popover__entry-timezone {
+  flex: 0 0 auto;
+  align-self: center;
+  white-space: nowrap;
+}
+
 .admin-editor-frontmatter__label-row {
   position: relative;
   display: flex;
@@ -207,6 +260,7 @@
 }
 
 .admin-editor-frontmatter__hint-trigger {
+  position: relative;
   display: inline-grid;
   flex: 0 0 auto;
   width: 16px;
@@ -223,6 +277,26 @@
     color 120ms ease,
     background-color 120ms ease,
     box-shadow 120ms ease;
+}
+
+/* 命中区覆盖层：视觉保持 16×16（与 11px 图标同档），命中盒撑到 24×24（WCAG 2.5.8 AA），
+   触摸端 44×44。没有它时指针只要在 16px 方框边缘抖 1px，提示面板就整块出现/消失
+   （实测 2 秒 146 次状态跳变）。只加命中盒，不改任何视觉尺寸。 */
+.admin-editor-frontmatter__hint-trigger::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  min-width: 24px;
+  min-height: 24px;
+  transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .admin-editor-frontmatter__hint-trigger::before {
+    min-width: var(--admin-tap-min, 44px);
+    min-height: var(--admin-tap-min, 44px);
+  }
 }
 
 .admin-editor-frontmatter__hint-trigger:hover,
@@ -381,11 +455,23 @@
   white-space: normal;
 }
 
-.admin-editor-frontmatter__hint-trigger:hover + .admin-editor-frontmatter__tooltip,
+/* 键盘路径立即出现：键盘/读屏用户不该为「防抖」等 240ms。
+   tooltip 保持 pointer-events: none —— 它整块盖在日期控件上，一旦可命中就会吃掉
+   下方控件的 hover/click（后台另一套 AdminHelpTip 就是这么踩坑的）。 */
 .admin-editor-frontmatter__hint-trigger:focus-visible + .admin-editor-frontmatter__tooltip {
   opacity: 1;
   transform: translateY(0);
   transition-delay: 0s;
+  visibility: visible;
+}
+
+/* 鼠标路径要求「驻留 240ms」才淡入：沿标签行扫过 16px 的 ⓘ 时不再闪一下面板。
+   触摸端不挂 hover：tap 之后 Chromium 会把 hover 粘在按钮上，260×88 的面板会被
+   钉在日期控件上直到点别处（实测 tap 后 visible/1.00 常驻）。 */
+:root:not([data-input="touch"]) .admin-editor-frontmatter__hint-trigger:hover + .admin-editor-frontmatter__tooltip {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 240ms, 240ms, 0s;
   visibility: visible;
 }
 
@@ -539,6 +625,10 @@
 @media (max-width: 560px) {
   .admin-editor-frontmatter__datetime-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-editor-frontmatter-popover__title-wrap {
+    flex-wrap: wrap;
   }
 
   .admin-editor-frontmatter-popover__actions--locked {

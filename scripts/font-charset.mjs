@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { collectSourceFiles } from './collect-source-files.mjs';
 import { CONTENT_ROOT } from '../site.config.mjs';
 
@@ -44,6 +45,76 @@ const addText = (text) => {
 const collectFiles = () =>
   collectSourceFiles(ROOT, { dirs: SOURCE_DIRS, files: SOURCE_FILES });
 
+
+/** 一类失败的固定结构：类别、严重级别、标题、明细行与修复命令。 */
+const finding = ({ code, headline, details, fix }) => ({
+  code,
+  // 三类问题都是 error（不放宽门禁）：任一出现都说明字体资产与内容不一致，
+  // 必须重跑 font:build 并提交产物；严重级别写进结构，便于测试锁定「不许降级」。
+  severity: 'error',
+  headline,
+  details: details.filter((line) => line !== null),
+  fix
+});
+
+/**
+ * 字符集 --check 的判定（纯函数）：输入是已读好的 committed 文本、当前字符集与戳记，
+ * 输出是结构化 findings。CLI 只负责读盘与打印，判定与文案可被单测直接覆盖。
+ * @param {{ committedText: string, currentChars: string[], stamp: string, stampPath?: string }} input
+ * @returns {{ code: 'missing' | 'stale' | 'stamp', severity: 'error', headline: string, details: string[], fix: string }[]}
+ */
+export const evaluateCharsetCheck = ({ committedText, currentChars, stamp, stampPath = 'tools/charset-common.sha256' }) => {
+  const findings = [];
+  const committedSet = new Set(String(committedText ?? '').replace(/\n$/, ''));
+  const currentSet = new Set(currentChars ?? []);
+
+  const missing = [...currentSet].filter((ch) => !committedSet.has(ch));
+  if (missing.length > 0) {
+    findings.push(
+      finding({
+        code: 'missing',
+        headline: 'Charset is stale / 字符集已过期，字体子集缺少以下字符：',
+        details: [`- missing characters (${missing.length}): ${missing.join('')}`],
+        fix: '- fix: run `npm run font:build` and commit the regenerated fonts.'
+      })
+    );
+  }
+
+  const stale = [...committedSet].filter((ch) => !currentSet.has(ch));
+  if (stale.length > 0) {
+    findings.push(
+      finding({
+        code: 'stale',
+        headline: 'Charset has stale characters / 字符集含已不再使用的字符：',
+        details: [`- stale characters (${stale.length}): ${stale.join('')}`],
+        fix: '- fix: run `npm run font:build` and commit the regenerated fonts.'
+      })
+    );
+  }
+
+  const committedHash = createHash('sha256').update(String(committedText ?? '')).digest('hex');
+  if (stamp !== committedHash) {
+    findings.push(
+      finding({
+        code: 'stamp',
+        headline: 'Font subsets are stale / 字体子集未随字符集重生成：',
+        details: [
+          `- expected stamp (${stampPath}): ${committedHash}`,
+          `- actual stamp: ${stamp || '(missing)'}`
+        ],
+        fix: '- fix: run `npm run font:subset` (or `npm run font:build`) and commit the regenerated fonts.'
+      })
+    );
+  }
+
+  return findings;
+};
+
+const isEntryPoint = () => {
+  const entry = process.argv[1];
+  return Boolean(entry) && path.resolve(entry) === fileURLToPath(import.meta.url);
+};
+
 const main = async () => {
   try {
     const baseText = await fs.readFile(BASE_CHARSET_PATH, 'utf8');
@@ -73,37 +144,22 @@ const main = async () => {
       process.exit(1);
     }
 
-    const committedSet = new Set(committed.replace(/\n$/, ''));
-    const missing = sorted.filter((ch) => !committedSet.has(ch));
-    if (missing.length > 0) {
-      console.error('[check:font-charset] Charset is stale / 字符集已过期，字体子集缺少以下字符：');
-      console.error(`- missing characters (${missing.length}): ${missing.join('')}`);
-      console.error('- fix: run `npm run font:build` and commit the regenerated fonts.');
-      process.exit(1);
-    }
-
-    const stale = Array.from(committedSet).filter((ch) => !charset.has(ch));
-    if (stale.length > 0) {
-      console.error('[check:font-charset] Charset has stale characters / 字符集含已不再使用的字符：');
-      console.error(`- stale characters (${stale.length}): ${stale.join('')}`);
-      console.error('- fix: run `npm run font:build` and commit the regenerated fonts.');
-      process.exit(1);
-    }
-
     // stamp 由 font:subset 成功后写入，用于发现「跑了 font:charset 却没跑 font:subset」的过期状态。
     const stampPath = path.join(path.dirname(OUTPUT_PATH), 'charset-common.sha256');
     let stamp = '';
     try {
       stamp = (await fs.readFile(stampPath, 'utf8')).trim();
     } catch (_) {
-      // stamp 缺失由下面的不一致分支处理。
+      // stamp 缺失由 evaluateCharsetCheck 的戳记分支处理。
     }
-    const committedHash = createHash('sha256').update(committed).digest('hex');
-    if (stamp !== committedHash) {
-      console.error('[check:font-charset] Font subsets are stale / 字体子集未随字符集重生成：');
-      console.error(`- expected stamp (${stampPath}): ${committedHash}`);
-      console.error(`- actual stamp: ${stamp || '(missing)'}`);
-      console.error('- fix: run `npm run font:subset` (or `npm run font:build`) and commit the regenerated fonts.');
+
+    const findings = evaluateCharsetCheck({ committedText: committed, currentChars: sorted, stamp, stampPath });
+    if (findings.length > 0) {
+      for (const finding of findings) {
+        console.error(`[check:font-charset] ${finding.headline}`);
+        for (const detail of finding.details) console.error(detail);
+        console.error(finding.fix);
+      }
       process.exit(1);
     }
 
@@ -118,4 +174,4 @@ const main = async () => {
   console.log(`characters: ${sorted.length}`);
 };
 
-await main();
+if (isEntryPoint()) await main();

@@ -1,4 +1,6 @@
 ---
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import Sidebar from '../components/Sidebar.astro';
 import SiteFilings from '../components/SiteFilings.astro';
 import ViewStats from '../components/ViewStats.astro';
@@ -6,21 +8,99 @@ import UiIcon from '../components/UiIcon.astro';
 import globalStylesHref from '../styles/global.css?url';
 import fontsDlcHref from '../styles/fonts.dlc.generated.css?url';
 import { hasSiteUrl } from '../../site.config.mjs';
+import { parseUnicodeRange } from '../../scripts/font/unicode-ranges.mjs';
 import { createWithBase } from '../utils/format';
 import { resolveOgImageAltText, resolveOgImageWithDefault } from '../utils/og-image';
 import {
   ADMIN_DEFAULT_SIDEBAR_NAV_MODE_STORAGE_KEY,
   ADMIN_SHOW_TOP_NAV_STORAGE_KEY,
   ADMIN_SIDEBAR_NAV_MODE_STORAGE_KEY
-} from '../lib/admin-console/ui-prefs-keys';
-import {
-  getThemeSettings,
-  getSiteFaviconLinks,
-  SCROLLBAR_GUTTER_INLINE_PX,
-  type SidebarNavId
-} from '../lib/theme-settings';
+} from '../lib/public-chrome/ui-prefs-keys';
+import { getSiteFaviconLinks, getThemeSettings } from '../lib/theme-settings';
+import { SCROLLBAR_GUTTER_INLINE_PX } from '../lib/settings/public';
+import type { SidebarNavId } from '../lib/settings/schema';
 import { getSelectedAstroApiFonts, getTypographyStyleOverride } from '../lib/fonts/registry';
 import { Font } from 'astro:assets';
+
+/**
+ * PERF-02：DLC 字体 CSS 的首屏税，用构建期事实判断收掉。
+ *
+ * `ui.fontCoverage = 'full'` 只是「允许使用 DLC 分片」的策略开关，不等于这批内容真的会用到：
+ * 浏览器只在某个字形「不被同字体的基础分片覆盖、却被某个 DLC face 的 unicode-range 命中」时，
+ * 才会去下载 DLC 分片。而 DLC CSS 自身（138KB 原文件 / gzip 41KB）是 `<head>` 里的样式表请求，
+ * 实测 23 个页面 0 次 DLC 分片请求、却每页都要下它（首页首屏 CSS 传输的一半以上）。
+ *
+ * 判别事实全部来自同一次 `font:build` 的产物，不引入运行时配置：
+ * - `tools/charset-common.txt`：`font:charset` 从 content / 页面 / 组件 / 设置里收集的完整字符集，
+ *   也是 `font:subset` 的输入（`check:font-charset` 守着它与源码一致）；
+ * - `src/styles/fonts{,.dlc}.generated.css`：base 与 DLC face 的 unicode-range
+ *   （`font:check` 守着它们与 `tools/font-manifest.json` 一致）。
+ *
+ * 逐 family 判而不是全站取并集：base 的 role 子集是按字体拆的（text / meta / display / latin），
+ * 跨 family 取并集会把「本字体 base 没有、但它自己的 DLC 有」的字漏判成「不需要 DLC」。
+ * 判不出事实（生成物缺失 / 损坏）时按「需要」处理：宁可多下一次 CSS，也不静默丢字形。
+ */
+const CONTENT_CHARSET_PATH = 'tools/charset-common.txt';
+const BASE_FONTS_CSS_PATH = 'src/styles/fonts.generated.css';
+const DLC_FONTS_CSS_PATH = 'src/styles/fonts.dlc.generated.css';
+
+const readProjectText = (relativePath: string): string | null => {
+  try {
+    return readFileSync(join(process.cwd(), ...relativePath.split('/')), 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+/** 生成 CSS 里每个 family 的全部 face unicode-range（同 family 的 role / weight 一并并入）。 */
+const collectFamilyUnicodeRanges = (cssText: string): Map<string, number[][]> => {
+  const rangesByFamily = new Map<string, number[][]>();
+  for (const face of cssText.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+    const block = face[1] ?? '';
+    const family = /font-family:\s*([^;]+);/.exec(block)?.[1]?.trim().replace(/^["']|["']$/g, '');
+    const unicodeRange = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
+    if (!family || !unicodeRange) continue;
+    const ranges = rangesByFamily.get(family) ?? [];
+    rangesByFamily.set(family, ranges);
+    ranges.push(...parseUnicodeRange(unicodeRange));
+  }
+  return rangesByFamily;
+};
+
+/** 这批内容是否可能命中任何 DLC face；true = 必须引入 DLC CSS。 */
+const contentNeedsDlcFaces = (): boolean => {
+  const contentCharset = readProjectText(CONTENT_CHARSET_PATH);
+  const baseFontsCss = readProjectText(BASE_FONTS_CSS_PATH);
+  const dlcFontsCss = readProjectText(DLC_FONTS_CSS_PATH);
+  if (!contentCharset || !baseFontsCss || !dlcFontsCss) return true;
+
+  const contentCodePoints = new Set<number>();
+  for (const char of contentCharset) {
+    const codePoint = char.codePointAt(0);
+    if (codePoint !== undefined) contentCodePoints.add(codePoint);
+  }
+  if (contentCodePoints.size === 0) return true;
+
+  const baseRangesByFamily = collectFamilyUnicodeRanges(baseFontsCss);
+  for (const [family, dlcRanges] of collectFamilyUnicodeRanges(dlcFontsCss)) {
+    const baseCodePoints = new Set<number>();
+    for (const range of baseRangesByFamily.get(family) ?? []) {
+      const [start = 0, end = -1] = range;
+      for (let codePoint = start; codePoint <= end; codePoint += 1) baseCodePoints.add(codePoint);
+    }
+    // 只关心「本字体 base 没覆盖、内容里却出现」的字：前者为空就永远不会请求 DLC。
+    const uncoveredCodePoints = [...contentCodePoints].filter((codePoint) => !baseCodePoints.has(codePoint));
+    if (uncoveredCodePoints.length === 0) continue;
+
+    const dlcCodePoints = new Set<number>();
+    for (const range of dlcRanges) {
+      const [start = 0, end = -1] = range;
+      for (let codePoint = start; codePoint <= end; codePoint += 1) dlcCodePoints.add(codePoint);
+    }
+    if (uncoveredCodePoints.some((codePoint) => dlcCodePoints.has(codePoint))) return true;
+  }
+  return false;
+};
 
 const {
   title,
@@ -54,6 +134,11 @@ const {
 
 const { settings } = getThemeSettings();
 const fontCoverage = settings.ui.fontCoverage;
+/**
+ * 是否引入 DLC 字体 CSS：`full` 策略 + 内容里确实有「只有 DLC face 才覆盖」的字。
+ * 两者同时成立才输出，否则这一页少一个 138KB（gzip 41KB）的样式表请求。
+ */
+const loadDlcFontCss = fontCoverage === 'full' && contentNeedsDlcFaces();
 const siteTitle = settings.site.title;
 const brandTitle = settings.shell.brandTitle ?? siteTitle;
 /** 窄屏顶栏标题：未单独设置（shell.titleNarrow 为空）时与侧栏站点名一致。 */
@@ -330,9 +415,10 @@ const adminUiPrefsScriptHref = isDevAdminPage
       )
     }
     {
-      fontCoverage === 'full' ? (
+      loadDlcFontCss ? (
         <>
-          <link rel="preload" href={fontsDlcHref} as="style" />
+          {/* 不 preload：DLC CSS 只服务生僻字，抢首屏优先级会挤掉真正阻塞首绘的 global.css。
+              media="print" + onload 交换让浏览器按低优先级加载，首绘不等待它。 */}
           <link
             rel="stylesheet"
             href={fontsDlcHref}

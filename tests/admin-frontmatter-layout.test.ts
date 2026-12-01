@@ -244,10 +244,11 @@ describe('frontmatter layout groups (ac-1)', () => {
   });
 
   it('默认展开区域内的字段数在「一屏可读完」预算内', () => {
-    // 标题 + 时间 3 + 发布 1 + 展示 3 = 8；有系列时归属自动展开（+8），
-    // 这是「改版 / 换系列是高频动作」的显式代价，不是回归。
-    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues())).toBe(8);
-    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues({ series: 'pc-build' }))).toBe(16);
+    // 标题 + 时间 4（发布日期 / 详细时间 / 更新日期 / 条目时区）+ 发布 1 + 展示 3 = 9；
+    // 0.2.6 新增「条目时区」（ac-3），预算从 8 调整到 9，其余口径不变。
+    // 有系列时归属自动展开（+8），这是「改版 / 换系列是高频动作」的显式代价，不是回归。
+    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues())).toBe(9);
+    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues({ series: 'pc-build' }))).toBe(17);
   });
 
   it('折叠态摘要给出作者需要的那一行结论', () => {
@@ -275,6 +276,9 @@ describe('frontmatter layout groups (ac-1)', () => {
 
   it('字段与 issue 路径都归到正确的组', () => {
     expect(getFrontmatterGroupForField('blog', 'date')).toBe('time');
+    expect(getFrontmatterGroupForField('blog', 'timezone')).toBe('time');
+    expect(getFrontmatterGroupForField('projects', 'timezone')).toBe('time');
+    expect(getFrontmatterGroupForField('devlog', 'timezone')).toBe('time');
     expect(getFrontmatterGroupForField('blog', 'versionOrder')).toBe('ownership');
     expect(getFrontmatterGroupForField('blog', 'badge')).toBe('display');
     expect(getFrontmatterGroupForField('blog', 'slug')).toBe('seo');
@@ -304,6 +308,15 @@ describe('frontmatter layout groups (ac-1)', () => {
     });
     expect(getFrontmatterFieldLabel('blog', 'series')).toEqual({
       text: '内容系列 series',
+      direction: ''
+    });
+    // 0.2.6：日期字段改名「发布日期」，并新增「条目时区」（ac-4）。
+    expect(getFrontmatterFieldLabel('blog', 'date')).toEqual({
+      text: '发布日期 date',
+      direction: ''
+    });
+    expect(getFrontmatterFieldLabel('blog', 'timezone')).toEqual({
+      text: '条目时区 timezone',
       direction: ''
     });
     expect(getFrontmatterFieldLabel('projects', 'slug')).toEqual({
@@ -490,6 +503,38 @@ describe('frontmatter dialog CSS contract (ac-1)', () => {
       expect(readFieldWrapperTag(seo, field), `${field} 不应跨列`).not.toContain('admin-field--span-2');
     }
     assertAdjacentPair(seo, 'ogImage', 'ogImageAlt');
+  });
+
+  it('命中盒收敛（label 盒宽=文字宽）不改动网格轨道与字段容器（ac-7）', async () => {
+    const css = await readSource(FRONTMATTER_CSS);
+    const rules = parseCssRules(css);
+    const labelRule = '.admin-editor-frontmatter .admin-field > .admin-field__label';
+
+    // F2 只收窄标签盒：盒宽收到文字宽，悬停/点击不再命中整行空白。
+    expect(readCssDeclaration(rules, labelRule, 'justify-self', null).value).toBe('start');
+    expect(readCssDeclaration(rules, labelRule, 'width', null).value).toBe('max-content');
+    // 它不许碰列定义（2 列 / 6 轨的几何归 frontmatter-groups.css），也不许改字号字重口径。
+    for (const property of ['grid-template-columns', 'grid-column', 'font-size', 'font-weight']) {
+      expect(() => readCssDeclaration(rules, labelRule, property, null), property).toThrow();
+    }
+    // 字段容器仍是单轨网格：标签盒收敛不需要动轨道定义。
+    expect(readCssDeclaration(rules, '.admin-editor-frontmatter .admin-field', 'grid-template-columns', null).value)
+      .toBe('minmax(0, 1fr)');
+    // 组头与行标题不同号不同重（既有契约）不受影响。
+    expect(readCssDeclaration(rules, '.admin-editor-frontmatter .admin-field__label', 'line-height', null).value)
+      .toBe('1.3');
+  });
+
+  it('时间组的 label 仍是组内 span（F2 只把 label[for] 换成 span，不改分组归属）', async () => {
+    const source = await readSource(SIDEBAR_SVELTE);
+    const time = extractFrontmatterGroupBlock(source, 'time');
+
+    expect(time).toContain('id="admin-blog-date-label"');
+    expect(time).toContain('id="admin-blog-published-at-label"');
+    expect(time).toContain('id="admin-blog-updated-at-label"');
+    // 控件仍由 AdminDateField / AdminDateTimeField 渲染（没有被换成原生 input）
+    expect(time).toContain('AdminDateField');
+    expect(time.match(/<AdminDateTimeField/g)).toHaveLength(2);
   });
 
   it('文章信息弹窗渲染两列分组，不再平铺 18 个字段', async () => {

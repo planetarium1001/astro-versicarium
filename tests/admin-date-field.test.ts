@@ -9,16 +9,19 @@ import {
   formatDateFieldMonthLabel,
   formatTimeFieldText,
   getDateFieldQuickActions,
-  getDateFieldTimezoneInfo,
+  getEntryTimezoneInfo,
   getSiteNowTimeText,
   getTimeFieldQuickActions,
+  getTimeZoneOptions,
   getTodayDateText,
   getWeekBoundaryDateText,
   parseDateFieldText,
   parseTimeFieldText,
   reduceDateFieldKey,
+  resolveEntryTimeZone,
   stepTimeFieldText
 } from '../src/lib/admin-console/date-field';
+import { isValidIanaTimeZone } from '../src/utils/timezone';
 
 describe('custom date field logic (ac-19)', () => {
   it('月历网格周一开头、固定 6 行、标出本月 / 今天 / 已选', () => {
@@ -134,11 +137,58 @@ describe('custom time field logic (ac-19)', () => {
   });
 
   it('时区徽标按站点时区给出 label 与偏移', () => {
-    const info = getDateFieldTimezoneInfo(new Date('2026-11-09T03:30:00Z'));
+    const info = getEntryTimezoneInfo('', new Date('2026-11-09T03:30:00Z'));
     expect(info.timeZoneLabel).toBe('Asia/Shanghai');
     expect(info.offsetText).toBe('+08:00');
-    expect(info.badgeText).toBe('时区 Asia/Shanghai UTC+08:00');
+    expect(info.isOverride).toBe(false);
+    expect(info.offsetLabel).toBe('UTC+8');
+    expect(info.badgeText).toBe('生效时区 Asia/Shanghai（UTC+8）');
     expect(getTodayDateText(new Date('2026-11-09T03:30:00Z'))).toBe('2026-11-09');
+  });
+
+  it('条目时区覆盖：合法值直接生效，空值 / 非法值回退站点时区', () => {
+    expect(resolveEntryTimeZone('Asia/Tokyo')).toBe('Asia/Tokyo');
+    expect(resolveEntryTimeZone(' Asia/Tokyo ')).toBe('Asia/Tokyo');
+    expect(resolveEntryTimeZone('')).toBe('Asia/Shanghai');
+    expect(resolveEntryTimeZone(undefined)).toBe('Asia/Shanghai');
+    expect(resolveEntryTimeZone('Mars/Olympus')).toBe('Asia/Shanghai');
+
+    const tokyo = getEntryTimezoneInfo('Asia/Tokyo', new Date('2026-11-09T03:30:00Z'));
+    expect(tokyo).toEqual({
+      timeZoneLabel: 'Asia/Tokyo',
+      offsetText: '+09:00',
+      offsetLabel: 'UTC+9',
+      isOverride: true,
+      badgeText: '生效时区 Asia/Tokyo（UTC+9）'
+    });
+
+    // 非法值不能把控件打崩：徽标回退站点时区，字段级错误由写盘计划给出。
+    const invalid = getEntryTimezoneInfo('Mars/Olympus', new Date('2026-11-09T03:30:00Z'));
+    expect(invalid.timeZoneLabel).toBe('Asia/Shanghai');
+    expect(invalid.isOverride).toBe(false);
+  });
+
+  it('今日 / 此刻按给定条目时区计算（浏览器时区不参与）', () => {
+    const instant = new Date('2026-11-09T03:30:00Z');
+
+    expect(getTodayDateText(instant, 'America/New_York')).toBe('2026-11-08');
+    expect(getTodayDateText(instant, 'Asia/Tokyo')).toBe('2026-11-09');
+    expect(getSiteNowTimeText(instant, 'Asia/Tokyo')).toBe('12:30');
+    expect(getSiteNowTimeText(instant, 'America/New_York')).toBe('22:30');
+  });
+
+  it('时区候选：常用项置顶、含 UTC，全部是合法 IANA', () => {
+    const options = getTimeZoneOptions();
+
+    expect(options[0]).toBe('Asia/Shanghai');
+    expect(options).toContain('UTC');
+    expect(options).toContain('Asia/Tokyo');
+    expect(options).toContain('America/New_York');
+    expect(new Set(options).size).toBe(options.length);
+    expect(options.length).toBeGreaterThan(100);
+    for (const zone of options) {
+      expect(isValidIanaTimeZone(zone), zone).toBe(true);
+    }
   });
 });
 

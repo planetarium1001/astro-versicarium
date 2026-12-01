@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CONTENT_ROOT } from '../../../site.config.mjs';
 import { parseContentDateInput } from '../../utils/date-only';
 import { buildContentEntryId } from '../../utils/slug-rules';
-import { getSiteTimezone } from '../../utils/site-timezone';
+import { resolveEntryTimeZone } from './date-field';
 import { getAdminContentEntryEditHref } from './content-routes';
 import {
   readAdminSourceFrontmatterRecord,
@@ -47,6 +47,8 @@ type BlogSource = {
   /** 版本组稳定键（frontmatter `versionGroup`）；与内容系列 `series` 无关。 */
   versionGroup: string | null;
   slug: string | null;
+  /** 条目时区覆盖（IANA）；新版本沿用源条目的时区口径。 */
+  timezone: string | null;
   date: Date;
   dateText: string;
   versionOrder: number;
@@ -68,6 +70,7 @@ const loadBlogSources = async (): Promise<BlogSource[]> => {
       title: normalizeOptionalText(frontmatter.title) || entryId,
       versionGroup: normalizeOptionalText(frontmatter.versionGroup) || null,
       slug: normalizeOptionalText(frontmatter.slug) || null,
+      timezone: normalizeOptionalText(frontmatter.timezone) || null,
       date: parsedDate.date,
       dateText: parsedDate.dateText,
       versionOrder: typeof frontmatter.versionOrder === 'number' ? frontmatter.versionOrder : 0
@@ -102,11 +105,12 @@ export const createAdminBlogVersion = async (
   const latest = versionGroupSources[0] ?? source;
   const maxVersionOrder = Math.max(...versionGroupSources.map((candidate) => candidate.versionOrder), 0);
 
-  const timeZone = getSiteTimezone();
+  // 新版本的日期文本按源条目的条目时区解释（缺省站点时区），与编辑器里的回显口径一致。
+  const timeZone = resolveEntryTimeZone(source.timezone);
   const dateInput = input.date?.trim();
   const dateResult = dateInput
-    ? parseContentDateInput(dateInput)
-    : parseContentDateInput(new Date());
+    ? parseContentDateInput(dateInput, { timeZone })
+    : parseContentDateInput(new Date(), { timeZone });
   if (!dateResult) throw new Error('新版本日期格式无效');
   const date = dateResult.date;
   const dateText = dateResult.dateText;

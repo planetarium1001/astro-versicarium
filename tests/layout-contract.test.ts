@@ -2,7 +2,16 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
+import { resolveThemeSettings } from '../src/lib/settings/resolve';
+import { SCROLLBAR_GUTTER_INLINE_PX } from '../src/lib/settings/public';
+import { toEditableThemeSettingsPayload } from '../src/lib/settings/editor';
+import {
+  ADMIN_HOME_INTRO_LINK_OPTIONS,
+  ADMIN_SITE_PAGE_GAP_HINT,
+  ADMIN_SITE_PAGE_GAP_MIN,
+  validateAdminThemeSettings
+} from '../src/lib/admin-console/theme-shared';
+import { createPreviewCodec } from '../src/scripts/admin-console/form-codec/previews';
 
 
 /**
@@ -11,9 +20,99 @@ import { readModuleDir } from './module-source-reader';
  */
 
 const SRC = process.cwd();
+/**
+ * 资源页布局契约（RESOURCE-B1 / ac-11）：样式量化门禁之外，把「列表语言」的两条硬约束
+ * 放进单位层，任何回退都会在这里先红。
+ */
+describe('资源页布局：40px 行 + 1px 虚线 + 文档流', () => {
+  const resourcesCss = 'src/styles/components/admin/resources.css';
+  const shellCss = 'src/styles/components/admin/shell.css';
+  const resourcesPage = 'src/pages/admin/resources/index.astro';
+
+  it('列表行 40px、行间 1px dashed、卡片无阴影/位移', async () => {
+    const css = await read(resourcesCss);
+    const rowBlock = /\.resources-row\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rowBlock).toMatch(/min-height:\s*40px/);
+    expect(rowBlock).toMatch(/border-bottom:\s*1px dashed/);
+    const cardBlock = /\.resources-card\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(cardBlock).not.toMatch(/box-shadow/);
+    expect(cardBlock).not.toMatch(/transform/);
+  });
+
+  it('共享原语在 shell.css，资源页不再自建工具条/树/空态/分页', async () => {
+    const shell = await read(shellCss);
+    const css = await read(resourcesCss);
+    for (const selector of ['.admin-toolbar', '.admin-tree', '.admin-empty', '.admin-pagination']) {
+      expect(shell).toContain(selector);
+      expect(new RegExp(`(?:^|\\})\\s*${selector.replace('.', '\\.')}\\s*\\{`, 'm').test(css)).toBe(false);
+    }
+  });
+
+  it('结果区不做定高嵌套滚动，页码在文档流内', async () => {
+    const css = await read(resourcesCss);
+    expect(css).not.toMatch(/\b100(?:d|s)?vh\b/);
+    expect(css).toMatch(/\.resources-main\s*\{[^}]*flex-direction:\s*column/);
+    expect(css).not.toMatch(/\.resources-results\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll)/);
+  });
+
+  it('资源页 CSS 走 ?url + stylesHref（生产不链接页面级后台 CSS）', async () => {
+    const page = await read(resourcesPage);
+    expect(page).toContain('resources.css?url');
+    expect(page).toContain('stylesHref=');
+    expect(page).not.toMatch(/import\s+['"][^'"]*resources\.css['"]/);
+  });
+});
+
 const read = (relative: string) => readFile(path.join(SRC, relative), 'utf8');
+
+/** 假 DOM 元素：表单控件预览编解码只用 value/checked/disabled/textContent/attrs 这几个面。 */
+type FakeControl = {
+  value: string;
+  checked: boolean;
+  disabled: boolean;
+  textContent: string;
+  hidden: boolean;
+  dataset: Record<string, string>;
+  attrs: Record<string, string>;
+  setAttribute: (name: string, value: string) => void;
+  getAttribute: (name: string) => string | null;
+  closest: () => null;
+  querySelector: () => null;
+  querySelectorAll: () => [];
+  addEventListener: () => undefined;
+  removeEventListener: () => undefined;
+  classList: { add: () => void; remove: () => void; toggle: () => void; contains: () => boolean };
+};
+const fakeControl = (): FakeControl => ({
+  value: '',
+  checked: false,
+  disabled: false,
+  textContent: '',
+  hidden: false,
+  dataset: {},
+  attrs: {},
+  setAttribute(name, value) {
+    this.attrs[name] = value;
+  },
+  getAttribute: () => null,
+  closest: () => null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+  classList: { add: () => undefined, remove: () => undefined, toggle: () => undefined, contains: () => false }
+});
+const fakeControlContext = () =>
+  new Proxy({} as Record<string, FakeControl>, {
+    get(target, key: string) {
+      if (!(key in target)) target[key] = fakeControl();
+      return target[key];
+    }
+  });
 const DEVLOG_CSS = 'src/styles/devlog-page.css';
 const LAYOUT_CSS = 'src/styles/components/layout.css';
+/** 首页首屏 critical CSS：快照已外移到独立样式文件，断言直接读解析后的声明，不再从 index.astro 抠字符串。 */
+const CRITICAL_CSS = 'src/styles/home-critical.css';
 const ENTRY_TAGS_CSS = 'src/styles/components/entry-tags.css';
 const TAG_HEADER_ASTRO = 'src/components/TagFilterHeader.astro';
 const BASE_LAYOUT_ASTRO = 'src/layouts/BaseLayout.astro';
@@ -361,10 +460,7 @@ describe('触屏设备：滚动条不占宽度，正文左右必须对称', () =
 
 describe('窄屏横向溢出：真实宽度约束与 clip 回退', () => {
   it('html 的滚动条槽位只对桌面生效，窄屏不得预留', async () => {
-    const [globalCss, indexPage] = await Promise.all([
-      read('src/styles/global.css'),
-      read('src/pages/index.astro')
-    ]);
+    const [globalCss, criticalCss] = await Promise.all([read('src/styles/global.css'), read(CRITICAL_CSS)]);
 
     // 顶层 html 规则只管横向兜底，不能直接固定槽位
     const htmlBlock = /\nhtml\s*\{([^}]*)\}/.exec(globalCss)?.[1] ?? '';
@@ -380,34 +476,27 @@ describe('窄屏横向溢出：真实宽度约束与 clip 回退', () => {
       /@supports not \(scrollbar-gutter: stable\)\s*\{\s*@media \(min-width: 901px\)\s*\{\s*html\s*\{[^}]*overflow-y:\s*scroll/
     );
 
-    // 首页首屏快照必须同形，否则首屏会先闪一下右侧空白
-    const snapshot = /String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(indexPage)?.[1] ?? '';
-    expect(snapshot).toMatch(
+    // 首页首屏 critical CSS 必须同形，否则首屏会先闪一下右侧空白
+    expect(criticalCss).toMatch(
       /@media \(min-width: 901px\)\s*\{\s*html\s*\{[^}]*scrollbar-gutter:\s*stable/
     );
-    expect(/\nhtml\s*\{([^}]*)\}/.exec(snapshot)?.[1] ?? '').not.toContain('scrollbar-gutter');
+    expect(/\nhtml\s*\{([^}]*)\}/.exec(criticalCss)?.[1] ?? '').not.toContain('scrollbar-gutter');
   });
 
   it('不支持 overflow: clip 的内核有 overflow-x: hidden 等效兜底', async () => {
-    const [globalCss, indexPage] = await Promise.all([
-      read('src/styles/global.css'),
-      read('src/pages/index.astro')
-    ]);
+    const [globalCss, criticalCss] = await Promise.all([read('src/styles/global.css'), read(CRITICAL_CSS)]);
 
     const fallback = /@supports not \(overflow: clip\)\s*\{\s*html\s*\{[^}]*overflow-x:\s*hidden/;
     expect(globalCss).toMatch(fallback);
     // 首屏也要有：否则首屏在旧内核上仍可被横向拖动
-    expect(/String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(indexPage)?.[1] ?? '').toMatch(fallback);
+    expect(criticalCss).toMatch(fallback);
   });
 
   // 根元素上的 overflow 不约束初始包含块：只写 html 时布局视口照样被真实溢出撑宽。
   // 窄屏没有 sticky 侧栏（.sidebar 是 static），兜底因此可以安全落在 body 上；
   // 桌面若给 body 加 overflow 会破坏 sticky 侧栏，所以必须限定在窄屏断点内。
   it('窄屏横向兜底落在 body，而不是只靠 html', async () => {
-    const [globalCss, indexPage] = await Promise.all([
-      read('src/styles/global.css'),
-      read('src/pages/index.astro')
-    ]);
+    const [globalCss, criticalCss] = await Promise.all([read('src/styles/global.css'), read(CRITICAL_CSS)]);
 
     // global.css 要避开后台页，选择器带 body:not(.admin-page)
     const bodyClip = /@media \(max-width: 900px\)\s*\{\s*body:not\(\.admin-page\)\s*\{\s*overflow-x:\s*clip/;
@@ -416,14 +505,13 @@ describe('窄屏横向溢出：真实宽度约束与 clip 回退', () => {
     expect(globalCss, 'global.css 需要在窄屏给 body 加 clip 兜底').toMatch(bodyClip);
     expect(globalCss, 'global.css 需要窄屏 body 的 hidden 回退').toMatch(bodyHidden);
 
-    // 首屏快照是首页专用、永远不是后台页：用裸 body（带 .admin- 会命中首屏产物守卫）
-    const snapshot = /String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(indexPage)?.[1] ?? '';
+    // 首屏 critical CSS 是首页专用、永远不是后台页：用裸 body（带 .admin- 会命中首屏产物守卫）
     const snapshotClip = /@media \(max-width: 900px\)\s*\{\s*body\s*\{\s*overflow-x:\s*clip/;
     const snapshotHidden = /@supports not \(overflow: clip\)\s*\{[\s\S]*?@media \(max-width: 900px\)\s*\{\s*body\s*\{\s*overflow-x:\s*hidden/;
-    expect(snapshot, '首屏快照需要窄屏 body 的 clip 兜底').toMatch(snapshotClip);
-    expect(snapshot, '首屏快照需要窄屏 body 的 hidden 回退').toMatch(snapshotHidden);
+    expect(criticalCss, '首屏 critical CSS 需要窄屏 body 的 clip 兜底').toMatch(snapshotClip);
+    expect(criticalCss, '首屏 critical CSS 需要窄屏 body 的 hidden 回退').toMatch(snapshotHidden);
     // 与 check-production-artifacts 同义：首屏出现 .admin- 规则即说明快照混入了后台样式
-    expect(snapshot, '首屏快照不得包含 .admin- 规则').not.toMatch(/\.admin-/);
+    expect(criticalCss, '首屏 critical CSS 不得包含 .admin- 规则').not.toMatch(/\.admin-/);
 
     // 桌面不能给 body 加横向 overflow：会让 .sidebar 的 sticky 失效
     expect(globalCss).not.toMatch(
@@ -432,10 +520,7 @@ describe('窄屏横向溢出：真实宽度约束与 clip 回退', () => {
   });
 
   it('窄屏壳层有 max-width 上限，且用 100% 而不是 100vw', async () => {
-    const [layoutCss, indexPage] = await Promise.all([
-      read(LAYOUT_CSS),
-      read('src/pages/index.astro')
-    ]);
+    const [layoutCss, criticalCss] = await Promise.all([read(LAYOUT_CSS), read(CRITICAL_CSS)]);
 
     // 单列壳层的上限取初始包含块：100vw 在移动端不含滚动条占位，会把壳层推出视口
     const shellRules = Array.from(
@@ -448,9 +533,8 @@ describe('窄屏横向溢出：真实宽度约束与 clip 回退', () => {
     const declarations = narrowShell.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(declarations).toMatch(/max-width:\s*100%;/);
     expect(declarations).not.toMatch(/100vw/);
-    // 首屏快照同形
-    const snapshot = /String\.raw`([\s\S]*?)`\s*\]\s*\.join/.exec(indexPage)?.[1] ?? '';
-    expect(snapshot).toMatch(/\.shell \{[^}]*max-width:\s*100%;/);
+    // 首屏 critical CSS 同形
+    expect(criticalCss).toMatch(/\.shell \{[^}]*max-width:\s*100%;/);
   });
 });
 
@@ -487,20 +571,18 @@ describe('后台概览：结构行窄屏不撑宽', () => {
 
 describe('页面外缘间隙：后台 px 设置', () => {
   it('BaseLayout 把间隙与换算后的 --page-inline 写成 <html> 内联属性', async () => {
-    const [layout, globalCss, themeSettings] = await Promise.all([
-      read(BASE_LAYOUT_ASTRO),
-      read('src/styles/global.css'),
-      read('src/lib/theme-settings.ts')
-    ]);
+    const [layout, globalCss] = await Promise.all([read(BASE_LAYOUT_ASTRO), read('src/styles/global.css')]);
 
     // 内联的是解析后的数值（不在 CSS 里写 calc）：内联优先级高于 :root 与首屏 critical 快照
     expect(layout).toContain('settings.site.pageGapPx');
     expect(layout).toContain('--page-gap-inline: ${sitePageGapPx}px');
     expect(layout).toContain('--page-inline: ${pageInlinePx}px');
     expect(layout).toContain('const pageInlinePx = sitePageGapPx - SCROLLBAR_GUTTER_INLINE_PX');
-    // 槽宽常量在共享的设置模块里只定义一次，注释指向 CSS token；公开布局不依赖后台模块
-    expect(themeSettings).toContain('SCROLLBAR_GUTTER_INLINE_PX = 15');
-    expect(themeSettings).toContain('--scrollbar-gutter-inline');
+    // 槽宽常量在公开设置模块里只定义一次，且与 global.css 的 token 同值（行为断言，不读源码文本）
+    expect(SCROLLBAR_GUTTER_INLINE_PX).toBe(15);
+    const gutterToken = /--scrollbar-gutter-inline:\s*(\d+)px/.exec(globalCss)?.[1];
+    expect(gutterToken, 'global.css 需要 --scrollbar-gutter-inline token').toBeTruthy();
+    expect(SCROLLBAR_GUTTER_INLINE_PX).toBe(Number(gutterToken));
     expect(layout).not.toContain('admin-console/theme-shared');
     expect(globalCss).toMatch(/--scrollbar-gutter-inline:\s*15px/);
     // 窄屏把两侧内边距都覆写到 body，后代以 body 为准（内联的 html 值不参与）
@@ -573,7 +655,7 @@ describe('页面外缘间隙：后台 px 设置', () => {
   it('壳层起始内边距取视觉间隙、结束内边距扣掉滚动条槽', async () => {
     const [layoutCss, critical] = await Promise.all([
       read('src/styles/components/layout.css'),
-      read('src/pages/index.astro')
+      read(CRITICAL_CSS)
     ]);
 
     // 两侧都用 --page-inline 会让内容盒右缘比左缘多出一个槽的距离
@@ -937,8 +1019,9 @@ describe('后台设置行的排版', () => {
     // 新字段的标签与提示：提示走 TS 常量，避免把非子集字符写进模板
     expect(section).toContain('页面外缘间隙');
     expect(section).toContain('{ADMIN_SITE_PAGE_GAP_HINT}');
-    const themeShared = await readModuleDir(SRC, 'src/lib/admin-console/theme-shared');
-    expect(themeShared).toContain('（px，最小 ${ADMIN_SITE_PAGE_GAP_MIN}；仅 901px 以上生效）');
+    expect(ADMIN_SITE_PAGE_GAP_HINT).toContain(
+      `（px，最小 ${ADMIN_SITE_PAGE_GAP_MIN}；仅 901px 以上生效）`
+    );
 
     // 两列均分来自 .admin-grid
     expect(form).not.toContain('admin-footer-row');
@@ -1004,15 +1087,19 @@ describe('RSS 点击区域与 RSS 开关', () => {
   });
 
   it('内页设置里 RSS 订阅 = 总开关 + 三页各自勾选（样式参考首页导语）', async () => {
-    const [pageSection, blog, archive, bits, themeSettings, themeShared, codec] = await Promise.all([
+    const [pageSection, blog, archive, bits] = await Promise.all([
       read('src/components/admin/AdminPageSection.astro'),
       read('src/components/BlogPageView.astro'),
       read('src/pages/archive/index.astro'),
-      read('src/components/BitsPageView.astro'),
-      read('src/lib/theme-settings.ts'),
-      readModuleDir(SRC, 'src/lib/admin-console/theme-shared'),
-      readModuleDir(SRC, 'src/scripts/admin-console/form-codec')
+      read('src/components/BitsPageView.astro')
     ]);
+    const pageJson = JSON.parse(await read('src/data/settings/page.json')) as { listRss?: unknown };
+    expect(pageJson.listRss, '默认设置文件里总开关与三页开关全开').toEqual({
+      enabled: true,
+      blog: true,
+      bits: true,
+      archive: true
+    });
 
     // 后台：单独一个 topic，总开关在标题行最右（`admin-label__toggle` = 首页导语那款「展示」）
     expect(pageSection).toMatch(/admin-subgroup--list-rss/);
@@ -1025,13 +1112,43 @@ describe('RSS 点击区域与 RSS 开关', () => {
     }
     expect(pageSection).toContain('id="page-list-rss-group"');
 
-    // 数据层：总开关 + 三个页面各自一项，可规范化、可逐个校验
-    expect(themeSettings).toMatch(/interface ListRssSettings[\s\S]{0,200}?enabled: boolean/);
-    expect(themeShared).toMatch(/listRss: \{[\s\S]{0,200}?enabled:/);
-    expect(themeShared).toContain('pushIssue(`page.listRss.${key}`');
-    // 总开关关掉时三个勾选框置灰
-    expect(codec).toContain('const syncListRssControls = (): void => {');
-    expect(codec).toMatch(/input\.disabled = !enabled/);
+    // 数据层：总开关 + 三个页面各自一项；缺省全开、可逐项覆写（行为断言，不读源码文本）
+    expect(resolveThemeSettings({}, {}).settings.page.listRss).toEqual({
+      enabled: true,
+      blog: true,
+      bits: true,
+      archive: true
+    });
+    expect(
+      resolveThemeSettings({ page: { listRss: { enabled: false, blog: false } } }, {}).settings.page.listRss
+    ).toEqual({ enabled: false, blog: false, bits: true, archive: true });
+    // 校验路径同样走设置层：非法子项要报出 page.listRss.<key> 的 path。
+    const editable = toEditableThemeSettingsPayload(resolveThemeSettings({}, {})).settings;
+    const invalidListRss = {
+      ...editable,
+      page: {
+        ...editable.page,
+        listRss: { ...editable.page.listRss, blog: 'invalid' as unknown as boolean }
+      }
+    };
+    expect(validateAdminThemeSettings(invalidListRss).map((issue) => issue.path)).toContain(
+      'page.listRss.blog'
+    );
+    // 总开关关掉时三个勾选框置灰并给分组 aria-disabled（行为断言，不读源码）。
+    const previewContext = fakeControlContext();
+    previewContext.inputPageListRssEnabled!.checked = false;
+    const previewCodec = createPreviewCodec(
+      previewContext as unknown as Parameters<typeof createPreviewCodec>[0]
+    );
+    previewCodec.syncListRssControls();
+    expect(previewContext.inputPageListRssBlog!.disabled).toBe(true);
+    expect(previewContext.inputPageListRssBits!.disabled).toBe(true);
+    expect(previewContext.inputPageListRssArchive!.disabled).toBe(true);
+    expect(previewContext.pageListRssGroupEl!.attrs['aria-disabled']).toBe('true');
+    previewContext.inputPageListRssEnabled!.checked = true;
+    previewCodec.syncListRssControls();
+    expect(previewContext.inputPageListRssBlog!.disabled).toBe(false);
+    expect(previewContext.pageListRssGroupEl!.attrs['aria-disabled']).toBe('false');
 
     // 三页互不干扰：各自「总开关 ∧ 本页开关」
     expect(blog).toContain('page.listRss.enabled !== false && page.listRss.blog !== false');
@@ -1182,13 +1299,10 @@ describe('归档条目固定排版「项目名: 标题 v2.0」', () => {
 
 describe('首页导语链接选项', () => {
   it('标签选项使用 #归档标签，且选择框加宽', async () => {
-    const [shared, form] = await Promise.all([
-      readModuleDir(SRC, 'src/lib/admin-console/theme-shared'),
-      read('src/styles/components/admin/theme/form.css')
-    ]);
+    const form = await read('src/styles/components/admin/theme/form.css');
 
-    expect(shared).toContain("label: '#归档标签'");
-    expect(shared).not.toContain("label: '#标签'");
+    expect(ADMIN_HOME_INTRO_LINK_OPTIONS.some((option) => option.label === '#归档标签')).toBe(true);
+    expect(ADMIN_HOME_INTRO_LINK_OPTIONS.some((option) => String(option.label) === '#标签')).toBe(false);
     const select = /\.admin-inline-builder__select\s*\{([^}]*)\}/.exec(form)?.[1] ?? '';
     const width = Number(/width:\s*(\d+)px/.exec(select)?.[1] ?? 0);
     expect(width).toBeGreaterThanOrEqual(110);

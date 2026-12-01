@@ -17,6 +17,13 @@ import {
   DEFAULT_ENTRY_SERIES_ORDER,
   DEFAULT_ENTRY_VERSION_NAME_MODE
 } from '../src/lib/entry-display';
+import type { ThemeSettingsFileGroup } from '../src/lib/settings/schema';
+import { resolveThemeSettings } from '../src/lib/settings/resolve';
+import {
+  createThemeSettingsResolver,
+  readThemeSettingsSources,
+  type ThemeSettingsGroupReader
+} from '../src/lib/settings/read';
 
 describe('theme-settings revision semantics', () => {
   const originalInternalTestFlag = process.env.ASTRO_WHONO_INTERNAL_TEST_SETTINGS;
@@ -806,5 +813,131 @@ describe('theme-settings revision semantics', () => {
     // 字段已接进可编辑快照，合法值不该被判成 schema-mismatch
     expect(getThemeSettingsReadDiagnostics(resolved)).toEqual([]);
     expect(getEditableThemeSettingsPayload().settings.shell.titleNarrow).toBe('窄屏标题');
+  });
+});
+
+/**
+ * FUNC-04：读取（fs / cache / revision）与解析（纯函数）分层后，两边都能注入。
+ *
+ * 老用例走 cp fixture + 环境变量覆盖（真实 fs 读路径的回归），这里换成内存 reader：
+ * reader 决定「读到什么」，resolveThemeSettings 决定「怎么归一化」，缓存开关是工厂参数。
+ */
+describe('settings 分层：IO 与纯解析可分别注入（FUNC-04）', () => {
+  const rawSettings = (): Partial<Record<ThemeSettingsFileGroup, Record<string, unknown>>> => ({
+    site: { title: '内存站点', socialLinks: { email: 'mem@example.com' } },
+    shell: { brandTitle: '内存壳' },
+    home: { introLead: '内存首页' },
+    page: { blog: { title: '内存博客' } },
+    ui: { fontCoverage: 'common' }
+  });
+
+  const memoryReader = (readGroups: ThemeSettingsFileGroup[] = []): ThemeSettingsGroupReader =>
+    (group) => {
+      readGroups.push(group);
+      return { ok: true, value: rawSettings()[group] };
+    };
+
+  it('resolveThemeSettings 只做解析：同一份 raw 得到同一份结果，不读盘', () => {
+    const first = resolveThemeSettings(rawSettings(), {}, { heroImageExists: () => true });
+    const second = resolveThemeSettings(rawSettings(), {}, { heroImageExists: () => true });
+
+    expect(second).toEqual(first);
+    expect(first.settings.site.title).toBe('内存站点');
+    expect(first.sources.site.title).toBe('new');
+    expect(first.settings.ui.fontCoverage).toBe('common');
+    expect(first.sources.ui.fontCoverage).toBe('new');
+  });
+
+  it('默认值与 legacy 来源是可覆盖的解析入参', () => {
+    const empty = resolveThemeSettings({}, {}, { heroImageExists: () => true });
+    expect(empty.settings.site.title).toBe('Versicarium');
+    expect(empty.sources.site.title).toBe('default');
+
+    const legacy = resolveThemeSettings(
+      {},
+      { siteTitle: '旧站点', shellBrandTitle: '旧壳', bitsAuthorName: '旧作者' },
+      { heroImageExists: () => true }
+    );
+    expect(legacy.settings.site.title).toBe('旧站点');
+    expect(legacy.sources.site.title).toBe('legacy');
+    expect(legacy.settings.shell.brandTitle).toBe('旧壳');
+    expect(legacy.settings.page.bits.defaultAuthor.name).toBe('旧作者');
+  });
+
+  it('readThemeSettingsSources 用注入 reader 读 5 组，并把失败收敛成空值 + failures', () => {
+    const groups: ThemeSettingsFileGroup[] = [];
+    const sources = readThemeSettingsSources(memoryReader(groups));
+
+    expect(groups).toEqual(['site', 'shell', 'home', 'page', 'ui']);
+    expect(sources.raw.site?.title).toBe('内存站点');
+    expect(sources.failures).toEqual([]);
+
+    const failed = readThemeSettingsSources((group) => group === 'page'
+      ? { ok: false, code: 'invalid-json', detail: 'Unexpected token } (line 1 column 2)' }
+      : { ok: true, value: undefined });
+    expect(failed.failures).toEqual([
+      { group: 'page', code: 'invalid-json', detail: 'Unexpected token } (line 1 column 2)' }
+    ]);
+    expect(failed.raw).toEqual({});
+  });
+
+  it('createThemeSettingsResolver 的缓存开关是工厂参数，不在解析器里读 import.meta.env', () => {
+    const cachedReads: ThemeSettingsFileGroup[] = [];
+    const cached = createThemeSettingsResolver({
+      cache: true,
+      reader: memoryReader(cachedReads),
+      legacy: {},
+      heroImageExists: () => true
+    });
+    const cachedFirst = cached.getThemeSettings();
+    expect(cached.getThemeSettings()).toBe(cachedFirst);
+    expect(cachedReads).toHaveLength(5);
+    cached.resetThemeSettingsCache();
+    cached.getThemeSettings();
+    expect(cachedReads).toHaveLength(10);
+
+    const liveReads: ThemeSettingsFileGroup[] = [];
+    const uncached = createThemeSettingsResolver({
+      cache: false,
+      reader: memoryReader(liveReads),
+      legacy: {},
+      heroImageExists: () => true
+    });
+    const liveFirst = uncached.getThemeSettings();
+    expect(uncached.getThemeSettings()).not.toBe(liveFirst);
+    expect(liveReads).toHaveLength(10);
+  });
+
+  it('getThemeSettingsReadDiagnostics 支持注入 reader，并按 JSON 错误位置生成诊断', () => {
+    const resolved = createThemeSettingsResolver({
+      cache: false,
+      reader: memoryReader(),
+      legacy: {},
+      heroImageExists: () => true
+    }).getThemeSettings();
+
+    const diagnostics = getThemeSettingsReadDiagnostics(resolved, (group) => group === 'site'
+      ? { ok: false, code: 'invalid-json', detail: 'Unexpected end of JSON input (line 3 column 7)' }
+      : { ok: true, value: undefined });
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        group: 'site',
+        code: 'invalid-json',
+        line: 3,
+        column: 7
+      })
+    ]);
+  });
+
+  it('getThemeSettingsRevision 只接显式 resolved，不再在默认参数里读盘', () => {
+    const resolved = createThemeSettingsResolver({
+      cache: false,
+      reader: memoryReader(),
+      legacy: {},
+      heroImageExists: () => true
+    }).getThemeSettings();
+
+    expect(getThemeSettingsRevision(resolved)).toBe(getEditableThemeSettingsPayload(resolved).revision);
   });
 });

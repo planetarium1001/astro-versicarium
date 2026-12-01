@@ -18,6 +18,15 @@ export type MarkdownDetailsInsertTool = {
   placement: Extract<MarkdownInsertPlacement, 'block'>;
 };
 
+export type MarkdownCenterInsertTool = {
+  type: 'center';
+  id: Extract<MarkdownToolId, 'center'>;
+  label: string;
+  icon: 'text-align-center';
+  text: string;
+  placement: Extract<MarkdownInsertPlacement, 'block'>;
+};
+
 export type MarkdownMoreSeparatorInsertTool = {
   type: 'moreSeparator';
   label: string;
@@ -37,6 +46,7 @@ export type MarkdownAboutDirectiveInsertTool = {
 
 export const MARKDOWN_DETAILS_SUMMARY_PLACEHOLDER = '标题';
 export const MARKDOWN_DETAILS_BODY_PLACEHOLDER = '内容';
+export const MARKDOWN_CENTER_BODY_PLACEHOLDER = '内容';
 
 export const buildMarkdownDetailsText = (
   body: string = MARKDOWN_DETAILS_BODY_PLACEHOLDER
@@ -47,6 +57,17 @@ export const buildMarkdownDetailsText = (
     '',
     body,
     '</details>'
+  ].join('\n');
+
+export const buildMarkdownCenterText = (
+  body: string = MARKDOWN_CENTER_BODY_PLACEHOLDER
+): string =>
+  [
+    ':::center',
+    '',
+    body,
+    '',
+    ':::'
   ].join('\n');
 
 export const MARKDOWN_MATH_INSERT_TOOLS: readonly MarkdownMathInsertTool[] = [
@@ -60,6 +81,15 @@ export const MARKDOWN_DETAILS_INSERT_TOOL: MarkdownDetailsInsertTool = {
   label: '折叠内容',
   icon: 'list-collapse',
   text: buildMarkdownDetailsText(),
+  placement: 'block'
+};
+
+export const MARKDOWN_CENTER_INSERT_TOOL: MarkdownCenterInsertTool = {
+  type: 'center',
+  id: 'center',
+  label: '居中块',
+  icon: 'text-align-center',
+  text: buildMarkdownCenterText(),
   placement: 'block'
 };
 

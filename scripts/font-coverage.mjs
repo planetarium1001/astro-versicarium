@@ -1,12 +1,15 @@
 import { CJK_RANGES, FONT_FAMILIES, LATIN_RANGES, PATHS } from './font/config.mjs';
 import { codePointInRanges } from './font/characters.mjs';
+import { collectContentDisplayChars } from './font/content-display.mjs';
 import { readDistPages, mergePageRoleCharsets } from './font/dist-pages.mjs';
 import { diffRoleCharsets, formatRoleCharsetDiff } from './font/freshness.mjs';
 import { formatBytes, readJson } from './font/io.mjs';
 import { toCodePoints } from './font/unicode-ranges.mjs';
 
 /* font:coverage：构建后、字体资产已生成时运行。
-   扫描 dist 页面字符，判断 full / common 两种覆盖模式下的实际覆盖与系统回退：
+   扫描 dist 页面字符，判断 full / common 两种覆盖模式下的实际覆盖与系统回退。
+   display 角色额外并入 content 的 display 语义字符（frontmatter title / ATX 标题 / 粗体）：
+   dev 预览会渲染 draft，这些字不在 dist 里，但字体分片必须覆盖它们（见 scripts/font-roles.mjs）。
    - common 模式缺字（需要 DLC 或源字体缺字）的页面统计；
    - full 模式仍缺字：区分「源字体本来没有」与「管线漏覆盖」（--strict 时后者失败）；
    - 设计范围（CJK + 拉丁/符号）之外的字单独列出，不计入管线错误；
@@ -70,6 +73,10 @@ const main = async () => {
     fail('dist 中没有 HTML', '覆盖率检查在构建之后运行：先 npm run build。');
   }
   const merged = mergePageRoleCharsets(pages);
+  // content display 语义字符（draft 也包含）并入 display：与 font:roles 的快照口径一致，
+  // 这样「内容改了但没重跑 font:build」能被 --strict 的过期比对发现。
+  const contentDisplay = await collectContentDisplayChars();
+  for (const ch of contentDisplay.chars) merged.display.add(ch);
   // charset-roles.json 是 font:roles 从 dist 提取的快照；缺失时无法判断字体资产是否过期。
   let roleSnapshot = null;
   try {
@@ -147,6 +154,9 @@ const main = async () => {
   );
 
   console.log(`[font:coverage] dist 页面: ${fileCount}`);
+  console.log(
+    `[font:coverage] content display 字符: ${contentDisplay.chars.length}（${contentDisplay.files} 个 md，已并入 display 检查）`
+  );
   for (const report of reports) {
     console.log(
       `- ${report.family}@${report.weight}: 字符 ${report.chars}；` +

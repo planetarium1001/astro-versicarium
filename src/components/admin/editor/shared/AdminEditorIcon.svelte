@@ -52,6 +52,7 @@ import Smile from '@lucide/svelte/icons/smile';
 import Strikethrough from '@lucide/svelte/icons/strikethrough';
 import Tag from '@lucide/svelte/icons/tag';
 import Table2 from '@lucide/svelte/icons/table-2';
+import TextAlignCenter from '@lucide/svelte/icons/text-align-center';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import TreePalm from '@lucide/svelte/icons/tree-palm';
 import TreePine from '@lucide/svelte/icons/tree-pine';
@@ -115,6 +116,7 @@ const icons = {
   tag: Tag,
   table: Table2,
   'task-list': ListCheck,
+  'text-align-center': TextAlignCenter,
   trash: Trash2,
   'tree-palm': TreePalm,
   'tree-pine': TreePine,

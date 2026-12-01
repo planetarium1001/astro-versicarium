@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import TagFilterHeader from './TagFilterHeader.astro';
 import BlogCard from './BlogCard.astro';
 import { createWithBase, getBlogDerivedText, getVisibleBlogSeriesIndex, type BlogListItem } from '../lib/content';
+import { getEntryTimezone } from '../lib/entry-timezone';
 import { getThemeSettings, getVisibleArticleMetaTags } from '../lib/theme-settings';
 import { collectTagSummary, type TagSummary } from '../lib/tags';
 import { buildEntrySeriesLookup } from '../lib/entry-display';
@@ -84,6 +85,7 @@ const fallbackListId = 'blog-tag-list';
           slug={item.entry.id}
           title={item.entry.data.title}
           excerpt={getBlogDerivedText(item.entry).excerpt}
+          timeZone={getEntryTimezone(item.entry)}
           date={item.entry.data.date}
           dateText={item.entry.data.dateText}
           dateHasTime={item.entry.data.dateHasTime}

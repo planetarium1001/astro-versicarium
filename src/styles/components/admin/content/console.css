@@ -17,30 +17,46 @@
   gap: 0;
 }
 
-/* 列表内分区标题：把版本组与独立文章分开，避免版本行混在普通文章中间。
-   0.2.1 起不再用 1px solid --admin-border-strong 横线分段（用户明确要求去掉重线）：
-   段靠「更大的段间留白 + 高对比小标题」表达，组靠「浅面色容器 + chevron」表达。
-   padding-bottom 32px 让段头到首条内容净空 ≥2× 行间净空（实测 21px → 41.6px）。 */
+/* 列表内分区标题：与原生段头（`.admin-content-module__head h3`）同族。
+   0.2.1 起不再用 1px solid --admin-border-strong 横线分段（用户明确要求去掉重线）。
+   2026-11-30 视觉统一（ac-1 / ac-3）：11px / 24-32px 的大留白收敛为 13px / 20-10px，
+   让「段标题文字底 → 首行文字顶」与原生段头的 20–22px 对齐。 */
 .admin-content-list-subhead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  padding: 24px var(--admin-row-table-padding-inline) 32px;
+  padding: 20px var(--admin-row-table-padding-inline) 10px;
   border-bottom: 0;
   color: var(--admin-text-muted);
-  font-size: var(--admin-text-2xs);
+  font-size: var(--admin-text-sm);
   font-weight: 600;
-  letter-spacing: var(--admin-tracking-wide);
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+/* 文字块内部按基线对齐：13px 的 label 与 11px 的 hint / count 共享一条基线。
+   三者都不折行，段标题行始终是单行。 */
+.admin-content-list-subhead__label,
+.admin-content-list-subhead__hint,
+.admin-content-list-subhead__count {
+  align-self: baseline;
+  white-space: nowrap;
+}
+
+.admin-content-list-subhead__label,
+.admin-content-list-subhead__count {
+  flex: 0 0 auto;
 }
 
 .admin-content-list-subhead:first-child {
-  padding-top: 16px;
+  padding-top: 12px;
 }
 
+/* 计数跟在 hint 之后，不贴右端；字号固定 11px（ac-3 第二级）：
+   段标题升到 13px 后不能再让计数继承 13px。 */
 .admin-content-list-subhead__count {
-  /* 计数列固定贴右端：说明条在它之前，所有段控一列。 */
-  margin-inline-start: auto;
+  font-size: var(--admin-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   letter-spacing: 0;
@@ -61,19 +77,28 @@
   min-width: 0;
 }
 
-/* 版本组标题：不参与 data-admin-content-item 行选择器，避免影响批量操作。 */
+/* 组 / 带末尾收一条细线：折叠态两个组头之间仍有分隔，展开态则由这一条代替
+   「最后一个成员行自己的行线」（见下方 :last-child 规则），避免双线。 */
+.admin-content-series {
+  border-block-end: 1px dashed var(--admin-row-divider);
+}
+
+/* 版本组 / 系列带标题：与原生行同一套「透明行 + 40px 行高」。
+   视觉统一（ac-4）：去 --admin-surface-soft 面底、去 4px 圆角；组头本身不再画分隔线
+   （首行顶部无线，与独立文章段一致），行线的节奏由成员行与组容器的收口线承担。
+   吸顶（ac-12）保留，但底色必须不透明（--admin-surface 是 panel/bg 的实色混色），
+   否则滚动时下一行会从组头底下透出来。 */
 .admin-content-series-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
   min-width: 0;
-  padding: 10px var(--admin-row-table-padding-inline);
-  /* 0.2.1：删掉组头上方 1px solid --admin-border-strong（与段头下边线叠成 2px 的重线）。
-     组容器改由「浅面色 + 圆角」表达；成员行保持白底，折叠箭头与摘要承担组头识别。 */
-  border-top: 0;
-  border-radius: 4px;
+  min-block-size: 40px;
+  padding: 0 var(--admin-row-table-padding-inline);
+  border: 0;
+  border-radius: 0;
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -82,9 +107,7 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 6;
-  /* 吸顶时必须不透明：否则下一行会从组头底下透出来。
-     面色用 --admin-surface-soft（不透明），与成员行白底形成「容器 vs 内容」的差异。 */
-  background: var(--admin-surface-soft);
+  background: var(--bg);
 }
 
 /* 去掉 summary 的原生三角 marker，统一用右侧 chevron。 */
@@ -119,7 +142,10 @@
   color: var(--text);
   font-size: var(--admin-text-sm);
   font-weight: 600;
-  line-height: 1.15;
+  /* 与 ContentRow 的行标题同 line-height（1.4）：组头是 40px 固定行盒，
+     两者行盒一致时「段标题文字底 → 首行文字顶」才与原生分组对齐（ac-1）。
+     行高不再承担压行高职责 —— 高度由 min-block-size: 40px + padding 0 保证。 */
+  line-height: 1.4;
 }
 
 /* 组头 slug（D1）：与索引带 slug 统一用 --admin-text-muted。
@@ -208,57 +234,11 @@
   gap: 0;
 }
 
-/* 内容系列索引绑带（ac-7 / ac-16）：
-   系列是「投影」，不是分区：一行引绑带替代折叠容器，
-   成员行只在「独立文章 / 版本组」两段渲染一次。 */
-.admin-content-series-index {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  min-width: 0;
-  padding: 8px var(--admin-row-table-padding-inline);
-  border-bottom: 1px dashed var(--admin-border);
-  list-style: none;
+/* 组内最后一行的行线由组容器的收口线代替（否则折叠/展开切换处出现双虚线）。 */
+.admin-content-series-versions > .admin-content-item:last-child {
+  border-bottom: 0;
 }
 
-.admin-content-series-index__name {
-  flex: 0 0 auto;
-  max-inline-size: 20ch;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font-size: var(--admin-text-sm);
-  font-weight: 600;
-}
-
-.admin-content-series-index__slug,
-.admin-content-series-index__meta {
-  min-width: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-text-2xs);
-  letter-spacing: var(--admin-tracking-wide);
-  white-space: nowrap;
-}
-
-.admin-content-series-index__slug {
-  max-inline-size: 24ch;
-  overflow: hidden;
-  font-family: var(--admin-font-mono);
-  text-overflow: ellipsis;
-}
-
-.admin-content-series-index__meta {
-  margin-inline-start: 2px;
-}
-
-.admin-content-series-index__link {
-  margin-inline-start: auto;
-  color: var(--accent);
-  font-size: var(--admin-text-2xs);
-  letter-spacing: 0;
-  white-space: nowrap;
-}
 
 .admin-content-home-toolbar {
   display: grid;
@@ -522,7 +502,8 @@
   align-items: center;
   min-width: 0;
   margin: 0;
-  border-bottom: 1px dashed var(--admin-border);
+  /* 行分隔用列表专用细线 token（比装饰线再淡一档）：虚线只做行节奏，不抢标题。 */
+  border-bottom: 1px dashed var(--admin-row-divider);
   border-inline: 0;
   border-radius: 4px;
 }
@@ -576,13 +557,59 @@
 }
 
 .admin-content-item__actions .admin-btn,
-.admin-content-filter-actions .admin-btn,
-.admin-content-module__actions .admin-btn {
+.admin-content-filter-actions .admin-btn {
   min-height: 26px;
   padding-inline: 7px;
   border-radius: 4px;
   font-size: var(--admin-text-xs);
   line-height: 1.15;
+}
+
+/* 紧凑文字式按钮（ac-2 / ac-3）：段头、系列排序控件、系列带「调整阅读次序」、
+   每带保存条四处统一。24px 高 / 12px 字 / 无边框 / hover 才显底，永远不填底色。 */
+.admin-btn--inline {
+  block-size: 24px;
+  min-block-size: 0;
+  min-height: 0;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--admin-text-xs);
+  line-height: 1.2;
+}
+
+.admin-btn--inline:not(:disabled):hover {
+  background: var(--admin-row-hover-bg);
+  color: var(--text);
+}
+
+.admin-btn--inline:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* 保存类只换文字色：--accent 与「新建」区分主次，但不给底色（层级更平）。 */
+.admin-btn--inline.admin-btn--accent {
+  color: var(--accent);
+}
+
+/* 禁用态必须排在 accent 之后覆盖文字色（同为 0,2,0 特异度）。
+   基础 .admin-btn:disabled 的填充底也要在这里压回透明，否则文字按钮会变成灰底块。 */
+.admin-btn--inline:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  /* 文字式按钮没有额外覆盖层：直接给 44px 盒（设计篇「触摸端保留 44px 热区」）。 */
+  .admin-btn--inline {
+    min-block-size: 44px;
+  }
 }
 
 /* 边框保留 1px 透明占位，避免 hover 时布局抖动。 */
@@ -845,10 +872,35 @@
   min-width: var(--admin-content-action-inline-size);
 }
 
+/* 段头操作按钮（调整顺序 / 新建 X）：与 `.admin-btn--inline` 同一套紧凑文字式度量（ac-2）。
+   「调整顺序」的类名串被 tests/admin-content-order.test.ts 逐字锁死
+   （admin-btn--ghost admin-btn--compact），所以用选择器给同一套度量，
+   不为了一个修饰类去改行为测试；新建按钮本身已带 `admin-btn--inline`。 */
+.admin-content-module__actions .admin-btn {
+  min-height: 24px;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--admin-text-xs);
+  line-height: 1.2;
+}
+
+.admin-content-module__actions .admin-btn:not(:disabled):hover {
+  background: var(--admin-row-hover-bg);
+  color: var(--text);
+}
+
+.admin-content-module__actions .admin-btn:focus-visible {
+  outline: 2px solid var(--admin-focus-border);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
 .admin-content-create-action.admin-btn {
   inline-size: auto;
-  min-height: 24px;
-  padding-inline: 7px;
+  padding-inline: 6px;
 }
 
 .admin-content-create-action.admin-btn:disabled {
@@ -1556,27 +1608,6 @@
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-  }
-}
-
-/* 内容系列索引绑带窄屏：只留「名称 · 篇数/日期 · 链接」，slug 是低频信息（ac-18 同步三处之一）。
-   D4：改前 390 下两条带高 86.25 / 63（第一条的 meta 比第二条长，把链接挤到第三行）。
-   这里改成「名称 + 链接」占第一行、meta 独占第二行 → 两条带都稳定 2 行、等高；
-   meta 不截断（11px 的计数/日期/草稿数是索引带的全部信息量，不能用省略号牺牲掉）。 */
-@media (max-width: 560px) {
-  .admin-content-series-index__slug {
-    display: none;
-  }
-
-  .admin-content-series-index__link {
-    order: 1;
-    margin-inline-start: auto;
-  }
-
-  .admin-content-series-index__meta {
-    order: 2;
-    flex-basis: 100%;
-    margin-inline-start: 0;
   }
 }
 

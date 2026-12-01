@@ -17,14 +17,14 @@ export {
   ADMIN_HERO_IMAGE_ALT_DEFAULT, ADMIN_HERO_IMAGE_ALT_MAX_LENGTH, ADMIN_HERO_PRESET_SET,
   ADMIN_HOME_INTRO_LINK_DEFAULT, ADMIN_HOME_INTRO_LINK_KEY_SET, ADMIN_HOME_INTRO_LINK_LIMIT,
   ADMIN_HOME_INTRO_LINK_OPTIONS, ADMIN_HOME_INTRO_MAX_LENGTH,
-  ADMIN_ICP_FILING_HOSTS, ADMIN_LOCALE_RE,
+  ADMIN_EMAIL_RE, ADMIN_GITHUB_HOSTS, ADMIN_ICP_FILING_HOSTS, ADMIN_LOCALE_RE,
   ADMIN_NAV_IDS, ADMIN_NAV_ORDER_MAX, ADMIN_NAV_ORDER_MIN,
   ADMIN_NAV_ORNAMENT_DEFAULT, ADMIN_NAV_ORNAMENT_MAX_LENGTH,
   ADMIN_OVERVIEW_HIDDEN_MESSAGE_DEFAULT, ADMIN_OVERVIEW_HIDDEN_MESSAGE_MAX_LENGTH,
   ADMIN_PAGE_SUBTITLE_MAX_LENGTH, ADMIN_PAGE_TITLE_MAX_LENGTH,
   ADMIN_PAGINATION_DEFAULTS, ADMIN_PAGINATION_PAGE_OPTIONS,
   ADMIN_PAGINATION_PAGE_SIZE_MAX, ADMIN_PAGINATION_PAGE_SIZE_MIN, ADMIN_PAGINATION_SCOPES,
-  ADMIN_POLICE_FILING_HOSTS,
+  ADMIN_POLICE_FILING_HOSTS, ADMIN_X_HOSTS,
   ADMIN_SHELL_TITLE_NARROW_MAX_LENGTH, ADMIN_SIDEBAR_DIVIDER_DEFAULT, ADMIN_SIDEBAR_DIVIDER_OPTIONS,
   ADMIN_SITE_PAGE_GAP_DEFAULT, ADMIN_SITE_PAGE_GAP_HINT, ADMIN_SITE_PAGE_GAP_MAX, ADMIN_SITE_PAGE_GAP_MIN,
   ADMIN_SITE_RAIL_OFFSET_DEFAULT, ADMIN_SITE_RAIL_OFFSET_HINT, ADMIN_SITE_RAIL_OFFSET_MAX, ADMIN_SITE_RAIL_OFFSET_MIN,
@@ -38,10 +38,11 @@ export {
 } from './theme-shared/constants';
 export {
   getAdminFooterStartYearMax, getAdminHomeIntroLinkOption, getAdminNavOrderIssues,
-  getAdminSocialOrderIssues, isAdminArchiveVersionMode, isAdminArticleDateDisplayMode,
-  isAdminArticleDateGranularity, isAdminFilingsScope, isAdminFontCoverage,
-  isAdminHomeIntroLinkKey, isAdminNavId, isAdminNavOrderValue, isAdminSidebarDividerVariant,
-  isAdminSocialOrderValue, isAdminSocialPresetId, normalizeAdminSocialIconKey,
+  getAdminSocialOrderIssues, isAdminAllowedHttpsUrl, isAdminArchiveVersionMode,
+  isAdminArticleDateDisplayMode, isAdminArticleDateGranularity, isAdminFilingsScope,
+  isAdminFontCoverage, isAdminHomeIntroLinkKey, isAdminNavId, isAdminNavOrderValue,
+  isAdminSidebarDividerVariant, isAdminSocialOrderValue, isAdminSocialPresetId,
+  matchAllowedHost, normalizeAdminSocialIconKey,
   normalizeEmail, normalizeHomeIntroLinks, normalizeMultiline, normalizeOptionalSingleLine,
   normalizeSingleLine, normalizeTrimmed, parseInteger, parseOrder
 } from './theme-shared/guards';

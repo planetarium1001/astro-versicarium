@@ -1,8 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  ADMIN_SITE_RAIL_OFFSET_DEFAULT,
+  ADMIN_SITE_RAIL_OFFSET_MAX,
+  ADMIN_SITE_RAIL_OFFSET_MIN
+} from '../src/lib/admin-console/theme-shared';
 
-import { readModuleDir } from './module-source-reader';
 
 
 /**
@@ -134,15 +138,12 @@ describe('浮动列：窄屏右缘距离由后台设置控制', () => {
   });
 
   it('默认值与范围与后台常量一致（site.json 默认 6）', async () => {
-    const [siteJsonRaw, shared] = await Promise.all([
-      read('src/data/settings/site.json'),
-      readModuleDir(SRC, 'src/lib/admin-console/theme-shared')
-    ]);
+    const siteJsonRaw = await read('src/data/settings/site.json');
     const siteJson = JSON.parse(siteJsonRaw) as { railOffsetPx?: number };
     expect(siteJson.railOffsetPx, '默认构建仍输出 6px').toBe(6);
-    expect(shared).toContain('ADMIN_SITE_RAIL_OFFSET_DEFAULT = 6');
-    expect(shared).toContain('ADMIN_SITE_RAIL_OFFSET_MIN = 0');
-    expect(shared).toContain('ADMIN_SITE_RAIL_OFFSET_MAX = 32');
+    expect(ADMIN_SITE_RAIL_OFFSET_DEFAULT).toBe(6);
+    expect(ADMIN_SITE_RAIL_OFFSET_MIN).toBe(0);
+    expect(ADMIN_SITE_RAIL_OFFSET_MAX).toBe(32);
   });
 
   it('右缘偏移仍与目录把手共用 token，并叠加安全区', async () => {

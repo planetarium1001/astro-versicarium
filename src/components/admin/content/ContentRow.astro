@@ -15,7 +15,7 @@ import {
   getAdminContentVersionChipTitle
 } from '../../../lib/admin-console/content-copy';
 // 把手可访问名与客户端重算共用同一份模板，避免 SSR 与拖动后文案不一致。
-import { getAdminContentOrderGripLabel } from '../../../scripts/admin-content/order-mode';
+import { getAdminContentOrderGripLabel } from '../../../scripts/admin-content/order-mode-geometry';
 import { isAdminContentDeletableCollectionKey } from '../../../lib/admin-console/content-delete-contract';
 import { createWithBase, formatISODate } from '../../../utils/format';
 import AdminIcon from '../AdminIcon.astro';
@@ -26,7 +26,7 @@ type Props = {
   /**
    * list = 普通列表行（复选框 + 行操作）；
    * order = `?order=manual` 排序模式（把手 + 位次，无复选框与行操作，标题为纯文本）；
-   * series = `?series=<slug>` 系列视图（常驻把手，拖拽写 frontmatter `seriesOrder`）；
+   * series = `?series=<slug>` 系列视图（常驻把手，标题与列表行同一枚编辑链接，拖拽写 frontmatter `seriesOrder`）；
    * series-list = 列表里的「内容系列」小节成员行（把手 + 位次，同时保留 list 的行操作「编辑 / 更多」）。
    */
   mode?: 'list' | 'order' | 'series' | 'series-list';
@@ -73,6 +73,10 @@ const showsOrderControls = !isListMode;
 // 系列小组里的成员行既要能拖（把手），又要保留普通列表的「编辑 / 更多」行动作；
 // 普通列表行则仍然渲染复选框而不是把手。
 const showsRowActions = isListMode || isSeriesListMode;
+
+// 标题是否渲染成编辑链接：列表与「系列」两种行（单系列视图 / 列表里的系列带成员）都能从标题直接进编辑页；
+// order 模式的行是一个展示单元（可能聚合整个版本组），标题保持纯文本，避免点进某个成员。
+const showsTitleLink = isListMode || isSeriesMode;
 
 const capability = getAdminContentCollectionCapability(item.collection);
 const editPath = getAdminContentEntryEditHref(item.collection, item.id);
@@ -253,7 +257,7 @@ const getContentInfoActionLabel = (): string => {
       类型只由分区标题表达，行内没有「版本组：」这类前缀（ac-25）。 */}
   <div class="admin-content-item__title-row">
     {
-      isListMode ? (
+      showsTitleLink ? (
         <a class="admin-content-row-title" href={entryTitleHref} data-admin-content-row-title
         >{item.collection === 'devlog' && item.project ? <span class="admin-content-row-project">{`${item.project}: `}</span> : null}{item.title}</a>
       ) : (

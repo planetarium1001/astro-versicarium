@@ -33,6 +33,7 @@ const {
   seriesTotal = null,
   seriesSlug = null,
   slug = '',
+  timeZone = getSiteTimezone(),
   articleMetaSettings
 } = Astro.props as {
   href: string;
@@ -63,6 +64,8 @@ const {
   /** 系列稳定键（frontmatter `series`），用来生成 canonical 筛选链接。 */
   seriesSlug?: string | null;
   slug?: string;
+  /** 条目生效时区：列表卡片展示的时分按它换算，缺省回退站点时区。 */
+  timeZone?: string;
   articleMetaSettings: ArticleMetaSettings;
 };
 
@@ -85,7 +88,6 @@ const {
 const shouldShowMetaLine = articleMetaSettings.showDate
   || (articleMetaSettings.showTags && visibleTags.length > 0)
   || showSeriesInMeta;
-const timeZone = getSiteTimezone();
 const dateItems = resolveArticleDateItems({
   mode: dateDisplay ?? articleMetaSettings.dateDisplay ?? 'updated',
   timeZone,

@@ -14,6 +14,7 @@ export type MarkdownToolId =
   | 'inlineMath'
   | 'blockMath'
   | 'details'
+  | 'center'
   | 'list'
   | 'orderedList'
   | 'taskList'

@@ -11,7 +11,7 @@ import type {
   SiteSocialIconKey,
   SiteSocialPresetId,
   TypographySettings
-} from '../../theme-settings';
+} from '../../settings/schema';
 import {
   THEME_TYPOGRAPHY_DEFAULT,
   getThemeFontOptionsForRole,

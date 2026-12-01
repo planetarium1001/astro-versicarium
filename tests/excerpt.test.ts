@@ -46,4 +46,10 @@ describe('markdown 纯文本派生', () => {
       cleanMarkdownToText([':::tip[提示]', '标签可以省略。', ':::', '', '正文从这里开始。'].join('\n'))
     ).toBe('标签可以省略。 正文从这里开始。');
   });
+
+  it('居中容器与原始 HTML 包裹的正文只留文字，实体不泄漏', () => {
+    expect(cleanMarkdownToText([':::center', '', '居中的正文。', '', ':::'].join('\n'))).toBe('居中的正文。');
+    expect(cleanMarkdownToText('<p align="center">&emsp;居中正文</p>')).toBe('居中正文');
+    expect(cleanMarkdownToText('<div align="right">&nbsp;右对齐</div>')).toBe('右对齐');
+  });
 });

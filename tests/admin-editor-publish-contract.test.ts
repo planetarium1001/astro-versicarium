@@ -9,6 +9,8 @@ import {
 import { getAdminContentEntryPublicPath } from '../src/lib/admin-console/content-publish-checklist';
 
 const read = (path: string): Promise<string> => readFile(path, 'utf8');
+const SHELL_PATH = 'src/components/admin/editor/blog/EditorShell.svelte';
+const CONTROLLER_PATH = 'src/components/admin/editor/blog/editor-shell-controller.ts';
 
 const blogValues = {
   title: '标题',
@@ -80,10 +82,14 @@ describe('ac-3 弹窗保存：请求体不含 body、内存正文不被磁盘覆
   });
 
   it('EditorShell 把信息弹窗的保存接到 frontmatter 作用域', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
+    const shell = await read(SHELL_PATH);
+    const controller = await read(CONTROLLER_PATH);
     expect(shell).toContain("onFrontmatterSave={() => void requestContentWrite('frontmatter')}");
-    expect(shell).toContain('buildScopedContentWriteInput({ scope, frontmatter, body: scopedBody })');
-    expect(shell).toContain('mergeWriteResultIntoEditorState({');
+    // 作用域化提交体与写回逻辑已抽到纯 .ts 控制器，断言仍在实现处。
+    expect(controller).toContain('buildScopedContentWriteInput({');
+    expect(controller).toContain('scope,');
+    expect(controller).toContain('body: scopedBody');
+    expect(controller).toContain('mergeWriteResultIntoEditorState({');
     // 页脚常驻「正文有未保存改动」。
     expect(shell).toContain('bodyDirty={bodyDirty}');
     const footer = await read('src/components/admin/editor/shared/EditorFooterActions.svelte');
@@ -105,7 +111,8 @@ describe('ac-20 发布是一等动作：页头徽标 / 发布按钮 / 回执地�
   });
 
   it('回执条地址与页头「前台查看」用同一个变量产出', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
+    const shell = await read(SHELL_PATH);
+    const controller = await read(CONTROLLER_PATH);
     const banner = await read('src/components/admin/editor/blog/EditorPublishBanner.svelte');
 
     // 单一产出点：resolvedPublicHref 由 getAdminContentEntryPublicPath 计算（SSR 注入优先）。
@@ -113,7 +120,7 @@ describe('ac-20 发布是一等动作：页头徽标 / 发布按钮 / 回执地�
     expect(shell).toContain('getAdminContentEntryPublicPath({');
     // 页头链接与回执链接都吃这一个值。
     expect(shell).toContain('publicHref={resolvedPublicHref}');
-    expect(shell).toContain('href: resolvedPublicHref');
+    expect(controller).toContain('href: getters.resolvedPublicHref()');
     expect(banner).toContain('href={publicHref}');
     // 回执条的展示路径由同一个 href 派生，禁止另算一份。
     expect(banner).toContain('getPublishReceiptText(receipt)');
@@ -129,45 +136,45 @@ describe('ac-20 发布是一等动作：页头徽标 / 发布按钮 / 回执地�
   });
 
   it('发布 = 一次只改 draft（可选 publishedAt）的整条保存', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
-    expect(shell).toContain('buildPublishValues(frontmatter as unknown as Record<string, unknown>');
-    expect(shell).toContain("const outcome = await requestContentWrite('all', intent);");
+    const controller = await read(CONTROLLER_PATH);
+    expect(controller).toContain('buildPublishValues(state.frontmatter as never');
+    expect(controller).toContain("const outcome = await requestContentWrite('all', intent);");
   });
 });
 
 describe('ac-21 冲突：未解决前不发写请求，解决后双方改动都保留', () => {
   it('写入管线先过冲突闸，再调 saveContentEntry', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
-    const guardFnIndex = shell.indexOf('const guardConflict = (): boolean => {');
-    const guardIndex = shell.indexOf('const requestContentWrite = async (');
-    const guardCallIndex = shell.indexOf('if (guardConflict()) return', guardIndex);
-    const saveCallIndex = shell.indexOf('await saveContentEntry({', guardIndex);
+    const controller = await read(CONTROLLER_PATH);
+    const guardFnIndex = controller.indexOf('const guardConflict = (): boolean => {');
+    const guardIndex = controller.indexOf('const requestContentWrite = async (');
+    const guardCallIndex = controller.indexOf('if (guardConflict()) return', guardIndex);
+    const saveCallIndex = controller.indexOf('await saveContentEntry({', guardIndex);
 
     expect(guardFnIndex).toBeGreaterThan(-1);
     expect(guardFnIndex).toBeLessThan(guardIndex);
-    expect(shell.slice(guardFnIndex, guardIndex)).toContain('shouldBlockContentWrite(conflict)');
+    expect(controller.slice(guardFnIndex, guardIndex)).toContain('shouldBlockContentWrite(state.conflict)');
     expect(guardCallIndex).toBeGreaterThan(guardIndex);
     expect(saveCallIndex).toBeGreaterThan(guardCallIndex);
   });
 
   it('409 分支只记录冲突，不更新 revision / baseline（R1 的根因）', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
+    const shell = await read(CONTROLLER_PATH);
     const start = shell.indexOf('if (saveOutcome.status === 409 && latestValues) {');
     const end = shell.indexOf('return \'conflict\';', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const conflictBlock = shell.slice(start, end);
-    expect(conflictBlock).toContain('buildContentWriteConflict({');
+    expect(conflictBlock).toContain('state.conflict = buildContentWriteConflict({');
     expect(conflictBlock).not.toContain('currentRevision =');
     expect(conflictBlock).not.toContain('baselineFrontmatter =');
   });
 
   it('解决冲突：合并值 + 磁盘 revision，然后立即保存', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
-    expect(shell).toContain('applyContentWriteConflict(');
-    expect(shell).toContain('currentRevision = theirs.revision;');
-    expect(shell).toContain('baselineFrontmatter = cloneAsEditorValues(theirs.values);');
-    expect(shell).toContain('const outcome = await requestContentWrite(\'all\',');
+    const controller = await read(CONTROLLER_PATH);
+    expect(controller).toContain('applyContentWriteConflict(');
+    expect(controller).toContain('state.currentRevision = theirs.revision;');
+    expect(controller).toContain('state.baselineFrontmatter = cloneValues(theirs.values as TValues);');
+    expect(controller).toContain("const outcome = await requestContentWrite('all',");
   });
 
   it('冲突对话框渲染整体二选一与字段级只读 diff', async () => {
@@ -202,13 +209,15 @@ describe('ac-22 / 反馈：单一 live region 与备份接线', () => {
   });
 
   it('EditorShell 接上 1 秒防抖备份、pagehide flush 与恢复白名单', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
-    expect(shell).toContain('createEditorBackupScheduler({');
-    expect(shell).toContain("window.addEventListener('pagehide', handlePageHide);");
-    expect(shell).toHaveProperty('length'); // 占位断言，避免误删整段
-    expect(shell).toContain('buildEditorRestoredValues(');
-    expect(shell).toContain('isEditorLocalBackupWorthRestoring(');
-    expect(shell).toContain('readEditorLocalBackup(storage, {');
+    const shell = await read(SHELL_PATH);
+    const controller = await read(CONTROLLER_PATH);
+    // 备份编排在纯 .ts 控制器，shell 只通过 initializeBackup/disposeBackup 接线。
+    expect(controller).toContain('createEditorBackupScheduler({');
+    expect(controller).toContain("window.addEventListener('pagehide', handlePageHide);");
+    expect(controller).toContain('buildEditorRestoredValues(');
+    expect(controller).toContain('isEditorLocalBackupWorthRestoring(');
+    expect(controller).toContain('readEditorLocalBackup(window.localStorage, {');
+    expect(shell).toContain('initializeBackup();');
     // 导航守卫先 flush 备份再 confirm。
     expect(shell).toContain('onBeforeGuard: flushEditorBackup,');
   });
@@ -221,10 +230,10 @@ describe('ac-22 / 反馈：单一 live region 与备份接线', () => {
   });
 
   it('快捷键绑定接到 Cmd/Ctrl+S 保存与 Cmd/Ctrl+Enter 发布', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
-    expect(shell).toContain('bindEditorShortcuts({');
-    expect(shell).toContain('resolveEditorShortcut(event, {');
-    expect(shell).toContain('onAction: (action) => handleShortcutAction(action)');
+    const controller = await read(CONTROLLER_PATH);
+    expect(controller).toContain('bindEditorShortcuts({');
+    expect(controller).toContain('resolveEditorShortcut(event, {');
+    expect(controller).toContain('onAction: (action) => handleShortcutAction(action)');
   });
 });
 
@@ -237,8 +246,11 @@ describe('ac-20 / 零新增接口：发布复用既有 entry 端点', () => {
   });
 
   it('编辑器里没有新增裸 fetch', async () => {
-    const shell = await read('src/components/admin/editor/blog/EditorShell.svelte');
+    const shell = await read(SHELL_PATH);
+    const controller = await read(CONTROLLER_PATH);
     expect(shell).not.toContain('fetch(');
-    expect(shell).toContain('saveContentEntry({');
+    // 写请求走共享 client，不手写 fetch。
+    expect(controller).not.toContain('fetch(');
+    expect(controller).toContain('saveContentEntry({');
   });
 });

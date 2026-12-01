@@ -196,6 +196,7 @@ const buildBlogFrontmatter = (): AdminBlogEditorValues => ({
   date: date.trim(),
   publishedAt: '',
   updatedAt: '',
+  timezone: '',
   tagsText: '',
   draft: true,
   slug: '',
@@ -221,6 +222,7 @@ const buildProjectsFrontmatter = (): AdminProjectsEditorValues => ({
   image: '',
   slug: projectSlug.trim(),
   date: date.trim(),
+  timezone: '',
   draft: true
 });
 
@@ -231,6 +233,7 @@ const buildDevlogFrontmatter = (): AdminDevlogEditorValues => ({
   projectSlug: resolvedProjectSlug,
   kind: '',
   description: '',
+  timezone: '',
   draft: true
 });
 

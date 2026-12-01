@@ -60,7 +60,9 @@ const cloneBlogValues = (value: AdminBlogEditorValues): AdminBlogEditorValues =>
   seriesOrder: value.seriesOrder,
   ogImage: value.ogImage,
   ogImageAlt: value.ogImageAlt,
-  badge: value.badge
+  badge: value.badge,
+  // 可选字段：payload 没带 timezone 的旧调用方克隆后也不凭空多出该键（等价比较不能被破坏）。
+  ...(value.timezone !== undefined ? { timezone: value.timezone } : {})
 });
 
 const cloneBitsValues = (value: AdminBitsEditorValues): AdminBitsEditorValues => ({
@@ -71,7 +73,8 @@ const cloneBitsValues = (value: AdminBitsEditorValues): AdminBitsEditorValues =>
   draft: value.draft,
   authorName: value.authorName,
   authorAvatar: value.authorAvatar,
-  imagesText: value.imagesText
+  imagesText: value.imagesText,
+  ...(value.timezone !== undefined ? { timezone: value.timezone } : {})
 });
 
 const cloneProjectsValues = (value: AdminProjectsEditorValues): AdminProjectsEditorValues => ({
@@ -83,7 +86,8 @@ const cloneProjectsValues = (value: AdminProjectsEditorValues): AdminProjectsEdi
   image: value.image,
   slug: value.slug,
   date: value.date,
-  draft: value.draft
+  draft: value.draft,
+  ...(value.timezone !== undefined ? { timezone: value.timezone } : {})
 });
 
 const cloneDevlogValues = (value: AdminDevlogEditorValues): AdminDevlogEditorValues => ({
@@ -93,7 +97,8 @@ const cloneDevlogValues = (value: AdminDevlogEditorValues): AdminDevlogEditorVal
   projectSlug: value.projectSlug,
   kind: value.kind,
   description: value.description,
-  draft: value.draft
+  draft: value.draft,
+  ...(value.timezone !== undefined ? { timezone: value.timezone } : {})
 });
 
 const cloneAboutValues = (): AdminAboutEditorValues => ({});
@@ -145,6 +150,7 @@ const BLOG_FRONTMATTER_ISSUE_PATHS = new Set([
   'date',
   'publishedAt',
   'updatedAt',
+  'timezone',
   'description',
   'tags',
   'slug',
@@ -184,6 +190,7 @@ const PROJECTS_FRONTMATTER_ISSUE_PATHS = new Set([
   'image',
   'slug',
   'date',
+  'timezone',
   'draft'
 ]);
 
@@ -194,6 +201,7 @@ const DEVLOG_FRONTMATTER_ISSUE_PATHS = new Set([
   'projectSlug',
   'kind',
   'description',
+  'timezone',
   'draft'
 ]);
 

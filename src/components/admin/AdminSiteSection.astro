@@ -18,6 +18,9 @@ import {
   ADMIN_SITE_TITLE_PERCENT_MAX,
   ADMIN_SITE_TITLE_PERCENT_MIN
 } from '../../lib/admin-console/theme-shared';
+import { describeSiteTimezoneControl } from '../../lib/settings/public';
+import { getThemeSettings } from '../../lib/theme-settings';
+import { DEFAULT_SITE_TIMEZONE } from '../../../site.config.mjs';
 
 interface Props {
   footerStartYearMin: number;
@@ -26,6 +29,17 @@ interface Props {
 }
 
 const { footerStartYearMin, footerStartYearMax, socialCustomLimit } = Astro.props;
+
+/**
+ * 站点时区控件：生效值与来源只在服务端解析（`SITE_TIMEZONE` > `site.json` > 默认值），
+ * 浏览器端（scripts/admin-console）只消费渲染结果与 `data-timezone-source`，不读环境变量。
+ */
+const themeSettings = getThemeSettings();
+const siteTimezoneState = describeSiteTimezoneControl({
+  source: themeSettings.sources.site.timezone,
+  timezone: themeSettings.settings.site.timezone,
+  defaultTimezone: DEFAULT_SITE_TIMEZONE
+});
 
 // 站点图标槽位；触摸图标留空时复用标签页 PNG。
 const faviconSlots = [
@@ -96,13 +110,43 @@ const filingFields: FilingField[] = [
       </span>
       <input class="admin-field__control" id="site-default-locale" type="text" autocomplete="off" />
     </label>
-    <label class="admin-field">
-      <span class="admin-label">
+    {/*
+      站点时区：可搜索输入 + datalist（候选由 scripts/admin-console 用 Intl.supportedValuesOf 生成，
+      浏览器不支持时退化为常用项 + 自由输入），下方实时预览站点本地时间与 UTC 偏移。
+      来源徽标来自服务端解析：SITE_TIMEZONE 覆盖时输入只读，提示改环境变量后重启。
+    */}
+    <div
+      class="admin-field admin-field--full"
+      id="site-timezone-field"
+      data-timezone-source={siteTimezoneState.source}
+    >
+      <label class="admin-label" for="site-timezone">
         <span class="admin-label__main">站点时区</span>
-        <span class="admin-label__hint">（IANA，例如 Asia/Shanghai）</span>
-      </span>
-      <input class="admin-field__control" id="site-timezone" type="text" autocomplete="off" placeholder="Asia/Shanghai" />
-    </label>
+        <span class="admin-label__hint">（IANA 名称，可搜索；例如 Asia/Shanghai、UTC）</span>
+      </label>
+      <input
+        class="admin-field__control"
+        id="site-timezone"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        list="site-timezone-options"
+        placeholder="Asia/Shanghai"
+        value={siteTimezoneState.value}
+        disabled={siteTimezoneState.disabled}
+        aria-describedby="site-timezone-source site-timezone-preview site-timezone-hint"
+      />
+      <datalist id="site-timezone-options"></datalist>
+      <p class="admin-help">
+        <span
+          id="site-timezone-source"
+          class="admin-badge"
+          data-tone={siteTimezoneState.tone}
+        >{siteTimezoneState.badgeText}</span>
+        <span id="site-timezone-preview">{siteTimezoneState.previewText}</span>
+      </p>
+      <p id="site-timezone-hint" class="admin-help">{siteTimezoneState.hintText}</p>
+    </div>
     <label class="admin-field admin-field--full">
       <span class="admin-label">
         <span class="admin-label__main">默认 SEO 描述</span>

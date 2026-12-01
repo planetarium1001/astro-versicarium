@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AdminContentIndexItem } from '../src/lib/admin-console/content';
 import {
@@ -15,7 +15,7 @@ import {
 import {
   buildAdminContentSeriesOrderFrontmatter,
   computeAdminContentSeriesOrderAssignments
-} from '../src/scripts/admin-content/order-mode';
+} from '../src/scripts/admin-content/order-mode-requests';
 
 /**
  * ac-12：系列筛选视图（`?collection=blog&series=<slug>`）拖拽写 `seriesOrder`，
@@ -25,9 +25,21 @@ import {
 
 const CONTENT_ROW_PATH = path.resolve('src/components/admin/content/ContentRow.astro');
 const INDEX_PAGE_PATH = path.resolve('src/pages/admin/content/index.astro');
-const ORDER_MODE_PATH = path.resolve('src/scripts/admin-content/order-mode.ts');
 const SERIES_BAND_PATH = path.resolve('src/components/admin/content/AdminSeriesBand.astro');
 const CONSOLE_CSS_PATH = path.resolve('src/styles/components/admin/content/console.css');
+
+/**
+ * 拆分后的引擎是同目录的一组模块：源码级契约（端点边界 / 负向断言）按目录拼接读取，
+ * 覆盖与原单文件等价且更宽（任一子模块出现禁止片段都会让断言失败）。
+ */
+const readOrderModeSources = async (): Promise<string> => {
+  const dir = path.resolve('src/scripts/admin-content');
+  const names = (await readdir(dir))
+    .filter((name) => /^order-mode.*\.ts$/u.test(name))
+    .sort();
+  const parts = await Promise.all(names.map((name) => readFile(path.join(dir, name), 'utf8')));
+  return parts.join('\n');
+};
 
 const SERIES = 'theme-build-notes';
 
@@ -140,7 +152,7 @@ describe('admin content series view: 重编号算法（ac-12）', () => {
   });
 
   it('entry 端点只接收 frontmatter（不整条写正文）', async () => {
-    const source = await readFile(ORDER_MODE_PATH, 'utf8');
+    const source = await readOrderModeSources();
     expect(source).toContain('buildAdminContentSeriesOrderFrontmatter(payload.values, change.seriesOrder)');
     expect(source).toContain('collection: \'blog\'');
     expect(source).toContain('revision: payload.revision');
@@ -292,20 +304,60 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(bandSource).not.toMatch(/<details[^>]*\sopen[\s>]/u);
     expect(bandSource).toContain('class="admin-content-series-head admin-content-series-head--band"');
 
-    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + 进入系列视图的链接 + chevron。
+    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + chevron。
+    // 0.2.1：组头不再有「调整阅读次序」链接；系列视图入口由成员行/列表行的系列胶囊承担
+    // （ContentRow 的 getAdminContentSeriesViewHref(item.series)）。
     expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_BAND_COPY.kind}');
     expect(bandSource).toContain('<strong class="admin-content-series-head__name">{group.name}</strong>');
     expect(bandSource).toContain('admin-content-series-band__slug');
     expect(bandSource).toContain('getAdminContentSeriesIndexMetaLabel(');
-    expect(bandSource).toContain('class="admin-content-series-band__link"');
+    expect(bandSource).not.toContain('admin-content-series-band__link');
+    expect(bandSource).not.toContain('调整阅读次序');
     expect(bandSource).toContain('class="admin-content-series-head__chevron"');
     // 折叠态默认：脏徽标初始 hidden，只有本组拖过才由客户端显示。
     expect(bandSource).toContain('data-admin-order-dirty');
 
-    // ac-7：链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
-    expect(bandSource).toContain('getAdminContentSeriesViewHref(group.slug)');
+    // ac-7：系列视图链接必须同时携带 collection 与 series 两个参数（单 series 会静默退化成总览页）。
+    // 链接已从组头移到行内系列胶囊：ContentRow 用它渲染 href。
     expect(getAdminContentSeriesViewHref('admin-ux-demo'))
       .toBe('/admin/content/?collection=blog&series=admin-ux-demo');
+  });
+
+  it('「内容系列」段头只保留 label → hint → count：没有系列间排序控件（ac-2）', async () => {
+    const source = await readIndexSource();
+    const seriesSubheadIndex = source.indexOf('data-admin-content-subhead="series"');
+    expect(seriesSubheadIndex).toBeGreaterThan(-1);
+    const bandIndex = source.indexOf('<AdminSeriesBand', seriesSubheadIndex);
+    expect(bandIndex).toBeGreaterThan(seriesSubheadIndex);
+    const subheadBlock = source.slice(seriesSubheadIndex, bandIndex);
+
+    // 子节点顺序：label → hint → count；段头右侧不再有按钮槽或按钮。
+    const order = [
+      'admin-content-list-subhead__label',
+      'admin-content-list-subhead__hint',
+      'admin-content-list-subhead__count'
+    ];
+    const positions = order.map((needle) => subheadBlock.indexOf(needle));
+    expect(positions.every((position) => position > -1)).toBe(true);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+    expect(subheadBlock.indexOf('</li>')).toBeGreaterThan(positions.at(-1)!);
+
+    // 系列间排序已下线：页面不再渲染控件，也不再读取 seriesOrder 快照。
+    expect(subheadBlock).not.toContain('admin-content-list-subhead__actions');
+    expect(subheadBlock).not.toContain('data-admin-series-order-controls');
+    expect(source).not.toContain('AdminSeriesOrderControls');
+    expect(source).not.toContain('pageData.seriesOrder');
+    expect(source).not.toContain('pageData.seriesOrderIssues');
+  });
+
+  it('内容系列折叠带结构不变：每带唯一 order unit + 原生 details/summary（ac-2 结构零回归）', async () => {
+    const bandSource = await readFile(SERIES_BAND_PATH, 'utf8');
+    const markup = bandSource.replace(/\{\/\*[\s\S]*?\*\/\}/gu, '');
+    expect((markup.match(/data-admin-order-unit=\{/gu) ?? [])).toHaveLength(1);
+    expect(markup).toContain('data-admin-content-series-group={group.slug}');
+    expect(markup).toContain('<details class="admin-content-series-details">');
+    expect(markup).toContain('<summary');
+    expect(markup).toContain('class="admin-content-series-head admin-content-series-head--band"');
   });
 
   it('折叠带的可访问性：summary 是原生折叠控件（可聚焦 / Enter·Space / aria-expanded），chevron 随开合旋转（ac-9）', async () => {
@@ -370,6 +422,32 @@ describe('admin content series layer in list（列表里的「内容系列」小
     // series 与 series-list 共用同一套拖拽标记；单系列视图行为不变。
     expect(source).toContain("const isSeriesMode = mode === 'series' || mode === 'series-list'");
     expect(source).toContain("showsOrderControls && !isSeriesListMode && 'admin-content-item--order'");
+  });
+
+  it('系列视图 / 系列带成员行的标题直达编辑页，排序模式标题保持纯文本（ac-6）', async () => {
+    const source = await readFile(CONTENT_ROW_PATH, 'utf8');
+
+    // 判定单一来源：list 与「系列」两模式（series / series-list）共用同一枚编辑链接。
+    expect(source).toContain("const isSeriesMode = mode === 'series' || mode === 'series-list'");
+    expect(source).toContain('const showsTitleLink = isListMode || isSeriesMode');
+    expect(source).toContain('showsTitleLink ? (');
+    // order 模式是「展示单元」（可能聚合一个版本组），明确不在链接分支里。
+    const titleLinkDeclaration = /const showsTitleLink = ([^;]+);/u.exec(source)?.[1] ?? '';
+    expect(titleLinkDeclaration).toBe('isListMode || isSeriesMode');
+
+    // 链接分支复用列表行的锚点契约（class / data 钩子 / 编辑 href）。
+    const linkBranch = /showsTitleLink \? \(([\s\S]*?)\) : \(/u.exec(source)?.[1] ?? '';
+    expect(linkBranch).toContain('<a class="admin-content-row-title"');
+    expect(linkBranch).toContain('href={entryTitleHref}');
+    expect(linkBranch).toContain('data-admin-content-row-title');
+
+    // 纯文本分支只剩 order 模式：标题渲染节点恰好两处（一枚链接 + 一枚 span），
+    // 且 span 必须排在链接分支之后（= 三元表达式的 else 分支）。
+    expect(source).toContain('<span class="admin-content-row-title" data-admin-content-row-title>{item.title}</span>');
+    expect((source.match(/<span class="admin-content-row-title"/gu) ?? [])).toHaveLength(1);
+    expect((source.match(/<a class="admin-content-row-title"/gu) ?? [])).toHaveLength(1);
+    expect(source.indexOf('showsTitleLink ? ('))
+      .toBeLessThan(source.indexOf('<span class="admin-content-row-title"'));
   });
 
   it('回归：?series= 单系列视图与排序模式的渲染契约不受列表系列层影响', async () => {

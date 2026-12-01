@@ -9,6 +9,7 @@ import {
   stripBasePath
 } from '../lib/content-asset-paths.mjs';
 import { getProjectRoot } from '../lib/project-root.ts';
+import { readRawFrontmatter } from '../lib/content-entry-files.ts';
 
 const ASSET_DIR_NAMES = new Set(['images', 'files', 'assets']);
 const MARKDOWN_EXT_RE = /\.md$/i;
@@ -41,8 +42,32 @@ const stripCodeFences = (source) =>
 const MARKDOWN_LINK_RE = /(!?)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
 const HTML_LINK_RE = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi;
 
-const collectAttachmentPaths = () => {
+/**
+ * 主 Markdown 是否声明 `draft: true`。
+ *
+ * 构建期附件复制必须和页面/JSON/RSS 走同一个草稿闸门（`src/lib/content.ts` 的 `getPublished`）：
+ * 草稿条目不出页面，但它引用的 PDF/zip 会经 `dist/content-assets/**` 被直接下载。
+ * 用 `readRawFrontmatter` 而不是正则，原因与内容加载器一致：注释、引号、嵌套结构都交给 YAML。
+ * frontmatter 解析失败时不当作草稿（该条目随后会在 schema 校验里让构建失败）。
+ */
+const isDraftEntrySource = (sourceFilePath) => {
+  try {
+    return readRawFrontmatter(readFileSync(sourceFilePath, 'utf8')).draft === true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * 收集构建期需要复制的附件绝对路径。
+ *
+ * - 只扫描每个条目的主 Markdown（与 `content-entry-files.ts` 同一套主文件选择口径）；
+ * - `includeDraft` 缺省 `false`：构建期（本函数的唯一调用方是 `astro:build:done`）跳过
+ *   `draft: true` 条目的全部附件；dev 的 `/content-assets/` 中间件按需读盘，不走这里，保持现状。
+ */
+export const collectContentAttachmentPaths = ({ includeDraft = false } = {}) => {
   const contentRoot = getContentRoot();
+  /** @type {Set<string>} */
   const paths = new Set();
   if (!existsSync(contentRoot)) return paths;
 
@@ -53,6 +78,7 @@ const collectAttachmentPaths = () => {
   for (const collectionRoot of collections) {
     const markdownFiles = collectMainMarkdownFilesSync(collectionRoot);
     for (const sourceFilePath of markdownFiles) {
+      if (!includeDraft && isDraftEntrySource(sourceFilePath)) continue;
       const source = stripCodeFences(readFileSync(sourceFilePath, 'utf8'));
       const references = [];
       for (const match of source.matchAll(MARKDOWN_LINK_RE)) {
@@ -111,7 +137,7 @@ const collectMainMarkdownFilesSync = (directory, files = []) => {
 const copyReferencedAttachments = (distDirectory, logger) => {
   const contentRoot = getContentRoot();
   let copied = 0;
-  for (const absolutePath of collectAttachmentPaths()) {
+  for (const absolutePath of collectContentAttachmentPaths()) {
     const relativePath = path.relative(contentRoot, absolutePath).replace(/\\/g, '/');
     const targetPath = path.join(distDirectory, 'content-assets', ...relativePath.split('/'));
     try {

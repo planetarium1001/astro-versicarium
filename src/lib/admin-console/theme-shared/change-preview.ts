@@ -1,4 +1,4 @@
-import type { ThemeSettingsFileGroup } from '../../theme-settings';
+import type { ThemeSettingsFileGroup } from '../../settings/schema';
 import { isRecord } from '../../is-record';
 import { createValidationIssue, type AdminThemeSettingsValidationIssue } from './validate';
 

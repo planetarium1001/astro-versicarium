@@ -1,3 +1,4 @@
+import { CONTENT_ROOT } from '../../../../site.config.mjs';
 import { IMAGE_LOCAL_EXT_RE } from '../image-params';
 import { toAdminContentAbsoluteProjectPath } from '../content-entry-source';
 import type { AdminContentCollectionKey } from '../content-collections';
@@ -132,6 +133,25 @@ export const isIgnoredFile = (fileName: string): boolean =>
   IGNORED_FILE_NAMES.has(fileName)
   || fileName.startsWith('.')
   || /\.(?:tmp|bak)$/i.test(fileName);
+
+/**
+ * 集合根目录下的 `_` 前缀文件是内容机制的系统元数据（`_order.json`、历史 `_series-order.json` 等），
+ * 不是作者管理的媒体资源。与 `content-entry-files.ts` 的「`_` 前缀 = 非条目文件」约定同源。
+ *
+ * 只用于「集合根级文件」：`_shared/` 共享资源目录与条目内文件（含 `*.json`）仍算资源，
+ * 所以不要把它并进 `isIgnoredFile`（那会按文件名字面量误伤 `public/images` 与条目内资产）。
+ */
+export const isSystemMetadataFileName = (fileName: string): boolean => fileName.startsWith('_');
+
+/** project 相对路径是否为集合根级系统元数据文件（`content/<collection>/<file>`）。 */
+export const isSystemMetadataMediaPath = (projectRelativePath: string): boolean => {
+  const segments = projectRelativePath.split('/');
+  const fileName = segments[2];
+  return segments.length === 3
+    && segments[0] === CONTENT_ROOT
+    && typeof fileName === 'string'
+    && isSystemMetadataFileName(fileName);
+};
 
 export const toPreviewSrc = (assetPath: string): string | null => {
   if (assetPath.startsWith('public/')) return `/${assetPath.slice('public/'.length)}`;

@@ -2,7 +2,7 @@
 import { type BitsEntry } from '../lib/bits';
 import { buildBitsCardViewModel } from '../lib/bits-card-view-model';
 import { getThemeSettings } from '../lib/theme-settings';
-import { getSiteTimezone } from '../utils/site-timezone';
+import { getEntryTimezone } from '../lib/entry-timezone';
 import BitAvatar from './BitAvatar.astro';
 import BitTags from './BitTags.astro';
 import UiIcon from './UiIcon.astro';
@@ -24,7 +24,7 @@ const card = buildBitsCardViewModel({
   ...(bitEntry.data.author ? { author: bitEntry.data.author } : {}),
   defaultAuthor: settings.page.bits.defaultAuthor,
   base,
-  timeZone: getSiteTimezone()
+  timeZone: getEntryTimezone(bitEntry)
 });
 const dialogId = `bit-dialog-${bitEntry.id}`;
 const titleId = `bit-dialog-title-${bitEntry.id}`;

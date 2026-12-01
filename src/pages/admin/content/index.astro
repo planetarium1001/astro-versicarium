@@ -6,7 +6,6 @@ import AdminShell from '../../../components/admin/AdminShell.astro';
 import AdminContentOrderBar from '../../../components/admin/content/AdminContentOrderBar.astro';
 import ContentRow from '../../../components/admin/content/ContentRow.astro';
 import AdminSeriesBand from '../../../components/admin/content/AdminSeriesBand.astro';
-import AdminSeriesOrderControls from '../../../components/admin/content/AdminSeriesOrderControls.astro';
 import {
   ADMIN_CONTENT_DRAFT_OPTIONS,
   ADMIN_CONTENT_ORDER_MODE_VALUE,
@@ -360,6 +359,7 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
           ]}
           data-admin-content-root
           data-admin-content-collection={pageData.collection}
+          data-admin-content-sort={pageData.filterState.sort}
           data-admin-content-options={JSON.stringify(pageData.dialogOptions)}
           data-admin-order-collection={orderCollection ?? undefined}
           data-admin-order-endpoint={orderSession ? adminContentOrderEndpoint : undefined}
@@ -790,7 +790,7 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                   {
                                     shouldShowSectionCreateAction && createAction ? (
                                       <button
-                                        class="admin-btn admin-btn--ghost admin-btn--compact admin-content-create-action"
+                                        class="admin-btn admin-btn--inline admin-content-create-action"
                                         type="button"
                                         {...{ [createAction.attribute]: true }}
                                         data-create-action-label={createAction.label}
@@ -877,9 +877,7 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
 
                                           成员已经在「独立文章 / 版本组」两段渲染过一次；系列带默认折叠，
                                           展开才显示成员行（允许重复，但重复行不带复选框、不进批量选择）。
-                                          每个系列是独立 order unit（seriesOrder 只写成员前端字段）；
-                                          系列条自身次序用段头的 AdminSeriesOrderControls 调整，
-                                          写 content/blog/_series-order.json，不碰 _order.json。
+                                          每个系列是独立 order unit（seriesOrder 只写成员前端字段）。
                                         */}
                                         {sectionSeriesGroups.length > 0 ? (
                                           <>
@@ -891,12 +889,6 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                               >{ADMIN_CONTENT_SECTION_HINT_COPY.series}</span>
                                               <span class="admin-content-list-subhead__count">· {sectionSeriesGroups.length} 个系列</span>
                                             </li>
-                                            <AdminSeriesOrderControls
-                                              as="li"
-                                              revision={pageData.seriesOrder?.revision ?? ''}
-                                              issues={pageData.seriesOrderIssues}
-                                              seriesCount={sectionSeriesGroups.length}
-                                            />
                                             {sectionSeriesGroups.map((group) => (
                                               <AdminSeriesBand group={group} />
                                             ))}

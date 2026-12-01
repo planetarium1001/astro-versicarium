@@ -1,4 +1,10 @@
-import { ROLE_PRIORITY, ROLE_SELECTORS, TEXT_EXCLUDE_SELECTORS } from './role-selectors.mjs';
+import {
+  CLOCK_TEXT_DIGITS,
+  CLOCK_TEXT_SELECTORS,
+  ROLE_PRIORITY,
+  ROLE_SELECTORS,
+  TEXT_EXCLUDE_SELECTORS
+} from './role-selectors.mjs';
 
 /* dist HTML 角色字符集提取。传入 DOM document（jsdom 在 scripts/font-roles.mjs 构造），
    本模块不 import jsdom，便于用轻量 fixture 做单元测试。
@@ -7,6 +13,13 @@ import { ROLE_PRIORITY, ROLE_SELECTORS, TEXT_EXCLUDE_SELECTORS } from './role-se
 
 const SHOW_TEXT = 4;
 const EXCLUDE_SELECTOR = TEXT_EXCLUDE_SELECTORS.join(',');
+const CLOCK_SELECTOR = CLOCK_TEXT_SELECTORS.join(',');
+
+/**
+ * 构建时刻文本的采样值：数字换成完整 0–9，分隔符保留。
+ * 这样字符集不随构建时刻漂移，同时保证 admin 时刻里的每个数字都有分片覆盖。
+ */
+const normalizeClockText = (value) => `${value.replace(/[0-9]/g, '')}${CLOCK_TEXT_DIGITS}`;
 
 const roleSelectorGroups = (selectors) =>
   Object.fromEntries(ROLE_PRIORITY.map((role) => [role, selectors[role].selectors.join(',')]));
@@ -51,7 +64,9 @@ export const extractRoleCharsets = (document, { selectors = ROLE_SELECTORS } = {
   let node = walker.nextNode();
   while (node) {
     if (!isExcludedTextNode(node)) {
-      const value = node.nodeValue ?? '';
+      const parent = node.parentElement;
+      const rawValue = node.nodeValue ?? '';
+      const value = parent?.closest(CLOCK_SELECTOR) ? normalizeClockText(rawValue) : rawValue;
       const role = resolveRole(node.parentElement, groups);
       for (const ch of value) {
         if (ch === '\n' || ch === '\r' || ch === '\t') continue;

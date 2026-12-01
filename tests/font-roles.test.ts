@@ -3,6 +3,7 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
+import { collectContentDisplayChars } from '../scripts/font/content-display.mjs';
 import { ROLE_SELECTORS, TEXT_EXCLUDE_SELECTORS } from '../scripts/font/role-selectors.mjs';
 import { extractRoleCharsets, mergeRoleCharsets, setToSortedString } from '../scripts/font/roles.mjs';
 
@@ -67,6 +68,39 @@ describe('font/roles', () => {
     expect(merged.frequency.get('的')).toBe(2);
   });
 
+  it('normalizes build-clock text so meta charset does not drift with build minute', () => {
+    // P1：admin 概览的 Last Build 把 new Date() 渲染进文本；构建时刻的分钟/小时含某个
+    // 快照缺失的数字时，font:coverage --strict 会间歇性变红。标记 data-font-role-clock
+    // 的节点在采样时把数字换成 0–9 全集，分隔符保留。
+    const clockHtml = `<!doctype html><html><body>
+      <time data-font-role-clock>2026-11-30 21:57</time>
+    </body></html>`;
+    const clock = extract(clockHtml);
+    const clockMeta = setToSortedString(clock.meta);
+    for (const digit of '0123456789') expect(clockMeta).toContain(digit);
+    // 分隔符来自真实文本格式，仍应进入字符集（时刻格式变化能反映出来）。
+    expect(clockMeta).toContain('-');
+    expect(clockMeta).toContain(':');
+    // 空格不属于可见字符断言范围：采样与真实文本一致地忽略换行/制表，保留普通空格。
+    // text 是并集，必须同样覆盖数字。
+    for (const digit of '0123456789') expect(setToSortedString(clock.text)).toContain(digit);
+
+    // 非构建时刻的 <time>（内容日期）仍按真实文本采样，不做数字归一化。
+    const contentTime = extract('<!doctype html><html><body><time>2026-10-01</time></body></html>');
+    const contentMeta = setToSortedString(contentTime.meta);
+    expect(contentMeta).toContain('6');
+    expect(contentMeta).not.toContain('7');
+  });
+
+  it('keeps the admin overview Last Build item marked as the clock role source', () => {
+    const page = readFileSync(path.join(process.cwd(), 'src/pages/admin/index.astro'), 'utf8');
+    // 采样端只认 data-font-role-clock；页面模板必须把它接到 dateTime 的 <time> 上，
+    // 否则修复会被一次模板改动静默回退。
+    expect(page).toContain('data-font-role-clock');
+    expect(page).toMatch(/<time[\s\S]{0,200}data-font-role-clock/);
+    expect(page).toContain('fontRoleClock');
+  });
+
   it('keeps centralized selectors in sync with CSS font usage', () => {
     const cssFiles = [
       'src/styles/global.css',
@@ -101,5 +135,48 @@ describe('font/roles', () => {
       ROLE_SELECTORS.display.selectors.length + ROLE_SELECTORS.meta.selectors.length
     );
     expect(TEXT_EXCLUDE_SELECTORS).toContain('script');
+  });
+});
+
+/**
+ * 字体 manifest 的角色快照除了 dist 的 5 个角色，还记录 content 源文件里
+ * 「会以 display 字重渲染」的字符（frontmatter title / ATX 标题 / 粗体）。
+ * 原因是 dev 预览会渲染 draft，而 draft 不进生产 dist；只从 dist 提取 display
+ * 会让 600 面缺字、dev 预览回退系统字体。这里是快照与 content 的一致性契约。
+ */
+describe('font/roles：content display 语义字符并入 display', () => {
+  const snapshot = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'tools/charset-roles.json'), 'utf8')
+  ) as {
+    schemaVersion: number;
+    generator: string;
+    charsets: Record<string, string>;
+    counts: Record<string, number>;
+    contentDisplay?: string;
+  };
+
+  it('快照 schemaVersion=2 且 contentDisplay 与当前 content 一致', async () => {
+    const fresh = await collectContentDisplayChars({ root: process.cwd() });
+    expect(fresh.chars.length).toBeGreaterThan(0);
+    expect(snapshot.schemaVersion).toBeGreaterThanOrEqual(2);
+    expect(snapshot.generator).toBe('scripts/font-roles.mjs');
+    expect(
+      snapshot.contentDisplay,
+      'tools/charset-roles.json 的 contentDisplay 已过期：先跑 npm run font:build'
+    ).toBe(fresh.chars);
+  });
+
+  it('contentDisplay 已并入 display 角色；所有角色字符集按码位升序去重', () => {
+    const contentDisplay = snapshot.contentDisplay ?? '';
+    expect(contentDisplay).toBe(setToSortedString(new Set(Array.from(contentDisplay))));
+    for (const [role, value] of Object.entries(snapshot.charsets)) {
+      expect(value, `${role} 字符集必须按码位升序去重`).toBe(
+        setToSortedString(new Set(Array.from(value)))
+      );
+      expect(snapshot.counts[role], `${role} counts 与字符集长度一致`).toBe(
+        Array.from(value).length
+      );
+    }
+    for (const ch of contentDisplay) expect(snapshot.charsets.display).toContain(ch);
   });
 });

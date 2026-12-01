@@ -95,6 +95,46 @@ describe('create entry plan for projects / devlog (ac-6)', () => {
     expect(plan.sourceText).toContain('date: 2026-11-27');
   });
 
+  it('projects 新建保留条目时区覆盖；等于站点时区 / 非法值分别不写与报错', async () => {
+    const base = {
+      title: '时区项目',
+      subtitle: '',
+      description: '',
+      type: '开源',
+      icon: '',
+      image: '',
+      slug: 'timezone-project',
+      date: '2026-11-27',
+      draft: false
+    };
+
+    const overridden = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-tz-project',
+      frontmatter: { ...base, timezone: 'America/New_York' }
+    });
+    expect(overridden.issues).toEqual([]);
+    expect(overridden.sourceText).toContain('timezone: America/New_York');
+
+    const sameAsSite = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-site-tz-project',
+      frontmatter: { ...base, timezone: 'Asia/Shanghai' }
+    });
+    expect(sameAsSite.issues).toEqual([]);
+    expect(sameAsSite.sourceText).not.toContain('timezone:');
+
+    const invalid = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-bad-tz-project',
+      frontmatter: { ...base, timezone: 'Mars/Olympus' }
+    });
+    expect(invalid.issues).toEqual([
+      expect.objectContaining({ path: 'timezone' })
+    ]);
+    expect(invalid.sourceText).toBe('');
+  });
+
   it('devlog 必须选项目；落盘 project + projectSlug，目录是 <projectSlug>/', async () => {
     const plan = await buildAdminContentCreatePlan({
       collection: 'devlog',
@@ -533,15 +573,24 @@ describe('ac-4 新建条目顺序落位失败的可见提示', () => {
   };
 
   it('新建成功但顺序写盘失败：响应带 orderWarning，且条目标记为已写入', async () => {
-    const { mkdir } = await import('node:fs/promises');
-    // 让 `_order.json` 变成一个目录：读被当作缺失，写必然失败（EISDIR）。
-    await mkdir(path.join(getTempRoot(), 'content', 'blog', '_order.json'), { recursive: true });
+    const { chmod, mkdir } = await import('node:fs/promises');
+    const blogRoot = path.join(getTempRoot(), 'content', 'blog');
+    // 预建条目目录（新建只检查主文件是否已存在），再把集合目录改成只读：
+    // 条目主文件写在条目子目录里（可写），而 `_order.json` 的临时文件要写进集合目录 → EACCES。
+    // 失败因此发生在「落位写盘」，不再依赖旧版「备份清理失败触发回滚」（ROB-04 修复后清理失败不再回滚）。
+    await mkdir(path.join(blogRoot, 'order-write-fails'), { recursive: true });
+    await chmod(blogRoot, 0o555);
 
-    const payload = await postCreate({
-      collection: 'blog',
-      entryId: 'order-write-fails',
-      frontmatter: blogFrontmatter()
-    });
+    let payload: Record<string, any>;
+    try {
+      payload = await postCreate({
+        collection: 'blog',
+        entryId: 'order-write-fails',
+        frontmatter: blogFrontmatter()
+      });
+    } finally {
+      await chmod(blogRoot, 0o755);
+    }
 
     // 新建本身不受影响。
     expect(payload.ok).toBe(true);

@@ -119,6 +119,16 @@
   color: var(--muted);
 }
 
+/*
+ * 主导航的 landmark 容器（SidebarPublicNav 的 `<nav aria-label="站点导航">`）。
+ * `display: contents` 让它不生成盒子：`.nav` 仍然直接参与侧栏的 flex（桌面）与
+ * 窄屏 grid 布局（.nav 的 grid-column / grid-row 落位不变），加地标不改变版式。
+ * 若改成普通块盒子，窄屏顶栏第二行的导航会掉进自动网格单元。
+ */
+.sidebar-nav {
+  display: contents;
+}
+
 .nav {
   list-style: none;
   padding: 0;

@@ -49,7 +49,7 @@
         {#if ogImage}
           <code>{ogImage}</code>
         {:else}
-          未设置分享图（分享卡无大图）
+          未设置分享图
         {/if}
       </dd>
     </div>

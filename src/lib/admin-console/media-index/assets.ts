@@ -20,6 +20,7 @@ import {
   UNASSIGNED_VERSION,
   isIgnoredFile,
   isImageFile,
+  isSystemMetadataFileName,
   toPreviewSrc,
   type AdminMediaItem,
   type MediaEntryMeta
@@ -62,6 +63,9 @@ export const loadAssets = async (
       const relativePath = toAdminContentRelativeProjectPath(filePath);
       if (MARKDOWN_EXT_RE.test(relativePath)) continue;
       const relativeToCollection = relativePath.slice(`content/${collection}/`.length);
+      // 集合根目录的 `_` 前缀文件是内容机制的系统元数据（_order.json 等），不是作者管理的资源。
+      // 只排除「根级文件」：_shared/ 共享资源与条目内文件（含 *.json）仍按资源列出。
+      if (!relativeToCollection.includes('/') && isSystemMetadataFileName(relativeToCollection)) continue;
       // _shared 是 collection 级共享资源目录，不属于任何条目。
       const isShared = relativeToCollection.startsWith(`${SHARED_ENTRY_ID}/`);
       const entry = findEntryForContentPath(relativePath, entries);

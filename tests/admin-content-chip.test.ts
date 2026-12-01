@@ -448,8 +448,10 @@ describe('admin content chip: 组头同构（ac-25 / ac-27 / ac-13 / ac-15）', 
     // 页面级不出现徽标：徽标只在每个系列的组头里各一枚（无系列时整页 0 枚）。
     expect(source).not.toContain('data-admin-order-dirty');
 
-    // 进入系列视图的入口仍在（两参数由 getAdminContentSeriesViewHref 保证）。
-    expect(bandSource).toContain('getAdminContentSeriesViewHref(group.slug)');
+    // 进入系列视图的入口仍在行内系列胶囊上（band 组头不再单设链接）：
+    expect(bandSource).not.toContain('admin-content-series-band__link');
+    const rowSource = await readFile(path.resolve('src/components/admin/content/ContentRow.astro'), 'utf8');
+    expect(rowSource).toContain('getAdminContentSeriesViewHref(item.series)');
   });
 });
 

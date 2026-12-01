@@ -6,7 +6,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, cp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import {
@@ -128,6 +129,104 @@ const ADMIN_TARGETS = [
     base: 'inline-size',
     note: '排序拖拽把手（水平）',
     exception: '拖拽把手不是点按目标；WCAG 2.5.8 对拖拽操作有豁免，窄闸门换来 40px 行内不挤压标题列'
+  },
+  // 修改信息弹窗的小图标按钮：视觉 16px，命中覆盖层 24px（coarse 44px 由 @media 提供）。
+  {
+    selector: '.admin-editor-frontmatter__hint-trigger::before',
+    property: 'min-height',
+    note: '弹窗字段帮助按钮命中覆盖层（垂直，视觉 16px）'
+  },
+  {
+    selector: '.admin-editor-frontmatter__hint-trigger::before',
+    property: 'min-width',
+    note: '弹窗字段帮助按钮命中覆盖层（水平，视觉 16px）'
+  },
+  // 资源页：共享原语与行内控件，视觉 < 24px 的由覆盖层撑到 44px。
+  {
+    selector: '.admin-tree__toggle',
+    axis: 'block',
+    base: 'height',
+    note: '资源树展开/收起（视觉 24px，覆盖层 10px）',
+    overlay: { selector: '.admin-tree__toggle::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-tree__toggle',
+    axis: 'inline',
+    base: 'width',
+    note: '资源树展开/收起（水平，覆盖层 10px）',
+    overlay: { selector: '.admin-tree__toggle::before', inset: 'inset-inline' }
+  },
+  {
+    selector: '.admin-toolbar__segmented-item',
+    axis: 'block',
+    base: 'min-height',
+    note: '资源页类型/视图分段项（视觉 26px，覆盖层 9px）',
+    overlay: { selector: '.admin-toolbar__segmented-item::after', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-tree__node',
+    property: 'min-height',
+    note: '资源树行（40px 行高）'
+  },
+  {
+    selector: '.resources-row__open',
+    axis: 'block',
+    base: 'min-height',
+    note: '资源列表行「详情」（视觉 24px，覆盖层 10px）',
+    overlay: { selector: '.resources-row__open::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.resources-card__select-wrap',
+    property: 'width',
+    note: '资源卡片选择框命中盒'
+  },
+  {
+    selector: '.resources-card__select-wrap',
+    property: 'height',
+    note: '资源卡片选择框命中盒'
+  },
+  {
+    selector: '.admin-modal__close',
+    axis: 'block',
+    base: 'height',
+    note: '资源页弹窗关闭按钮（视觉 30px，覆盖层 7px）',
+    overlay: { selector: '.admin-modal__close::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-modal__close',
+    axis: 'inline',
+    base: 'width',
+    note: '资源页弹窗关闭按钮（水平，覆盖层 7px）',
+    overlay: { selector: '.admin-modal__close::before', inset: 'inset-inline' }
+  },
+  // 修改信息弹窗的其它小图标目标（视觉 17/22px，覆盖层撑到 25/24px；coarse 由 @media 提供）。
+  {
+    selector: '.admin-frontmatter-tags-input__remove',
+    axis: 'block',
+    base: 'height',
+    note: '标签移除按钮（视觉 17px，覆盖层 4px）',
+    overlay: { selector: '.admin-frontmatter-tags-input__remove::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-frontmatter-tags-input__remove',
+    axis: 'inline',
+    base: 'width',
+    note: '标签移除按钮（水平，覆盖层 4px）',
+    overlay: { selector: '.admin-frontmatter-tags-input__remove::before', inset: 'inset-inline' }
+  },
+  {
+    selector: '.admin-combobox__toggle',
+    axis: 'block',
+    base: 'height',
+    note: '下拉切换按钮（视觉 22px，覆盖层 1px）',
+    overlay: { selector: '.admin-combobox__toggle::before', inset: 'inset-block' }
+  },
+  {
+    selector: '.admin-combobox__toggle',
+    axis: 'inline',
+    base: 'width',
+    note: '下拉切换按钮（水平，覆盖层 1px）',
+    overlay: { selector: '.admin-combobox__toggle::before', inset: 'inset-inline' }
   }
 ];
 
@@ -146,25 +245,29 @@ const resolveValue = (value, variables, depth = 0) => {
   });
 };
 
-// 按 @import 顺序展开后台样式的真实加载顺序（shell.css 先，index.css 的 @import 依次展开）。
+// 按 @import 顺序递归展开后台样式的真实加载顺序（shell.css 先，index.css 的 @import 依次展开）。
 const collectAdminStyleSources = async (root) => {
   const sources = [];
-  const push = async (relativePath) => {
-    const full = path.join(root, relativePath);
+  const visited = new Set();
+  const push = async (relativePath, baseDir = '.') => {
+    const normalized = path.posix.normalize(path.posix.join(baseDir, relativePath));
+    if (visited.has(normalized)) return null;
+    const full = path.join(root, normalized);
     if (!existsSync(full)) return null;
+    visited.add(normalized);
     const css = await readFile(full, 'utf8');
-    sources.push({ label: relativePath, css });
+    sources.push({ label: normalized, css });
+    const nextBase = path.posix.dirname(normalized);
+    for (const match of css.matchAll(/@import\s+"([^"]+)";/g)) {
+      await push(match[1], nextBase);
+    }
     return css;
   };
 
   await push(ADMIN_SHELL);
-  const entryCss = await push(ADMIN_STYLE_ENTRY);
-  if (!entryCss) return sources;
-
-  const baseDir = path.dirname(ADMIN_STYLE_ENTRY);
-  for (const match of entryCss.matchAll(/@import\s+"([^"]+)";/g)) {
-    await push(path.posix.normalize(path.posix.join(baseDir, match[1])));
-  }
+  await push(ADMIN_STYLE_ENTRY);
+  // 资源页在 dev 下额外加载 resources.css（shell.css 之后），与 index.astro 的 stylesHref 同序。
+  await push('src/styles/components/admin/resources.css');
   return sources;
 };
 
@@ -204,8 +307,8 @@ const parseInsetOffset = (value) => {
   return negative === null ? null : Math.abs(negative);
 };
 
-const checkAdminTargets = async () => {
-  const sources = await collectAdminStyleSources(ROOT);
+const checkAdminTargets = async (root = ROOT) => {
+  const sources = await collectAdminStyleSources(root);
   if (sources.length === 0) return { lines: [], problems: [] };
 
   // 注释必须先剥掉：`collectOrderedDeclarations` 不做注释处理，紧贴规则前的块注释
@@ -280,7 +383,52 @@ const checkAdminTargets = async () => {
   return { lines, problems };
 };
 
+/* --self-test：内置负向自检。复制真实后台样式到临时目录，把两个点名的 24px 覆盖层
+   改成 8px，断言 checkAdminTargets 会报红；再对真实 root 断言 0 问题。 */
+const runSelfTest = async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'touch-targets-'));
+  const files = [
+    'src/styles/components/admin/shell.css',
+    'src/styles/components/admin/resources.css',
+    'src/styles/components/admin/content/index.css',
+    'src/styles/components/admin/content/base.css',
+    'src/styles/components/admin/content/editor/frontmatter.css',
+    'src/styles/components/admin/content/console.css',
+    'src/styles/components/admin/content/order-mode.css'
+  ];
+  const failures = [];
+  try {
+    for (const relative of files) {
+      const source = path.join(ROOT, relative);
+      if (!existsSync(source)) continue;
+      const target = path.join(dir, relative);
+      await cp(source, target, { recursive: true });
+    }
+    const real = await checkAdminTargets(ROOT);
+    if (real.problems.length > 0) failures.push(`真实仓库应通过，但有 ${real.problems.length} 项问题：${real.problems[0]}`);
+    const frontmatter = path.join(dir, 'src/styles/components/admin/content/editor/frontmatter.css');
+    await writeFile(frontmatter, (await readFile(frontmatter, 'utf8')).replace('min-height: 24px;', 'min-height: 8px;'), 'utf8');
+    const degraded = await checkAdminTargets(dir);
+    if (!degraded.problems.some((problem) => problem.includes('hint-trigger') || problem.includes('tags-input__remove'))) {
+      failures.push('把 24px 覆盖层改成 8px 后，自检未报出对应目标（负向自检失效）');
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  if (failures.length > 0) {
+    console.error('[check-touch-targets] 自检失败：');
+    for (const failure of failures) console.error(`  - ${failure}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('[check-touch-targets] 自检 OK（真实仓库通过；24px 覆盖层退化到 8px 时判红）');
+};
+
 const main = async () => {
+  if (process.argv.includes('--self-test')) {
+    await runSelfTest();
+    process.exit(process.exitCode ?? 0);
+  }
   // 后台段先跑：它只读源样式，不依赖 dist，产物缺失时也能给出后台结论。
   const admin = await checkAdminTargets();
   const sources = await collectDistStyleSources(ROOT);

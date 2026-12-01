@@ -12,7 +12,7 @@ import type {
   SiteSocialIconKey,
   SiteSocialPresetId,
   SiteSocialPresetOrder
-} from '../../theme-settings';
+} from '../../settings/schema';
 import {
   ADMIN_ARTICLE_DATE_DISPLAY_SET,
   ADMIN_ARTICLE_DATE_GRANULARITY_SET,
@@ -183,14 +183,24 @@ export const getAdminHomeIntroLinkOption = (
 ): (typeof ADMIN_HOME_INTRO_LINK_OPTIONS)[number] =>
   ADMIN_HOME_INTRO_LINK_OPTIONS.find((option) => option.id === id) ?? ADMIN_HOME_INTRO_LINK_OPTIONS[0];
 
+/**
+ * host 白名单匹配的唯一实现：精确域名、`www.` 前缀与子域都算同一站点。
+ *
+ * 后台校验（`isAdminAllowedHttpsUrl`）与 settings 读路径（`settings/coerce` 的 `asHttpsUrl`）
+ * 共用这一份；新增/调整允许主机时只改 constants 里的 `ADMIN_*_HOSTS`。
+ */
+export const matchAllowedHost = (hostname: string, allowedHosts: readonly string[]): boolean =>
+  allowedHosts.some(
+    (host) => hostname === host || hostname === `www.${host}` || hostname.endsWith(`.${host}`)
+  );
+
 export const isAdminAllowedHttpsUrl = (value: string, allowedHosts?: readonly string[]): boolean => {
   try {
     const parsed = new URL(value);
     if (parsed.protocol !== 'https:') return false;
     if (!Array.isArray(allowedHosts) || !allowedHosts.length) return true;
 
-    const hostname = parsed.hostname.toLowerCase();
-    return allowedHosts.some((host) => hostname === host || hostname === `www.${host}` || hostname.endsWith(`.${host}`));
+    return matchAllowedHost(parsed.hostname.toLowerCase(), allowedHosts);
   } catch {
     return false;
   }

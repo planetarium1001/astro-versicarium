@@ -43,13 +43,14 @@
 }
 
 /*
- * 首页导语的 #标签 入口与站内标签同色（.bit-tag--normal 的 #d34）。
+ * 首页导语的 #标签 入口与站内标签同色：站内标签（.meta-line .tag / .bit-tag--normal）
+ * 都用 --accent，这里跟随主题强调色，不再硬编码 #d34（亮 4.50:1、暗 3.84:1 不达 AA）。
  * 用专用类而不是改全局 a：无类名链接的悬停表现由 global.css 提供，
  * 命中类名后要在这里补回相同的 hover 下划线。
  * 触屏点按后 :hover 会粘住下划线，悬停视觉只在非触屏输入下生效。
  */
 .intro__tag-link {
-  color: #d34;
+  color: var(--accent);
   border-bottom: 1px solid transparent;
 }
 

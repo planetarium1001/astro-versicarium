@@ -17,7 +17,7 @@ import {
   parseContentOrderDoc,
   serializeContentOrderDoc
 } from '../src/lib/content-order';
-import { moveAdminContentOrderKey } from '../src/scripts/admin-content/order-mode';
+import { moveAdminContentOrderKey } from '../src/scripts/admin-content/order-mode-geometry';
 
 /**
  * ac-13：`?collection=blog|projects&order=manual` 的 URL 归约与分页互斥；

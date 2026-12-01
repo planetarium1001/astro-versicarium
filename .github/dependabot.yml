@@ -1,0 +1,48 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "03:30"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      astro:
+        patterns:
+          - astro
+          - "@astrojs/*"
+          - "@lucide/*"
+      tooling:
+        patterns:
+          - vite
+          - vitest
+          - svelte
+          - typescript
+          - postcss
+      security-pins:
+        patterns:
+          - undici
+          - fast-uri
+          - fast-xml-parser
+          - devalue
+          - svgo
+          - source-map-js
+          - smol-toml
+          - zod
+          - js-yaml
+          - ajv
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "chore(ci)"

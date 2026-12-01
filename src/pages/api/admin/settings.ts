@@ -8,6 +8,7 @@ import {
   persistAdminFileTransaction,
   readAdminJsonRequestBody,
   validateAdminJsonWriteRequest,
+  withAdminDevOnly,
   withAdminSettingsWriteLock,
   type AdminFileTransactionEntry
 } from '../../../lib/admin-console/admin-api';
@@ -51,10 +52,6 @@ type WriteInput = {
 };
 
 const FOOTER_START_YEAR_MAX = getAdminFooterStartYearMax();
-
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
 
 const createJsonBody = (data: unknown): string => `${JSON.stringify(data, null, 2)}\n`;
 
@@ -181,23 +178,15 @@ const getChangedGroups = (
   };
 };
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handleGet: APIRoute = async () => {
   const payload = getEditableThemeSettingsState();
   return new Response(JSON.stringify(payload, null, 2), {
     status: payload.ok === false ? 500 : 200,
-    headers: JSON_HEADERS
+    headers: ADMIN_JSON_HEADERS
   });
 };
 
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const isDryRun = isAdminDryRunRequest(url);
   const requestError = validateAdminJsonWriteRequest(request, url, 'Theme Console 配置');
   if (requestError) {
@@ -211,7 +200,7 @@ export const POST: APIRoute = async ({ request, url }) => {
         null,
         2
       ),
-      { status: requestError.status, headers: JSON_HEADERS }
+      { status: requestError.status, headers: ADMIN_JSON_HEADERS }
     );
   }
 
@@ -229,7 +218,7 @@ export const POST: APIRoute = async ({ request, url }) => {
         null,
         2
       ),
-      { status: bodyResult.status, headers: JSON_HEADERS }
+      { status: bodyResult.status, headers: ADMIN_JSON_HEADERS }
     );
   }
 
@@ -245,7 +234,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
       ),
-      { status: 400, headers: JSON_HEADERS }
+      { status: 400, headers: ADMIN_JSON_HEADERS }
     );
   }
 
@@ -255,7 +244,7 @@ export const POST: APIRoute = async ({ request, url }) => {
     if (!editableState.ok) {
       return new Response(JSON.stringify(editableState, null, 2), {
         status: 409,
-        headers: JSON_HEADERS
+        headers: ADMIN_JSON_HEADERS
       });
     }
 
@@ -266,7 +255,7 @@ export const POST: APIRoute = async ({ request, url }) => {
       if (!latestEditableState.ok) {
         return new Response(JSON.stringify(latestEditableState, null, 2), {
           status: 409,
-          headers: JSON_HEADERS
+          headers: ADMIN_JSON_HEADERS
         });
       }
 
@@ -281,7 +270,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { status: 409, headers: JSON_HEADERS }
+        { status: 409, headers: ADMIN_JSON_HEADERS }
       );
     }
 
@@ -297,7 +286,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { status: 400, headers: JSON_HEADERS }
+        { status: 400, headers: ADMIN_JSON_HEADERS }
       );
     }
 
@@ -315,7 +304,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { headers: JSON_HEADERS }
+        { headers: ADMIN_JSON_HEADERS }
       );
     }
 
@@ -330,7 +319,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { headers: JSON_HEADERS }
+        { headers: ADMIN_JSON_HEADERS }
       );
     }
 
@@ -361,7 +350,7 @@ export const POST: APIRoute = async ({ request, url }) => {
             null,
             2
           ),
-          { status: 500, headers: JSON_HEADERS }
+          { status: 500, headers: ADMIN_JSON_HEADERS }
         );
       }
 
@@ -375,7 +364,7 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { headers: JSON_HEADERS }
+        { headers: ADMIN_JSON_HEADERS }
       );
     } catch (error) {
       console.error('[astro-whono] Failed to persist admin settings:', error);
@@ -389,8 +378,11 @@ export const POST: APIRoute = async ({ request, url }) => {
           null,
           2
         ),
-        { status: 500, headers: JSON_HEADERS }
+        { status: 500, headers: ADMIN_JSON_HEADERS }
       );
     }
   });
 };
+
+export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const POST: APIRoute = withAdminDevOnly(handlePost);

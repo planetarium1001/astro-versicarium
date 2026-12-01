@@ -4,10 +4,16 @@ import path from 'node:path';
 import {
   composeDateTimeText,
   describeInstant,
+  formatContentDateFieldError,
+  formatDateTimeFieldError,
   formatSiteNowDateTimeText,
   formatSiteTodayDateText,
   formatSiteTodayDateTimeText,
+  getDateTimeFieldHint,
+  getDateTimeInputErrorMessage,
   resolveDateTimeWriteText,
+  resolveEntryTimeZone,
+  resolveEntryTimeZoneField,
   splitDateTimeText,
   SUPPORTED_DATE_TIME_HINTS
 } from '../src/lib/admin-console/datetime-field';
@@ -143,6 +149,54 @@ describe('admin datetime field helpers', () => {
     expect(hints).toContain('+08:00');
     expect(hints).toContain('Z');
   });
+
+  it('条目时区：合法覆盖生效，空值与非法值回退站点时区', () => {
+    expect(resolveEntryTimeZone('America/New_York')).toBe('America/New_York');
+    expect(resolveEntryTimeZone(' America/New_York ')).toBe('America/New_York');
+    expect(resolveEntryTimeZone('')).toBe('Asia/Shanghai');
+    expect(resolveEntryTimeZone(undefined)).toBe('Asia/Shanghai');
+    expect(resolveEntryTimeZone('Mars/Olympus')).toBe('Asia/Shanghai');
+
+    expect(resolveEntryTimeZoneField('Asia/Tokyo')).toEqual({
+      override: 'Asia/Tokyo',
+      timeZone: 'Asia/Tokyo',
+      error: ''
+    });
+    expect(resolveEntryTimeZoneField('  ')).toEqual({
+      override: '',
+      timeZone: 'Asia/Shanghai',
+      error: ''
+    });
+    expect(resolveEntryTimeZoneField('Mars/Olympus')).toEqual({
+      override: 'Mars/Olympus',
+      timeZone: 'Asia/Shanghai',
+      error: expect.stringContaining('IANA')
+    });
+  });
+
+  it('时间写法说明、aria 描述与错误文案同源，并点名条目时区', () => {
+    for (const field of ['date', 'publishedAt', 'updatedAt'] as const) {
+      const hint = getDateTimeFieldHint(field, { timeZone: 'America/New_York' });
+      expect(hint, field).toContain('America/New_York');
+      expect(hint, field).toContain('无时区写法按条目时区');
+      expect(hint, field).toContain('绝对时刻');
+    }
+
+    // 悬停提示与字段级错误句共用同一份写法清单与条目时区口径。
+    const error = formatDateTimeFieldError('blog.publishedAt', 'America/New_York');
+    expect(error).toContain(SUPPORTED_DATE_TIME_HINTS.join('、'));
+    expect(error).toContain('America/New_York');
+    expect(error).toContain('绝对时刻');
+
+    const inlineError = getDateTimeInputErrorMessage('Asia/Tokyo');
+    expect(inlineError).toContain('Asia/Tokyo');
+    expect(inlineError).toContain('无时区写法按条目时区');
+
+    expect(formatContentDateFieldError('frontmatter.date', 'Europe/London'))
+      .toContain('Europe/London');
+    expect(formatContentDateFieldError('frontmatter.date', 'Europe/London'))
+      .toContain('必须是以下写法之一');
+  });
 });
 
 describe('frontmatter sidebar datetime wiring', () => {
@@ -165,5 +219,17 @@ describe('frontmatter sidebar datetime wiring', () => {
     expect(source.match(/<AdminDateTimeField/g)).toHaveLength(2);
     expect(source).toContain('name="publishedAt"');
     expect(source).toContain('name="updatedAt"');
+  });
+
+  it('时间控件与说明都收到同一个条目时区；日期控件也一样', async () => {
+    const source = await readFile(path.join(process.cwd(), SIDEBAR), 'utf8');
+
+    // 悬停提示与字段级错误文案同源：三处说明都来自 getDateTimeFieldHint（组件里经 getDateTimeHint 转一次）。
+    expect(source).toContain('getDateTimeFieldHint');
+    for (const field of ['date', 'publishedAt', 'updatedAt']) {
+      expect(source, field).toContain(`getDateTimeHint('${field}')`);
+    }
+    // 日期 / 详细时间控件共用 effective 条目时区（解释、回显与「今天 / 现在」快捷项一致）。
+    expect(source.match(/timeZone=\{entryTimeZone\}/gu)?.length ?? 0).toBeGreaterThanOrEqual(5);
   });
 });

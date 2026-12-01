@@ -47,6 +47,13 @@ const getFigureBlock = (html) => {
   return match ? match[1] : '';
 };
 
+const getCenterBlock = (html) => {
+  const match = html.match(
+    /<div[^>]*\bclass="[^"]*\bmd-center\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i
+  );
+  return match ? match[1] : '';
+};
+
 const getGalleryBlock = (html) => {
   const match = html.match(
     /<ul[^>]*\bclass="[^"]*\bgallery\b[^"]*"[^>]*>([\s\S]*?)<\/ul>/i
@@ -120,6 +127,29 @@ const checkGroups = [
           !html.includes('language-math')
           && !html.includes('math-inline')
           && !html.includes('math-display')
+      }
+    ]
+  },
+  {
+    label: 'Center check',
+    checks: [
+      {
+        id: 'center.wrapper',
+        test: (html) => /<div[^>]*\bclass="[^"]*\bmd-center\b[^"]*"[^>]*>/i.test(html)
+      },
+      {
+        id: 'center.inner-markdown',
+        test: (html) => /<p>居中块的 smoke fixture 内容。<\/p>/.test(getCenterBlock(html))
+      },
+      {
+        id: 'center.not-callout',
+        test: (html) =>
+          !/<div[^>]*\bclass="[^"]*\bmd-center\b[^"]*\bcallout\b/i.test(html)
+          && !/<div[^>]*\bclass="[^"]*\bcallout\b[^"]*\bmd-center\b/i.test(html)
+      },
+      {
+        id: 'center.no-empty-state',
+        test: (html) => !hasClass(html, 'md-center--empty')
       }
     ]
   },

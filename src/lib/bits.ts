@@ -1,7 +1,7 @@
 import type { CollectionEntry } from 'astro:content';
 import { getPublished, type GetPublishedOptions } from './content';
 import { createWithBase, formatISODateInTimeZone } from '../utils/format';
-import { getSiteTimezone } from '../utils/site-timezone';
+import { getEntryTimezone } from './entry-timezone';
 import { deriveBitsCardText, formatBitsDateLabel } from './bits-card-view-model';
 import { getContentImageDimensions, resolveContentImageSrc } from './content-image';
 import {
@@ -82,7 +82,7 @@ const buildBitsYearOptions = (bits: readonly BitsEntry[]): BitsYearOption[] => {
   const yearCountMap = new Map<number, number>();
 
   for (const bit of bits) {
-    const dateText = bit.data.dateText ?? formatISODateInTimeZone(bit.data.date, getSiteTimezone());
+    const dateText = bit.data.dateText ?? formatISODateInTimeZone(bit.data.date, getEntryTimezone(bit));
     const year = Number.parseInt(dateText.slice(0, 4), 10);
     if (!Number.isFinite(year)) continue;
     yearCountMap.set(year, (yearCountMap.get(year) ?? 0) + 1);
@@ -162,12 +162,12 @@ const buildBitsIndex = async () => {
       excerpt: derivedText.excerpt,
       date: bit.data.date ? bit.data.date.toISOString() : null,
       dateLabel: bit.data.date
-        ? formatBitsDateLabel(bit.data.date, getSiteTimezone(), {
+        ? formatBitsDateLabel(bit.data.date, getEntryTimezone(bit), {
             dateText: bit.data.dateText,
             dateHasTime: bit.data.dateHasTime
           })
         : null,
-      year: bit.data.date ? Number.parseInt((bit.data.dateText ?? formatISODateInTimeZone(bit.data.date, getSiteTimezone())).slice(0, 4), 10) : null,
+      year: bit.data.date ? Number.parseInt((bit.data.dateText ?? formatISODateInTimeZone(bit.data.date, getEntryTimezone(bit))).slice(0, 4), 10) : null,
       href: withBase(hrefPath),
       thumbnail: firstImage
         ? (() => {

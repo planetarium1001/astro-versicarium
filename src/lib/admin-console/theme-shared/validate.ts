@@ -3,7 +3,7 @@ import type {
   HomeIntroLinkKey,
   SidebarNavId,
   SiteSocialPresetId
-} from '../../theme-settings';
+} from '../../settings/schema';
 import { isValidIanaTimeZone } from '../../../utils/timezone';
 import { isEntrySeriesMode, isEntrySeriesOrder, isEntryVersionNameMode } from '../../entry-display';
 import {

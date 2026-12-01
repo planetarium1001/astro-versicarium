@@ -1,8 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
-  ADMIN_JSON_HEADERS,
+  createAdminJsonResponse,
+  createAdminJsonSuccess,
+  createAdminMethodNotAllowedRoute,
   createAdminWriteQueue,
-  validateAdminFormDataWriteRequest
+  validateAdminFormDataWriteRequest,
+  withAdminDevOnly
 } from '../../../../lib/admin-console/admin-api';
 import {
   AdminImageUploadError,
@@ -22,21 +25,8 @@ import {
   type AdminContentImageUploadCollectionKey
 } from '../../../../lib/admin-console/content-collections';
 
-const JSON_HEADERS = ADMIN_JSON_HEADERS;
-const DEV_ONLY_NOT_FOUND_RESPONSE = new Response('Not Found', { status: 404 });
-const METHOD_NOT_ALLOWED_RESPONSE = new Response('Method Not Allowed', {
-  status: 405,
-  headers: {
-    allow: 'POST',
-    'cache-control': 'no-store'
-  }
-});
-
 const createJsonResponse = (status: number, payload: unknown): Response =>
-  new Response(JSON.stringify(payload, null, 2), {
-    status,
-    headers: JSON_HEADERS
-  });
+  createAdminJsonResponse(payload, { status });
 
 const createCloudInvalidRequestResponse = (
   status: number,
@@ -76,19 +66,9 @@ const uploaders = {
   devlog: uploadAdminDevlogImage
 } as const satisfies Record<AdminContentImageUploadCollectionKey, typeof uploadAdminBlogImage>;
 
-export const GET: APIRoute = async () => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
+export const GET: APIRoute = createAdminMethodNotAllowedRoute();
 
-  return METHOD_NOT_ALLOWED_RESPONSE.clone();
-};
-
-export const POST: APIRoute = async ({ request, url }) => {
-  if (!import.meta.env.DEV && !process.env.VITEST) {
-    return DEV_ONLY_NOT_FOUND_RESPONSE.clone();
-  }
-
+const handlePost: APIRoute = async ({ request, url }) => {
   const requestError = validateAdminFormDataWriteRequest(request, url, 'Admin Images upload');
   if (requestError) {
     return isAdminImageCloudStorageEnabled()
@@ -138,10 +118,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   return withAdminImageUploadLock(async () => {
     try {
       const result = await uploaders[collection]({ entryId, file });
-      return createJsonResponse(200, {
-        ok: true,
-        result
-      });
+      return createAdminJsonSuccess(result);
     } catch (error) {
       if (error instanceof AdminImageUploadError) {
         logAdminImageCloudError('upload', error);
@@ -162,3 +139,5 @@ export const POST: APIRoute = async ({ request, url }) => {
     }
   });
 };
+
+export const POST: APIRoute = withAdminDevOnly(handlePost);

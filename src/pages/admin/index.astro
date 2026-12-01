@@ -263,7 +263,12 @@ const statItems: OverviewStatItem[] = overview && wordMetric
                   <dd>
                     {
                       item.dateTime ? (
-                        <time datetime={item.dateTime}>{item.value}</time>
+                        <time
+                          datetime={item.dateTime}
+                          data-font-role-clock={item.fontRoleClock ? '' : undefined}
+                        >
+                          {item.value}
+                        </time>
                       ) : (
                         item.value
                       )

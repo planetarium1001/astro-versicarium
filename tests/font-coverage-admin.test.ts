@@ -2,7 +2,14 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readModuleDir } from './module-source-reader';
+import {
+  ADMIN_FONT_COVERAGE_DEFAULT,
+  ADMIN_FONT_COVERAGE_OPTIONS,
+  isAdminFontCoverage,
+  validateAdminThemeSettings
+} from '../src/lib/admin-console/theme-shared';
+import { toEditableThemeSettingsPayload } from '../src/lib/settings/editor';
+import { resolveThemeSettings } from '../src/lib/settings/resolve';
 import {
   formatFontBudgetBytes,
   getFontBudgetSummary,
@@ -225,6 +232,19 @@ describe('fonts/budget：字体预算 helper', () => {
 
 describe('后台：字体覆盖策略接线', () => {
   const read = (relative: string) => readFile(path.join(process.cwd(), relative), 'utf8');
+  // form-codec 是浏览器模块（`@/` alias 只在 astro 构建期解析，vitest 没有 alias），
+  // 不能 import；这里按显式文件清单读取源码，守住「表单读写接了覆盖策略」这条接线。
+  const FORM_CODEC_FILES = [
+    'context.ts',
+    'home-intro.ts',
+    'index.ts',
+    'nav-social.ts',
+    'previews.ts',
+    'settings.ts'
+  ] as const;
+  const readFormCodec = async (): Promise<string> => (
+    await Promise.all(FORM_CODEC_FILES.map((name) => read(`src/scripts/admin-console/form-codec/${name}`)))
+  ).join('\n');
 
   it('排版字体 fieldset 提供覆盖策略控件、预算摘要与基础分片徽章', async () => {
     const uiSection = await read('src/components/admin/AdminUiSection.astro');
@@ -241,10 +261,8 @@ describe('后台：字体覆盖策略接线', () => {
   });
 
   it('设置链路覆盖类型、默认值、表单读写、校验焦点与持久化', async () => {
-    const [settings, shared, codec, validation, controls, index, bindings, uiJsonRaw] = await Promise.all([
-      read('src/lib/theme-settings.ts'),
-      readModuleDir(process.cwd(), 'src/lib/admin-console/theme-shared'),
-      readModuleDir(process.cwd(), 'src/scripts/admin-console/form-codec'),
+    const [codec, validation, controls, index, bindings, uiJsonRaw] = await Promise.all([
+      readFormCodec(),
       read('src/scripts/admin-console/validation.ts'),
       read('src/scripts/admin-console/controls.ts'),
       read('src/scripts/admin-console/index.ts'),
@@ -252,24 +270,55 @@ describe('后台：字体覆盖策略接线', () => {
       read('src/data/settings/ui.json')
     ]);
 
-    expect(settings).toContain("export type FontCoverage = 'full' | 'common'");
-    expect(settings).toContain('fontCoverage: ADMIN_FONT_COVERAGE_DEFAULT');
-    expect(settings).toContain('fontCoverage: fontCoverage.value');
-    expect(settings).toContain('fontCoverage: fontCoverage.source');
+    // 允许值只有一份：读取层的收窄器和后台选项表同源。
+    expect(ADMIN_FONT_COVERAGE_OPTIONS.map((option) => option.id)).toEqual(['full', 'common']);
+    expect(ADMIN_FONT_COVERAGE_DEFAULT).toBe('full');
 
-    expect(shared).toContain("['full', 'common']");
-    expect(shared).toContain("export const ADMIN_FONT_COVERAGE_DEFAULT: FontCoverage = 'full'");
-    expect(shared).toContain('isAdminFontCoverage(ui.fontCoverage)');
-    expect(shared).toContain("pushIssue('ui.fontCoverage'");
+    const defaults = resolveThemeSettings({}, {}, { heroImageExists: () => true });
+    expect(defaults.settings.ui.fontCoverage).toBe(ADMIN_FONT_COVERAGE_DEFAULT);
+    expect(defaults.sources.ui.fontCoverage).toBe('default');
 
-    expect(codec).toContain('inputFontCoverage: HTMLSelectElement');
+    for (const option of ADMIN_FONT_COVERAGE_OPTIONS) {
+      const resolved = resolveThemeSettings(
+        { ui: { fontCoverage: option.id } },
+        {},
+        { heroImageExists: () => true }
+      );
+      expect(resolved.settings.ui.fontCoverage).toBe(option.id);
+      expect(resolved.sources.ui.fontCoverage).toBe('new');
+      expect(isAdminFontCoverage(resolved.settings.ui.fontCoverage)).toBe(true);
+    }
+
+    // 读取期收敛到默认（页面不崩），保存期由后台校验拦住（给出 ui.fontCoverage 路径）。
+    const invalid = resolveThemeSettings(
+      { ui: { fontCoverage: 'minimal' } },
+      {},
+      { heroImageExists: () => true }
+    );
+    expect(invalid.settings.ui.fontCoverage).toBe(ADMIN_FONT_COVERAGE_DEFAULT);
+    expect(isAdminFontCoverage('minimal')).toBe(false);
+
+    const editable = toEditableThemeSettingsPayload(invalid).settings;
+    const invalidEditable = {
+      ...editable,
+      ui: { ...editable.ui, fontCoverage: 'minimal' as unknown as typeof editable.ui.fontCoverage }
+    };
+    expect(validateAdminThemeSettings(invalidEditable)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'ui.fontCoverage' })])
+    );
+
+    expect(codec).toContain('inputFontCoverage.value = isAdminFontCoverage(value)');
     expect(codec).toContain('fontCoverage: getSelectedFontCoverage()');
     expect(codec).toContain('applyFontCoverage(settings.ui?.fontCoverage)');
     expect(codec).toContain('refreshFontCoveragePreview');
-    expect(validation).toContain("path === 'ui.fontCoverage'");
+    expect(validation).toContain(
+      "['ui.fontCoverage', () => form.querySelector<HTMLElement>('#ui-font-coverage')]"
+    );
     expect(validation).toContain("'#ui-font-coverage'");
-    expect(controls).toContain("inputFontCoverage: byId<HTMLSelectElement>('ui-font-coverage')");
-    expect(index).toContain('inputFontCoverage: controls.inputFontCoverage');
+    expect(controls).toContain(
+      'inputFontCoverage: byId<HTMLSelectElement>(ADMIN_THEME_CONTROL_IDS.inputFontCoverage)'
+    );
+    expect(index).toMatch(/createFormCodec\(\{[\s\S]{0,400}?controls,/);
     expect(bindings).toContain('inputFontCoverage.addEventListener');
     expect(JSON.parse(uiJsonRaw).fontCoverage).toBe('full');
   });

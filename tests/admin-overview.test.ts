@@ -195,6 +195,21 @@ describe('admin-console/overview', () => {
     });
   });
 
+  it('marks only the wall-clock Last Build item for font role sampling', async () => {
+    mockCollections({});
+    const data = await getAdminOverviewData({ includeMaintainer: true, includeDraftInRecent: true, isDev: true });
+    const lastBuild = data.systemStatus.items.find((item) => item.key === 'lastBuild');
+
+    expect(lastBuild).toMatchObject({
+      key: 'lastBuild',
+      label: 'Last Build',
+      fontRoleClock: true
+    });
+    expect(typeof lastBuild?.dateTime).toBe('string');
+    // 只有 Last Build 来自构建墙钟；其余条目保持普通采样，避免把内容时间也归一化。
+    expect(data.systemStatus.items.filter((item) => item.fontRoleClock).map((item) => item.key)).toEqual(['lastBuild']);
+  });
+
   it('builds bits hrefs from the published bits order and page size', () => {
     const bits = Array.from({ length: 21 }, (_, index) => bit(`bit-${index}`, {
       date: date(`2026-01-${String(21 - index).padStart(2, '0')}T12:00:00.000Z`)

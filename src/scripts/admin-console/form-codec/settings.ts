@@ -6,12 +6,12 @@ import type {
   ThemeFontId,
   TypographyRole,
   TypographySettings
-} from '@/lib/theme-settings';
+} from '../../../lib/theme-settings';
 import {
   normalizeEntrySeriesMode,
   normalizeEntrySeriesOrder,
   normalizeEntryVersionNameMode
-} from '@/lib/entry-display';
+} from '../../../lib/entry-display';
 import {
   ADMIN_ARTICLE_DATE_GRANULARITY_DEFAULT,
   ADMIN_ARTICLE_META_DATE_LABEL_DEFAULT,
@@ -40,7 +40,12 @@ import {
   normalizeMultiline,
   normalizeOptionalSingleLine,
   parseInteger
-} from '@/lib/admin-console/theme-shared';
+} from '../../../lib/admin-console/theme-shared';
+import {
+  describeSiteTimezoneControl,
+  type SiteTimezoneControlSource
+} from '../../../lib/settings/public';
+import { buildTimeZoneOptions } from '../../../utils/timezone';
 import {
   normalizeHeroImageAlt,
   normalizeHeroImageInput,
@@ -49,11 +54,45 @@ import {
   paginationInput,
   readPaginationSettings,
   type EditableSettings,
-  type FormCodecContext
+  type FormCodecFields
 } from './context';
 import type { HomeIntroCodec } from './home-intro';
 import type { NavSocialCodec } from './nav-social';
 import type { PreviewCodec } from './previews';
+
+/** settings.ts 的真实依赖面：只声明它读写的字段，而不是整份上下文。 */
+export type SettingsCodecFields = Pick<FormCodecFields,
+  | 'footerStartYearMax' | 'query' | 'defaultCustomSocialIconKey' | 'normalizeCustomSocialLabel'
+  | 'replaceCustomRows' | 'normalizeSocialOrders' | 'getPresetSocialOrder' | 'inputSiteTitle'
+  | 'inputShellTitleNarrow' | 'inputSiteDescription' | 'inputSiteDefaultLocale' | 'inputSiteTimezone'
+  | 'inputSiteTimezoneOptions' | 'siteTimezoneFieldEl' | 'siteTimezoneSourceEl' | 'siteTimezonePreviewEl'
+  | 'siteTimezoneHintEl'
+  | 'inputSiteTitleMaxPercent' | 'inputSitePageGapPx' | 'inputSiteRailOffsetPx' | 'inputPageListRssEnabled'
+  | 'inputPageListRssBlog' | 'inputPageListRssBits' | 'inputPageListRssArchive' | 'inputPageArchiveVersionMode'
+  | 'inputUiArticleDateDisplay' | 'inputUiCardDateDisplay' | 'inputSiteFooterStartYear'
+  | 'inputSiteFooterShowCurrentYear' | 'inputSiteFooterCopyright' | 'inputSiteFilingsIcpNumber'
+  | 'inputSiteFilingsIcpLink' | 'inputSiteFilingsPoliceNumber' | 'inputSiteFilingsPoliceLink'
+  | 'inputSiteFilingsPoliceIcon' | 'inputSiteFilingsScope' | 'inputSiteAdminOverviewPublicVisible'
+  | 'inputSiteAdminOverviewHiddenMessage' | 'inputSiteFaviconSvg' | 'inputSiteFaviconPng'
+  | 'inputSiteFaviconAppleTouchIcon' | 'inputSiteSocialGithubOrder' | 'inputSiteSocialGithub'
+  | 'inputSiteSocialXOrder' | 'inputSiteSocialX' | 'inputSiteSocialEmailOrder' | 'inputSiteSocialEmail'
+  | 'inputShellBrandTitle' | 'inputShellQuote' | 'inputHomeShowIntroLead' | 'inputHomeShowIntroMore'
+  | 'inputHomeIntroLead' | 'inputHomeIntroMore' | 'inputHomeIntroMoreLinkPrimary'
+  | 'inputHomeIntroMoreLinkSecondaryEnabled' | 'inputHomeIntroMoreLinkSecondary' | 'inputPageBlogTitle'
+  | 'inputPageBlogSubtitle' | 'inputPageProjectsTitle' | 'inputPageProjectsSubtitle' | 'inputPageArchiveTitle'
+  | 'inputPageArchiveSubtitle' | 'inputPageBitsTitle' | 'inputPageBitsSubtitle' | 'inputPageDevlogTitle'
+  | 'inputPageDevlogSubtitle' | 'inputPageAboutTitle' | 'inputPageAboutSubtitle' | 'inputArticleMetaShowDate'
+  | 'inputArticleMetaDateLabel' | 'inputArticleMetaShowTags' | 'inputArticleMetaShowWordCount'
+  | 'inputArticleMetaShowReadingTime' | 'inputPageBitsAuthorName' | 'inputPageBitsAuthorAvatar'
+  | 'inputHomeShowHero' | 'inputHeroImageSrc' | 'inputHeroImageAlt' | 'inputCodeLineNumbers'
+  | 'inputReadingEntry' | 'inputFloatStackShowResumeReading' | 'inputFloatStackShowScrollTop'
+  | 'inputViewStatsShowPv' | 'inputViewStatsPvLabel' | 'inputViewStatsShowUv' | 'inputViewStatsUvLabel'
+  | 'inputViewStatsOnArticleMeta' | 'inputViewStatsOnIndexPages' | 'inputSidebarActionsShowRssLink'
+  | 'inputSidebarActionsShowThemeToggle' | 'inputSidebarActionsShowAdminEntry' | 'inputEntryVersionName'
+  | 'inputEntrySeriesMode' | 'inputEntrySeriesOrder' | 'inputFontCoverage' | 'inputSidebarDividerDefault'
+  | 'inputSidebarDividerNone' | 'inputSidebarDividerSubtle' | 'inputTypographyBrand' | 'inputTypographyCopy'
+  | 'inputTypographyMono' | 'inputTypographyReadable' | 'inputUiArticleDateGranularity'
+>;
 
 export type SettingsCodec = {
   canonicalize: (settings: unknown) => EditableSettings;
@@ -69,7 +108,7 @@ export type SettingsCodecDeps = {
 };
 
 export const createSettingsCodec = (
-  context: FormCodecContext,
+  context: SettingsCodecFields,
   deps: SettingsCodecDeps
 ): SettingsCodec => {
   const { homeIntro, navSocial, previews } = deps;
@@ -86,6 +125,11 @@ export const createSettingsCodec = (
     inputSiteDescription,
     inputSiteDefaultLocale,
     inputSiteTimezone,
+    inputSiteTimezoneOptions,
+    siteTimezoneFieldEl,
+    siteTimezoneSourceEl,
+    siteTimezonePreviewEl,
+    siteTimezoneHintEl,
     inputSiteTitleMaxPercent,
     inputSitePageGapPx,
     inputSiteRailOffsetPx,
@@ -173,6 +217,61 @@ export const createSettingsCodec = (
     inputTypographyReadable,
     inputUiArticleDateGranularity,
   } = context;
+
+  /**
+   * 站点时区选择器的浏览器端行为：
+   * - 候选来自 `Intl.supportedValuesOf('timeZone')`（常用项置顶，API 缺失时只留常用项 + 自由输入）；
+   * - 来源只读服务端渲染的 `data-timezone-source`，浏览器端不读环境变量；
+   * - 预览与徽标复用 `describeSiteTimezoneControl`，与服务端首屏文案同源。
+   */
+  const getSiteTimezoneSource = (): SiteTimezoneControlSource => {
+    const rawSource = siteTimezoneFieldEl?.dataset.timezoneSource;
+    return rawSource === 'env' || rawSource === 'new' ? rawSource : 'default';
+  };
+
+  const renderSiteTimezoneOptions = (searchQuery: unknown): void => {
+    if (!inputSiteTimezoneOptions) return;
+    const fragment = document.createDocumentFragment();
+    for (const timeZone of buildTimeZoneOptions({ query: searchQuery })) {
+      const option = document.createElement('option');
+      option.value = timeZone;
+      fragment.append(option);
+    }
+    inputSiteTimezoneOptions.replaceChildren(fragment);
+  };
+
+  const syncSiteTimezonePreview = (): void => {
+    const state = describeSiteTimezoneControl({
+      source: getSiteTimezoneSource(),
+      timezone: inputSiteTimezone.value,
+      defaultTimezone: ADMIN_SITE_TIMEZONE_DEFAULT
+    });
+    inputSiteTimezone.disabled = state.disabled;
+    if (siteTimezoneSourceEl) {
+      siteTimezoneSourceEl.textContent = state.badgeText;
+      siteTimezoneSourceEl.dataset.tone = state.tone;
+    }
+    if (siteTimezonePreviewEl) siteTimezonePreviewEl.textContent = state.previewText;
+    if (siteTimezoneHintEl) siteTimezoneHintEl.textContent = state.hintText;
+  };
+
+  /** 重新渲染预览与候选；`searchQuery` 为空时给完整候选（载入/重置后不应被当前值过滤）。 */
+  const refreshSiteTimezoneControls = (searchQuery: unknown = ''): void => {
+    syncSiteTimezonePreview();
+    renderSiteTimezoneOptions(searchQuery);
+  };
+
+  let siteTimezoneControlsBound = false;
+  const ensureSiteTimezoneControlsBound = (): void => {
+    if (siteTimezoneControlsBound) return;
+    siteTimezoneControlsBound = true;
+    // 输入时按关键字过滤候选：原生 datalist 的匹配规则各浏览器不同，这里用同一份子串匹配兜底。
+    inputSiteTimezone.addEventListener('input', () => refreshSiteTimezoneControls(inputSiteTimezone.value));
+    // 选定 / 失焦后恢复完整候选：避免列表被上一条查询永久收窄。
+    inputSiteTimezone.addEventListener('change', () => refreshSiteTimezoneControls());
+    // 聚焦时刷新「当前」时间，避免页面开了很久后预览停在旧时刻。
+    inputSiteTimezone.addEventListener('focus', syncSiteTimezonePreview);
+  };
 
   const getSelectedSidebarDividerVariant = (): SidebarDividerVariant => {
     if (inputSidebarDividerSubtle.checked) return 'subtle';
@@ -420,6 +519,8 @@ export const createSettingsCodec = (
     inputSiteDescription.value = settings.site.description || '';
     inputSiteDefaultLocale.value = settings.site.defaultLocale || '';
     inputSiteTimezone.value = settings.site.timezone || ADMIN_SITE_TIMEZONE_DEFAULT;
+    ensureSiteTimezoneControlsBound();
+    refreshSiteTimezoneControls();
     inputSiteTitleMaxPercent.value = String(settings.site.titleMaxPercent ?? ADMIN_SITE_TITLE_PERCENT_DEFAULT);
     inputSitePageGapPx.value = String(settings.site.pageGapPx ?? ADMIN_SITE_PAGE_GAP_DEFAULT);
     inputSiteRailOffsetPx.value = String(settings.site.railOffsetPx ?? ADMIN_SITE_RAIL_OFFSET_DEFAULT);

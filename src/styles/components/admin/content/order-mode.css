@@ -194,13 +194,15 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   border-radius: 6px;
 }
 
-/* 系列小节的显式保存控件（每个系列一块，紧跟成员 <ol>）。 */
+/* 系列小节的显式保存控件（每个系列一块，紧跟成员 <ol>）。
+   视觉统一（ac-2）：内距压到 4px，按钮尺寸交给 `.admin-btn--inline`（24px / 12px / 无边框），
+   上虚线保留为「保存条」与成员行的分界。 */
 .admin-content-series-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 8px var(--admin-row-table-padding-inline);
+  padding: 4px var(--admin-row-table-padding-inline);
   border-block-start: 1px dashed var(--admin-border-strong);
 }
 
@@ -227,13 +229,9 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   color: var(--admin-status-success-text);
 }
 
+/* 只留「撤销 / 保存」的右端定位；尺寸全部由 .admin-btn--inline 决定。 */
 .admin-content-series-actions .admin-btn {
   margin-inline-start: auto;
-  min-height: 26px;
-  padding-inline: 8px;
-  border-radius: 4px;
-  font-size: var(--admin-text-xs);
-  line-height: 1.15;
 }
 
 .admin-content-series-actions .admin-btn + .admin-btn {
@@ -473,6 +471,12 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
   color: var(--text);
 }
 
+/* subhead 的 __count 不再用 auto 外边距贴右（右端让位给段头按钮槽），
+   置顶区没有按钮槽，所以由「全部取消置顶」承担右端对齐。 */
+.admin-content-list-subhead--pinned .admin-content-unpin-all {
+  margin-inline-start: auto;
+}
+
 /* 失效置顶键提示（ac-35）：与段级 hint 同一位置，但允许换行并换成警告色。 */
 .admin-content-pinned-issue {
   max-inline-size: 46ch;
@@ -492,14 +496,16 @@ html[data-admin-order-dragging="true"] .admin-content-item__title-row a {
 
 /* 版本组的整组置顶控件行：组头 `<summary>` 之后、`</details>` 之外的兄弟节点。
    留在折叠壳里时 rect 恒为 0×0（改前 4/14 个按钮点不到）；移出后折叠态也可见可点。
-   padding-block 8px 让 24px 的按钮恰好落在一个 40px 高的行里——覆盖层才不会压到邻行。 */
+   视觉统一：padding-block 归零、40px 行高改由 min-block-size 保证——24px 按钮 + 8px
+   覆盖层仍恰好落在 40px 行内，垂直热区不会压到邻行；12px 额外缩进继续表达归属。 */
 .admin-content-series-pin {
   display: flex;
   align-items: center;
+  min-block-size: 40px;
   gap: 4px;
   /* 0.2.1：去掉 3.11:1 的下边线（只删段头/组头会留下两条孤儿强线，用户要求一起删）。
      归属改由 12px 额外缩进表达：置顶行与组头/下一组头不再等距。 */
-  padding: 8px var(--admin-row-table-padding-inline) 8px calc(var(--admin-row-table-padding-inline) + 12px);
+  padding: 0 var(--admin-row-table-padding-inline) 0 calc(var(--admin-row-table-padding-inline) + 12px);
   border-bottom: 0;
 }
 
