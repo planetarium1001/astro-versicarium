@@ -3,7 +3,8 @@
  * check-doc-contracts：保证「用户可见行为」在文档里仍有对应说明。
  *
  * 只校验**跨版本容易漂移的行为契约**，不做文风检查、不比对整段文字：
- * - `docs/admin.md`：排序三态、分组两套语法、置顶语义、弹窗网格与窄屏、新建落位；
+ * - `docs/admin.md`：排序三态、分组两套语法、置顶语义、弹窗网格与窄屏、新建落位、
+ *   资源页系统元数据、站点时区与条目时区；
  * - `CHANGELOG.md` 的**最新一段**：本批改动的行为关键词。
  *
  * CHANGELOG 的取段口径：先看 `## [Unreleased]`，它有实际内容就用它；只有占位句
@@ -67,12 +68,17 @@ const CONTRACTS = [
     needles: ['系统元数据', '_order.json', '批量删除']
   },
   {
+    file: 'docs/admin.md',
+    question: '主题页站点时区来源可读，写作页条目时区可覆盖且缺省跟随站点',
+    needles: ['站点时区', 'SITE_TIMEZONE', '条目时区', '跟随站点']
+  },
+  {
     file: 'CHANGELOG.md',
     section: 'newest',
-    // 本批（0.2.5）记录的三条主线索：编辑器水合、字体覆盖、资源页重设计。
-    // 换批时替换这三条，并同步 docs/developers/development.md 的 `check:doc-contracts` 行。
+    // 本批（0.2.6）记录的五条主线索：站点时区、条目时区、居中块、摘要实体清洗、内容重写。
+    // 换批时替换这五条，并同步 docs/developers/development.md 的 `check:doc-contracts` 行。
     question: '最新一段记录了本批行为线索（换批时同步替换 needle）',
-    needles: ['编辑器水合', '字体覆盖', '资源页重设计']
+    needles: ['站点时区', '条目时区', ':::center', '摘要实体', '内容重写']
   }
 ];
 

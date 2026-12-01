@@ -6,6 +6,7 @@ import {
   splitDateTimeText,
   type SplitDateTime
 } from '../../../../lib/admin-console/datetime-field';
+import { getSiteTimezone } from '../../../../utils/site-timezone';
 import type { AdminContentIssue } from '../shared/content-editor-client';
 import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
 import {
@@ -21,6 +22,8 @@ type Props = {
   value: AdminBitsEditorValues;
   issues?: readonly AdminContentIssue[];
   disabled?: boolean;
+  /** 条目生效时区（frontmatter `timezone` 覆盖，缺省站点时区）；时间解析与「此刻」按它算。 */
+  timeZone?: string;
   onDirty?: () => void;
 };
 
@@ -28,6 +31,7 @@ let {
   value = $bindable(),
   issues = [],
   disabled = false,
+  timeZone = getSiteTimezone(),
   onDirty
 }: Props = $props();
 
@@ -55,7 +59,7 @@ let locationMeasureEl = $state<HTMLSpanElement | null>(null);
  * 解析失败时退回空控件，由校验错误提示作者纠正原文。
  */
 const getDateTimeParts = (dateText: string): SplitDateTime =>
-  splitDateTimeText(dateText) ?? { date: '', time: '', hasTime: false };
+  splitDateTimeText(dateText, { timeZone }) ?? { date: '', time: '', hasTime: false };
 
 /** 日期 + 可选时间 → `YYYY-MM-DD HH:mm`（站点时区字面量，不带偏移）。 */
 const buildDateTimeText = (dateText: string, timeText: string): string =>
@@ -109,8 +113,8 @@ const updateInlineTagsText = (nextTags: string) => {
 };
 
 const useCurrentDateTime = () => {
-  // 站点时区而非浏览器本地时区：作者在不同时区写作时写入的是同一个站点时刻。
-  const nextValue = formatSiteNowDateTimeText();
+  // 按条目生效时区取值（缺省站点时区）：与日期控件的解释口径保持一致。
+  const nextValue = formatSiteNowDateTimeText(new Date(), timeZone);
   currentDateTimeUndoValue = value.date;
   currentDateTimeAppliedValue = nextValue;
   updateValue('date', nextValue);

@@ -1,11 +1,9 @@
-import {
-  parseBlogDateInput,
-  parseBlogPublishedAtInput
-} from '../../utils/date-only';
+import { parseContentDateInput } from '../../utils/date-only';
 import {
   formatDateTimeFieldError,
   resolveDateTimeWriteText
 } from './datetime-field';
+import { resolveEntryTimeZoneField, resolveWrittenEntryTimeZone } from './date-field';
 import {
   BLOG_PUBLIC_SLUG_RE,
   RESERVED_BLOG_SLUGS,
@@ -37,6 +35,8 @@ export type AdminBlogFrontmatter = {
   date: string;
   publishedAt?: string;
   updatedAt?: string;
+  /** 条目时区覆盖（IANA）；缺省 / 等于站点时区时都不写该键。 */
+  timezone?: string;
   tags: string[];
   draft: boolean;
   slug?: string;
@@ -108,6 +108,7 @@ export const parseAdminBlogEditorInput = (
     series: getOptionalEditorString(input, 'series'),
     seriesName: getOptionalEditorString(input, 'seriesName'),
     seriesOrder: getOptionalEditorString(input, 'seriesOrder'),
+    timezone: getOptionalEditorString(input, 'timezone'),
     ogImage: getOptionalEditorString(input, 'ogImage'),
     ogImageAlt: getOptionalEditorString(input, 'ogImageAlt'),
     badge: getRequiredStringField(input, 'badge', issues)
@@ -271,12 +272,19 @@ export const buildBlogFrontmatterFromValues = (
   } = {}
 ): { frontmatter?: AdminBlogFrontmatter; issues: AdminContentValidationIssue[] } => {
   const issues: AdminContentValidationIssue[] = [];
+  // 条目时区先解析：日期 / 详细时间 / 更新日期的解释、校验与写回都必须用同一个时区。
+  const timezoneField = resolveEntryTimeZoneField(values.timezone);
+  if (timezoneField.error) {
+    issues.push(createIssue('timezone', timezoneField.error));
+  }
+  const timeZone = timezoneField.timeZone;
+
   const title = values.title.trim();
   if (!title) {
     issues.push(createIssue('title', 'title 不能为空'));
   }
 
-  const dateResult = parseBlogDateInput(values.date);
+  const dateResult = parseContentDateInput(values.date, { timeZone });
   if (!dateResult) {
     issues.push(createIssue('date', 'blog.date 必须是 YYYY-MM-DD 或带时区的 ISO 8601 日期时间'));
   }
@@ -284,21 +292,21 @@ export const buildBlogFrontmatterFromValues = (
   const explicitPublishedAt = values.publishedAt.trim();
   const hasExplicitPublishedAt = explicitPublishedAt.length > 0;
   const publishedAt = hasExplicitPublishedAt
-    ? parseBlogPublishedAtInput(explicitPublishedAt)
+    ? parseContentDateInput(explicitPublishedAt, { timeZone })
     : null;
 
   if (hasExplicitPublishedAt && !publishedAt) {
-    issues.push(createIssue('publishedAt', formatDateTimeFieldError('blog.publishedAt')));
+    issues.push(createIssue('publishedAt', formatDateTimeFieldError('blog.publishedAt', timeZone)));
   }
 
   const explicitUpdatedAt = values.updatedAt.trim();
   const hasExplicitUpdatedAt = explicitUpdatedAt.length > 0;
   const updatedAtResult = hasExplicitUpdatedAt
-    ? parseBlogDateInput(explicitUpdatedAt)
+    ? parseContentDateInput(explicitUpdatedAt, { timeZone })
     : null;
 
   if (hasExplicitUpdatedAt && !updatedAtResult) {
-    issues.push(createIssue('updatedAt', formatDateTimeFieldError('blog.updatedAt')));
+    issues.push(createIssue('updatedAt', formatDateTimeFieldError('blog.updatedAt', timeZone)));
   }
 
   const tags = parseTagsText(values.tagsText);
@@ -330,19 +338,27 @@ export const buildBlogFrontmatterFromValues = (
   const publishedAtText = hasExplicitPublishedAt
     ? explicitPublishedAt
     : preservedPublishedAt;
-  // updatedAt 保留时分：作者没改时间点就沿用原文（不改写 ISO/UTC 写法），改了才归一化成站点时区文本。
+  // updatedAt 保留时分：作者没改时间点就沿用原文（不改写 ISO/UTC 写法），
+  // 改了才归一化成条目时区文本；解释与比较始终用同一个 timeZone。
   const updatedAtText = hasExplicitUpdatedAt
-    ? resolveDateTimeWriteText({ nextText: explicitUpdatedAt, originalText: originalUpdatedAt })
+    ? resolveDateTimeWriteText({
+      nextText: explicitUpdatedAt,
+      originalText: originalUpdatedAt,
+      timeZone
+    })
     : preservedUpdatedAt;
   const date = dateResult.dateText;
   const finalUpdatedAtResult = updatedAtText
-    ? parseBlogDateInput(updatedAtText)
+    ? parseContentDateInput(updatedAtText, { timeZone })
     : null;
 
   if (finalUpdatedAtResult && finalUpdatedAtResult.date.valueOf() < dateResult.date.valueOf()) {
     issues.push(createIssue('updatedAt', '更新时间不能早于发布日期 blog.date'));
     return { issues };
   }
+
+  // 只有偏离站点时区才写 frontmatter：等于站点时区 / 留空都视为「跟随站点」，不产生该键。
+  const timezone = resolveWrittenEntryTimeZone(values.timezone);
 
   return {
     issues,
@@ -352,6 +368,7 @@ export const buildBlogFrontmatterFromValues = (
       date,
       ...(publishedAtText ? { publishedAt: publishedAtText } : {}),
       ...(updatedAtText ? { updatedAt: updatedAtText } : {}),
+      ...(timezone ? { timezone } : {}),
       tags,
       draft: values.draft === true,
 

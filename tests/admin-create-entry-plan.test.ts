@@ -95,6 +95,46 @@ describe('create entry plan for projects / devlog (ac-6)', () => {
     expect(plan.sourceText).toContain('date: 2026-11-27');
   });
 
+  it('projects 新建保留条目时区覆盖；等于站点时区 / 非法值分别不写与报错', async () => {
+    const base = {
+      title: '时区项目',
+      subtitle: '',
+      description: '',
+      type: '开源',
+      icon: '',
+      image: '',
+      slug: 'timezone-project',
+      date: '2026-11-27',
+      draft: false
+    };
+
+    const overridden = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-tz-project',
+      frontmatter: { ...base, timezone: 'America/New_York' }
+    });
+    expect(overridden.issues).toEqual([]);
+    expect(overridden.sourceText).toContain('timezone: America/New_York');
+
+    const sameAsSite = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-site-tz-project',
+      frontmatter: { ...base, timezone: 'Asia/Shanghai' }
+    });
+    expect(sameAsSite.issues).toEqual([]);
+    expect(sameAsSite.sourceText).not.toContain('timezone:');
+
+    const invalid = await buildAdminContentCreatePlan({
+      collection: 'projects',
+      entryId: '2026-11-27-bad-tz-project',
+      frontmatter: { ...base, timezone: 'Mars/Olympus' }
+    });
+    expect(invalid.issues).toEqual([
+      expect.objectContaining({ path: 'timezone' })
+    ]);
+    expect(invalid.sourceText).toBe('');
+  });
+
   it('devlog 必须选项目；落盘 project + projectSlug，目录是 <projectSlug>/', async () => {
     const plan = await buildAdminContentCreatePlan({
       collection: 'devlog',

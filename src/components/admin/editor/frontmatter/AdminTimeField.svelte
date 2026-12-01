@@ -25,6 +25,8 @@ type Props = {
   describedBy?: string;
   /** 外部标签（`<span class="admin-field__label" id=…>`）的 id：用 aria-labelledby 代替 `<label for>`。 */
   labelledBy?: string;
+  /** 条目时区（IANA）；空串 = 跟随站点时区。「现在」快捷项按它取时刻。 */
+  timeZone?: string;
   /** 时间变化后的回调（父组件据此重组成完整时间文本）。 */
   onChange?: (next: string) => void;
   onDirty?: () => void;
@@ -37,6 +39,7 @@ let {
   invalid = false,
   describedBy,
   labelledBy,
+  timeZone = '',
   onChange = () => {},
   onDirty
 }: Props = $props();
@@ -99,7 +102,7 @@ const applyQuickAction = (action: 'today' | 'now' | 'clear') => {
     invalidText = false;
     commit('');
   } else {
-    const now = getSiteNowTimeText();
+    const now = getSiteNowTimeText(new Date(), timeZone || undefined);
     text = now;
     invalidText = false;
     commit(now);

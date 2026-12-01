@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroImage from '../components/HeroImage.astro';
 import EntryListItem from '../components/EntryListItem.astro';
+import { getEntryTimezone } from '../lib/entry-timezone';
 import '../styles/home.css';
 import homeCriticalCss from '../styles/home-critical.css?raw';
 import {
@@ -112,6 +113,7 @@ const homeHeadCriticalCss = [homeCriticalFontTokens, homeCriticalCss].join('\n')
           title={item.entry.data.title}
           badge={item.entry.data.badge}
           dateGranularity={item.entry.data.dateGranularity ?? articleMeta.dateGranularity}
+          timeZone={getEntryTimezone(item.entry)}
           date={item.entry.data.date}
           dateText={item.entry.data.dateText}
           dateHasTime={item.entry.data.dateHasTime}

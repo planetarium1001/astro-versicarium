@@ -63,6 +63,7 @@ import {
 } from '../shared/frontmatter-panel-state';
 import type { BlogEditorShellProps } from './editor-shell-props';
 import { formatSiteNowDateTimeText, formatSiteTodayDateText } from '../../../../lib/admin-console/datetime-field';
+import { resolveEntryTimeZone } from '../../../../lib/admin-console/date-field';
 import type { AdminContentDialogOptions } from '../../../../lib/admin-console/content-series-options';
 import {
   derivePublishState,
@@ -276,13 +277,17 @@ const resolvedPublicHref = $derived(
       versionGroup: typeof valuesRecord.versionGroup === 'string' ? valuesRecord.versionGroup : ''
     })
 );
+/** 条目时区（缺省站点时区）：发布检查的「今天」与「此刻」都按它算。 */
+const entryTimeZone = $derived(resolveEntryTimeZone(
+  typeof valuesRecord.timezone === 'string' ? valuesRecord.timezone : ''
+));
 const publishChecklist = $derived(evaluatePublishChecklist({
   collection: publishableCollection,
   values: valuesRecord,
-  today: formatSiteTodayDateText()
+  today: formatSiteTodayDateText(undefined, entryTimeZone)
 }));
-/** 站点时区的「此刻」文本：只在动作发生时取，避免长会话里 derived 缓存出旧值。 */
-const getNowText = (): string => formatSiteNowDateTimeText();
+/** 条目时区的「此刻」文本：只在动作发生时取，避免长会话里 derived 缓存出旧值。 */
+const getNowText = (): string => formatSiteNowDateTimeText(undefined, entryTimeZone);
 const conflictBlocking = $derived(shouldBlockContentWrite(state.conflict));
 const anyDialogOpen = $derived(
   frontmatterPanelOpen || state.publishDialogOpen || state.conflictDialogOpen || state.imageInsertOpen || state.galleryInsertOpen

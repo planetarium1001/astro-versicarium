@@ -1,7 +1,8 @@
 import { visit } from 'unist-util-visit';
 
 const CALLOUT_TYPES = new Set(['note', 'tip', 'info', 'warning']);
-const NON_CALLOUT_DIRECTIVES = new Set(['friend', 'faq']);
+// center 由 remark-center-directive 接管；其余未知容器指令仍按 note 提示块处理。
+const NON_CALLOUT_DIRECTIVES = new Set(['friend', 'faq', 'center']);
 
 const getText = (node) => {
   if (!node) return '';

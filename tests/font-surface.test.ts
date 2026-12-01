@@ -118,11 +118,34 @@ describe('font/content-display：content 的 display 语义字符提取', () => 
     for (const ch of first) expect(ch.trim()).not.toBe('');
   });
 
-  it('真实 content 目录：提取到 6 篇 draft 示例标题里的 display 缺字', async () => {
+  it('真实 content 目录：标题与草稿示例用到的 display 字符都进入集合', async () => {
+    const { readFile } = await import('node:fs/promises');
     const { chars } = await collectContentDisplayChars({ root: ROOT });
     expect(chars.length).toBeGreaterThan(0);
     expectSortedUnique(chars);
-    for (const ch of '徽组边演修订稿验序移视图拖拽顺') expect(chars).toContain(ch);
+
+    // 直接读真实内容，取标题与小标题用字：内容整体替换后该断言仍然成立，
+    // 能抓住「draft / 新条目标题没进 display 提取」这类回归，而不锁死某一批旧文案。
+    const intro = await readFile(
+      path.join(ROOT, 'content/blog/2026-12-01-theme-introduction/index.md'),
+      'utf8'
+    );
+    const draft = await readFile(
+      path.join(ROOT, 'content/blog/2026-12-08-draft-sample/index.md'),
+      'utf8'
+    );
+    const headings = intro
+      .split('\n')
+      .filter((line) => line.startsWith('## '))
+      .map((line) => line.slice(3).replace(/[`*_]/g, ''));
+    const draftTitle = /^title:\s*(.+)$/mu.exec(draft)?.[1]?.trim() ?? '';
+    expect(headings.length).toBeGreaterThan(0);
+    expect(draftTitle.length).toBeGreaterThan(0);
+    for (const ch of `${headings.join('')}${draftTitle}`) {
+      if (!ch.trim()) continue;
+      expect(chars, `content 标题用字未进入 display 集合：${ch}`).toContain(ch);
+    }
+
     // 代码围栏里的示例字符不应混入（写作与内容结构正文的 frontmatter 示例）。
     expect(chars).not.toContain('`');
     expect(chars).not.toContain('#');

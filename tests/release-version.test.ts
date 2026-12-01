@@ -24,8 +24,7 @@ const writeProject = (root: string, version: string, override: Partial<Record<st
       `| 最新变更记录 | \`[${version}] - 2026-12-01\` | \`CHANGELOG.md\` |`,
       ''
     ].join('\n'),
-    'content/projects/versicarium/index.md': `---\nversionLabel: "${version}"\n---\n`,
-    'content/blog/2026-10-22-theme-introduction/index.md': `---\nversionLabel: ${version}\n---\n`
+    'content/projects/versicarium/index.md': `---\nversionLabel: "${version}"\n---\n`
   };
   for (const [relative, content] of Object.entries({ ...files, ...override })) {
     if (content === null || content === undefined) continue;
@@ -78,7 +77,7 @@ describe('check-release-version', () => {
 
   it('content 版本标签漂移会失败', () => {
     const root = tempProject('1.2.3', {
-      'content/blog/2026-10-22-theme-introduction/index.md': '---\nversionLabel: 1.2.2\n---\n'
+      'content/projects/versicarium/index.md': '---\nversionLabel: "1.2.2"\n---\n'
     });
     const result = checkReleaseVersion(root);
     expect(result.ok).toBe(false);

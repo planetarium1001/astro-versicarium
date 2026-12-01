@@ -69,6 +69,7 @@ import ArticleInfoDialog from '../frontmatter/ArticleInfoDialog.svelte';
 import EditorFooterActions from '../shared/EditorFooterActions.svelte';
 import EditorTopControls from '../shared/EditorTopControls.svelte';
 import EditorWorkspace from '../shared/EditorWorkspace.svelte';
+import { getSiteTimezone } from '../../../../utils/site-timezone';
 import BitsImageRowsEditor from './BitsImageRowsEditor.svelte';
 import BitsPublishStrip from './BitsPublishStrip.svelte';
 import BitsPreviewPane from './BitsPreviewPane.svelte';
@@ -629,6 +630,7 @@ onMount(() => {
         bind:value={frontmatter}
         issues={state.issues}
         disabled={editorBusy}
+        timeZone={frontmatter.timezone?.trim() || getSiteTimezone()}
         onDirty={markDirty}
       />
 

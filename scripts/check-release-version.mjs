@@ -10,8 +10,7 @@
  * - .release-please-manifest.json `"."`
  * - CHANGELOG.md 最新版本段标题 `## [<version>] - YYYY-MM-DD`
  * - docs/agents/facts.md 的「主题版本 / 版本清单 / 最新变更记录」三行
- * - content/projects/versicarium/index.md 与 content/blog/2026-10-22-theme-introduction/index.md
- *   的 `versionLabel`
+ * - content/projects/versicarium/index.md 的 `versionLabel`（0.2.6 起示例内容是单版本，文章侧不再有版本标签事实源）
  *
  * 用法：`node scripts/check-release-version.mjs`；失败时逐条打印问题并以 1 退出。
  * 测试见 `tests/release-version.test.ts`（用临时目录构造不一致样例）。
@@ -89,10 +88,8 @@ export const checkReleaseVersion = (root = DEFAULT_ROOT) => {
     expect('docs/agents/facts.md 最新变更日期', headings[0].date, factsChangelog[2], (value) => value);
   }
 
-  for (const relative of [
-    'content/projects/versicarium/index.md',
-    'content/blog/2026-10-22-theme-introduction/index.md'
-  ]) {
+  {
+    const relative = 'content/projects/versicarium/index.md';
     const text = read(root, relative);
     const label = text.match(/^versionLabel:\s*"?([^"\n]+)"?\s*$/mu)?.[1]?.trim() ?? '';
     expect(`${relative} 的 versionLabel`, version, label, (value) => value);

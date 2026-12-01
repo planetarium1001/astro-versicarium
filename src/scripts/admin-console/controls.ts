@@ -54,6 +54,12 @@ export type AdminThemeControls = RequiredElements<{
   inputSiteDescription: HTMLTextAreaElement | null;
   inputSiteDefaultLocale: HTMLInputElement | null;
   inputSiteTimezone: HTMLInputElement | null;
+  /* 站点时区选择器：datalist 候选、来源徽标、实时预览与说明文案（值由 form-codec 同步）。 */
+  inputSiteTimezoneOptions: HTMLDataListElement | null;
+  siteTimezoneFieldEl: HTMLElement | null;
+  siteTimezoneSourceEl: HTMLElement | null;
+  siteTimezonePreviewEl: HTMLElement | null;
+  siteTimezoneHintEl: HTMLElement | null;
   inputSiteTitleMaxPercent: HTMLInputElement | null;
   inputSitePageGapPx: HTMLInputElement | null;
   inputSiteRailOffsetPx: HTMLInputElement | null;
@@ -164,6 +170,9 @@ export const ADMIN_THEME_CONTROL_IDS = {
   socialCustomTemplate: 'site-social-custom-row-template', inputSiteTitle: 'site-title',
   inputShellTitleNarrow: 'shell-title-narrow', inputSiteDescription: 'site-description',
   inputSiteDefaultLocale: 'site-default-locale', inputSiteTimezone: 'site-timezone',
+  inputSiteTimezoneOptions: 'site-timezone-options', siteTimezoneFieldEl: 'site-timezone-field',
+  siteTimezoneSourceEl: 'site-timezone-source', siteTimezonePreviewEl: 'site-timezone-preview',
+  siteTimezoneHintEl: 'site-timezone-hint',
   inputSiteTitleMaxPercent: 'site-title-max-percent', inputSitePageGapPx: 'site-page-gap-px',
   inputSiteRailOffsetPx: 'site-rail-offset-px', inputPageListRssEnabled: 'page-list-rss-enabled',
   inputPageListRssBlog: 'page-list-rss-blog', inputPageListRssBits: 'page-list-rss-bits',
@@ -259,6 +268,11 @@ export const queryAdminThemeControls = (): AdminThemeControls | null => {
     inputSiteDescription: byId<HTMLTextAreaElement>(ADMIN_THEME_CONTROL_IDS.inputSiteDescription),
     inputSiteDefaultLocale: byId<HTMLInputElement>(ADMIN_THEME_CONTROL_IDS.inputSiteDefaultLocale),
     inputSiteTimezone: byId<HTMLInputElement>(ADMIN_THEME_CONTROL_IDS.inputSiteTimezone),
+    inputSiteTimezoneOptions: byId<HTMLDataListElement>(ADMIN_THEME_CONTROL_IDS.inputSiteTimezoneOptions),
+    siteTimezoneFieldEl: byId<HTMLElement>(ADMIN_THEME_CONTROL_IDS.siteTimezoneFieldEl),
+    siteTimezoneSourceEl: byId<HTMLElement>(ADMIN_THEME_CONTROL_IDS.siteTimezoneSourceEl),
+    siteTimezonePreviewEl: byId<HTMLElement>(ADMIN_THEME_CONTROL_IDS.siteTimezonePreviewEl),
+    siteTimezoneHintEl: byId<HTMLElement>(ADMIN_THEME_CONTROL_IDS.siteTimezoneHintEl),
     inputSiteTitleMaxPercent: byId<HTMLInputElement>(ADMIN_THEME_CONTROL_IDS.inputSiteTitleMaxPercent),
     inputSitePageGapPx: byId<HTMLInputElement>(ADMIN_THEME_CONTROL_IDS.inputSitePageGapPx),
     inputSiteRailOffsetPx: byId<HTMLInputElement>(ADMIN_THEME_CONTROL_IDS.inputSiteRailOffsetPx),

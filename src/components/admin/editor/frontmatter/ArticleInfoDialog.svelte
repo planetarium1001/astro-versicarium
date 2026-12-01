@@ -13,6 +13,7 @@ import type {
   AdminProjectOption,
   AdminVersionGroupOption
 } from '../../../../lib/admin-console/content-series-options';
+import { getEntryTimezoneInfo } from '../../../../lib/admin-console/date-field';
 import { createModalDialogFocusController } from '../../../../scripts/admin-console/modal-dialog-focus';
 import { bindModalBackgroundInert } from '../../../../scripts/admin-console/modal-background-inert';
 import { bindModalScrollLock } from '../../../../scripts/admin-console/modal-scroll-binding';
@@ -110,6 +111,16 @@ const closeLabel = $derived(`关闭${dialogTitle}`);
 const loadingText = $derived(`正在加载${dialogTitle}`);
 const issueFocusKey = $derived(issues.map((issue) => `${issue.path}:${issue.message}`).join('\n'));
 let focusedIssueKey = '';
+
+/**
+ * 源信息卡片里的生效时区：条目时区覆盖优先，缺省跟随站点时区。
+ * 选择器在「时间」组里切换时，这个徽标跟着 value 一起更新（与日期控件的回显同一口径）。
+ */
+const rawEntryTimeZone = $derived.by(() => {
+  const record = value as unknown as Record<string, unknown>;
+  return typeof record.timezone === 'string' ? record.timezone : '';
+});
+const entryTimeZoneInfo = $derived(getEntryTimezoneInfo(rawEntryTimeZone));
 
 /** 只有带 `draft` 字段的集合才渲染页脚状态控件（about 没有草稿态）。 */
 type DraftStateValues = { draft?: boolean };
@@ -242,6 +253,14 @@ $effect(() => {
               <code class="admin-editor-frontmatter-popover__source-path" title={relativePath}>{relativePath}</code>
             {/if}
           </div>
+          {#if collection !== 'about'}
+            <span
+              class="admin-badge admin-editor-frontmatter-popover__entry-timezone"
+              data-tone="neutral"
+              data-admin-entry-timezone={entryTimeZoneInfo.timeZoneLabel}
+              title="这条内容的日期按这个时区解释与回显"
+            >{entryTimeZoneInfo.badgeText}</span>
+          {/if}
         </div>
         <button
           bind:this={closeButtonEl}

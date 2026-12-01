@@ -67,7 +67,7 @@
 | `onArticleMeta` | 文章页元信息行显示 | `true` |
 | `onIndexPages` | 列表页页脚显示 | `true` |
 
-- 默认值在 `src/lib/theme-settings.ts` 的 `DEFAULT_UI.viewStats`。
+- 默认值在 `src/lib/settings/defaults.ts` 的 `DEFAULT_UI.viewStats`（`src/lib/theme-settings.ts` 只是读取门面，不导出该常量）。
 - 字段说明与后台操作见[主题设置](../settings.md#浏览数据)。
 
 ## 数字格式

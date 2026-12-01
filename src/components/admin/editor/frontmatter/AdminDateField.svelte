@@ -29,6 +29,8 @@ type Props = {
   describedBy?: string;
   /** 外部标签（`<span class="admin-field__label" id=…>`）的 id：用 aria-labelledby 代替 `<label for>`。 */
   labelledBy?: string;
+  /** 条目时区（IANA）；空串 = 跟随站点时区。决定「今天」高亮与快捷项落在哪一天。 */
+  timeZone?: string;
   placeholder?: string;
   /** 选中 / 清空后的回调（父组件据此重组成完整时间文本）。 */
   onChange?: (next: string) => void;
@@ -42,6 +44,7 @@ let {
   invalid = false,
   describedBy,
   labelledBy,
+  timeZone = '',
   placeholder = '选择日期',
   onChange = () => {},
   onDirty
@@ -62,11 +65,13 @@ const POPOVER_MIN_WIDTH = 268;
 let keyboard = $state<DateFieldKeyboardState>(createDateFieldKeyboardState({ open: false }));
 
 const popoverId = $derived(`${id}-popover`);
+/** 「今天」按条目时区算：空串显式交回 getSiteTimezone 的默认口径。 */
+const getTodayText = (): string => getTodayDateText(new Date(), timeZone || undefined);
 const grid = $derived(buildDateFieldMonthGrid({
   year: keyboard.viewYear,
   month: keyboard.viewMonth,
   selectedDate: value,
-  todayDate: getTodayDateText()
+  todayDate: getTodayText()
 }));
 const weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'] as const;
 
@@ -100,7 +105,7 @@ const measurePopoverHeight = () => {
 
 const openPopover = () => {
   if (disabled) return;
-  keyboard = createDateFieldKeyboardState({ selectedDate: value, open: true });
+  keyboard = createDateFieldKeyboardState({ selectedDate: value, open: true, todayDate: getTodayText() });
   open = true;
   // 先按估计高度放好（不会闪到 0,0），渲染后再用实测高度校准。
   applyPopoverPlacement();
@@ -148,7 +153,7 @@ const selectDay = (dateText: string) => {
 
 const shiftMonth = (delta: number) => {
   // 保住「日」：31 日换到 2 月时收敛到月末（与键盘 PgUp/PgDn 同一规则）。
-  const focusDate = addDateFieldMonths(keyboard.focusDate || getTodayDateText(), delta);
+  const focusDate = addDateFieldMonths(keyboard.focusDate || getTodayText(), delta);
   const parts = parseDateFieldText(focusDate);
   keyboard = {
     ...keyboard,
@@ -171,7 +176,7 @@ const applyQuickAction = (action: 'today' | 'now' | 'clear') => {
     commit('');
     return;
   }
-  commit(getTodayDateText());
+  commit(getTodayText());
 };
 
 const handleFocusOut = (event: FocusEvent) => {

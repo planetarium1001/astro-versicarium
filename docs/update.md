@@ -16,6 +16,7 @@
 - 站点自有路径里的文件保持原样，报告里列为已跳过。
 - 主题新增的默认设置不会覆盖你的设置文件。
 - 主题新增的页面与组件会随更新写入；自己新增的文件不受影响。
+- 文档 `docs/` 由主题提供，会随更新写入；站点自己的说明写在 `README.md` 或单独文件里。
 
 ## 站点自有路径
 
@@ -24,7 +25,7 @@
 - 内容：`content/`
 - 设置：`src/data/settings/` 下的五个设置文件
 - 图片与头像：`public/images/`、`public/author/`
-- 字体：`public/fonts/`，以及引用这些分片的生成字体样式表（`src/styles/fonts*.generated.css`）
+- 字体：`public/fonts/`，以及引用这些分片的生成字体样式表（`src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css`）
 - 工具清单与生成记录：`tools/`
 - 测试快照：`tests/fixtures/`
 - `README.md`
@@ -37,17 +38,17 @@
 
 ## 更新前确认
 
-- 用 git 提交或暂存当前改动；工作区不干净时命令直接拒绝执行。
+- 用 git 提交或暂存当前改动；工作区不干净时命令直接拒绝执行，`--check` 也一样。
 - 确认能访问主题仓库，命令会拉取它的最新提交。
 - 记下自己改过的主题文件，冲突时优先保留自己的改动。
-- 先了解主题这一版改了什么，确认影响范围。
+- 先读主题这一版的 `CHANGELOG.md`，确认影响范围。
 
 ## 执行步骤
 
 ```bash
 npm run theme:update -- --check   # 只列清单，不写文件
 npm run theme:update              # 拉取主题最新提交，按文件合并
-npm run verify                    # 合并后完整校验
+SITE_URL=<SITE-URL> npm run verify # 合并后完整校验
 ```
 
 - `--check` 只输出报告，不写工作树与 `theme.json`。
@@ -67,9 +68,13 @@ npm run verify                    # 合并后完整校验
 
 ## 更新后确认
 
-- `npm run verify` 通过，页面记录有变化时一起提交。
+- `npm run verify` 通过，`tests/fixtures/` 的页面快照有变化时一起提交。
 - 打开首页与文章页，确认样式、图片、字体正常。
 - 抽查一处自己改过的主题文件，确认定制还在。
-- 更新不需要改设置文件，也不需要重新写内容。
+- 更新不需要改设置文件，也不需要重写内容；主题新增的设置字段有默认值，按需在后台调整。
 
-合并规则、站点自有路径的完整清单与失败行为见[开发文档 · 来源与主题同步](developers/provenance.md)。
+## 主题版本
+
+- 当前主题版本是 `0.2.6`（`package.json` 的 `version`），`CHANGELOG.md` 记录每个版本的行为变化，更新前先读最新一段。
+- `theme.json` 只有三个字段：`repository`（主题仓库地址）、`branch`（跟踪分支）、`commit`（基准提交）。合并以三者为准，手工改这几个字段会让你对到别的提交上。
+- 主题发版说明见[开发文档 · 发版](developers/release.md)；合并规则、站点自有路径的完整清单与失败行为见[开发文档 · 来源与主题同步](developers/provenance.md)。

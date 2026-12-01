@@ -25,6 +25,14 @@ $$
 x^2 + y^2 = z^2
 $$
 
+## Center
+
+:::center
+
+居中块的 smoke fixture 内容。
+
+:::
+
 ## Figure
 
 <figure class="figure figure--md figure--left">

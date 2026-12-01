@@ -211,6 +211,32 @@
   min-width: 0;
 }
 
+/* 条目时区：搜索框（datalist）+ 生效偏移徽标同一行；窄屏允许徽标换到下一行。 */
+.admin-editor-frontmatter__timezone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-editor-frontmatter__timezone .admin-field__control {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.admin-editor-frontmatter__timezone-offset {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 信息弹窗头部：源文件路径旁的只读生效时区徽标（切换时间组选择器时随之更新）。 */
+.admin-editor-frontmatter-popover__entry-timezone {
+  flex: 0 0 auto;
+  align-self: center;
+  white-space: nowrap;
+}
+
 .admin-editor-frontmatter__label-row {
   position: relative;
   display: flex;
@@ -599,6 +625,10 @@
 @media (max-width: 560px) {
   .admin-editor-frontmatter__datetime-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-editor-frontmatter-popover__title-wrap {
+    flex-wrap: wrap;
   }
 
   .admin-editor-frontmatter-popover__actions--locked {

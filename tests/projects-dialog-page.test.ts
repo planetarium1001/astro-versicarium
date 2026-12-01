@@ -32,6 +32,58 @@ const versionTriggers = (dialog: HTMLDialogElement) =>
     )
   );
 
+/** 0.2.6 起示例内容「清空重来」为单版本项目；这里按真实 SSR 标记合成一份历史版本，
+ *  让版本切换交互仍有真实 DOM 覆盖，同时不要求示例内容保留版本演示。 */
+const ensureMultiVersionProject = (): void => {
+  for (const card of document.querySelectorAll<HTMLElement>(
+    `[data-project-card] [data-project-dialog^="${DIALOG_PREFIX}"]`
+  )) {
+    const anchor = anchorOf(card);
+    const dialog = dialogOf(anchor);
+    if (!dialog) continue;
+
+    const historyTrigger = versionTriggers(dialog).find(
+      (trigger) => anchorOf(trigger) !== anchor
+    );
+    if (historyTrigger) return;
+
+    const list = dialog.querySelector<HTMLOListElement>('.project-versions__list');
+    const content = dialog.querySelector<HTMLElement>('.project-dialog__content');
+    if (!list || !content) continue;
+
+    const historyAnchor = `${anchor}-history-fixture`;
+    const versionRow = document.createElement('li');
+    versionRow.className = 'project-version';
+    versionRow.innerHTML = `
+      <div class="project-version__head">
+        <button class="project-version__main" type="button" data-project-open
+          data-project-dialog="${DIALOG_PREFIX}${historyAnchor}" aria-label="查看 0.2.5 版本">
+          <span class="project-version__label">0.2.5</span>
+        </button>
+        <span class="project-version__meta"><time datetime="2026-11-30">2026-11-30</time></span>
+      </div>`;
+    list.appendChild(versionRow);
+
+    const historyDialog = dialog.cloneNode(true) as HTMLDialogElement;
+    historyDialog.id = `${DIALOG_PREFIX}${historyAnchor}`;
+    historyDialog.setAttribute('data-project-anchor', historyAnchor);
+    historyDialog.setAttribute('data-project-latest-anchor', anchor);
+    historyDialog.removeAttribute('open');
+    const historyContent = historyDialog.querySelector<HTMLElement>('.project-dialog__content');
+    if (historyContent) {
+      const notice = document.createElement('p');
+      notice.className = 'project-version-notice';
+      notice.innerHTML = `历史版本 · <a class="project-version-notice__link" href="#"
+        data-project-open data-project-dialog="${DIALOG_PREFIX}${anchor}">查看最新版</a>`;
+      historyContent.prepend(notice);
+    }
+    dialog.after(historyDialog);
+    return;
+  }
+
+  throw new Error('fixture 里没有可用于合成历史版本的项目卡片');
+};
+
 const cardFor = (anchor: string) =>
   document.querySelector<HTMLElement>(
     `[data-project-card] [data-project-dialog="${DIALOG_PREFIX}${anchor}"]`
@@ -83,6 +135,7 @@ beforeEach(async () => {
   });
   window.history.replaceState(null, '', '/projects/');
   await renderFixturePage('projects-page.dev.html');
+  ensureMultiVersionProject();
   vi.resetModules();
   await import('../src/scripts/projects-dialog');
 });

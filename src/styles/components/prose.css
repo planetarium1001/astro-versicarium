@@ -47,6 +47,48 @@
   margin: 12px 0;
 }
 
+/**
+ * `:::center` 容器（remark-center-directive 产出 div.md-center）。
+ * 只做对齐与间距：颜色、字号、窄屏档位都继承正文，深色与窄屏下同一套规则。
+ */
+.prose .md-center {
+  margin: 12px 0;
+  text-align: center;
+}
+
+.prose .md-center > :first-child {
+  margin-block-start: 0;
+}
+
+.prose .md-center > :last-child {
+  margin-block-end: 0;
+}
+
+.prose .md-center :is(img, picture) {
+  display: block;
+  margin-inline: auto;
+}
+
+/* 列表保持文字左对齐，整体作为块居中，避免项目符号散在中间。 */
+.prose .md-center :is(ul, ol):not(.gallery) {
+  display: inline-block;
+  text-align: left;
+}
+
+/* 空块提示：没有内容的 :::center 渲染成可读提示，而不是一个空 div。 */
+.prose .md-center--empty {
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+.prose .md-center__hint {
+  margin: 0;
+  opacity: 0.72;
+}
+
 .prose blockquote {
   margin: 1.2rem 0;
   padding: 0.75rem var(--quote-pad);

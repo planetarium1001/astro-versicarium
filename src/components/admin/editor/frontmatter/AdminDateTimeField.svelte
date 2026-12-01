@@ -5,17 +5,17 @@ import {
   getDateTimeInputErrorMessage,
   splitDateTimeText
 } from '../../../../lib/admin-console/datetime-field';
-import { getDateFieldTimezoneInfo } from '../../../../lib/admin-console/date-field';
+import { getEntryTimezoneInfo } from '../../../../lib/admin-console/date-field';
 import AdminDateField from './AdminDateField.svelte';
 import AdminTimeField from './AdminTimeField.svelte';
 
 /**
  * 后台日期时间字段：自建日期 + 时间控件（不再渲染原生 `<input type="date|time">`），
- * 时区固定站点时区并显式标注。
+ * 按条目时区（缺省站点时区）解释与回显，并显式标注生效时区与偏移。
  *
  * 为什么保留「精确编辑」：历史内容里有 `2026-11-09T03:44:53Z` 这类机器写法，
  * 直接把原文塞进控件会让作者看不见它；这里让原文当唯一事实来源，
- * 控件只负责按站点时区展示，作者真的改动控件时才写回 `YYYY-MM-DD HH:mm` 文本。
+ * 控件只负责按条目时区展示，作者真的改动控件时才写回 `YYYY-MM-DD HH:mm` 文本。
  */
 type Props = {
   /** 日期控件 id，同时派生时间控件与提示的 id。 */
@@ -33,6 +33,8 @@ type Props = {
    * 被标注控件，而这一行的标签在控件上方 29px，「悬停标签点亮控件」就是那么来的。
    */
   labelledBy?: string | undefined;
+  /** 条目时区（IANA）；空串 = 跟随站点时区。解释、回显与快捷项都用它。 */
+  timeZone?: string | undefined;
   onDirty?: (() => void) | undefined;
 };
 
@@ -44,13 +46,15 @@ let {
   invalid = false,
   ariaDescribedby,
   labelledBy,
+  timeZone = '',
   onDirty
 }: Props = $props();
 
-const timezone = getDateFieldTimezoneInfo();
+const timezone = $derived(getEntryTimezoneInfo(timeZone));
+const effectiveTimeZone = $derived(timezone.timeZoneLabel);
 
-const split = $derived(splitDateTimeText(value));
-const description = $derived(describeInstant(value));
+const split = $derived(splitDateTimeText(value, { timeZone: effectiveTimeZone }));
+const description = $derived(describeInstant(value, { timeZone: effectiveTimeZone }));
 // 字段为空时没有可解析的偏移，退回到「此刻」的站点时区偏移，徽标始终能显示 +08:00 这类信息。
 const offsetText = $derived(description?.offsetText ?? timezone.offsetText);
 const utcHintText = $derived(
@@ -95,11 +99,11 @@ const handleDateChange = (nextDate: string) => {
     commitValue('');
     return;
   }
-  commitValue(composeDateTimeText(nextDate, splitDateTimeText(value)?.time ?? ''));
+  commitValue(composeDateTimeText(nextDate, splitDateTimeText(value, { timeZone: effectiveTimeZone })?.time ?? ''));
 };
 
 const handleTimeChange = (nextTime: string) => {
-  const dateText = splitDateTimeText(value)?.date ?? '';
+  const dateText = splitDateTimeText(value, { timeZone: effectiveTimeZone })?.date ?? '';
   if (!dateText) return;
   commitValue(composeDateTimeText(dateText, nextTime));
 };
@@ -111,9 +115,9 @@ const commitExactText = () => {
     commitValue('');
     return;
   }
-  if (!splitDateTimeText(trimmed)) {
+  if (!splitDateTimeText(trimmed, { timeZone: effectiveTimeZone })) {
     // 解析失败不写回：保留上一个有效值，并明确告诉作者这行没有生效。
-    exactError = `未写入：${getDateTimeInputErrorMessage()}`;
+    exactError = `未写入：${getDateTimeInputErrorMessage(effectiveTimeZone)}`;
     return;
   }
   exactError = '';
@@ -132,6 +136,7 @@ const commitExactText = () => {
       describedBy={ariaDescribedby}
       labelledBy={dateLabelledBy}
       placeholder="选择日期"
+      timeZone={effectiveTimeZone}
       onDirty={onDirty}
       onChange={handleDateChange}
     />
@@ -146,13 +151,14 @@ const commitExactText = () => {
       {invalid}
       describedBy={ariaDescribedby}
       labelledBy={timeLabelId}
+      timeZone={effectiveTimeZone}
       onDirty={onDirty}
       onChange={handleTimeChange}
     />
   </div>
 </div>
 
-<span class="admin-badge" data-tone="neutral" title="时间按站点时区解释与写入">
+<span class="admin-badge" data-tone="neutral" title="日期按这个条目时区解释与回显">
   时区 {timezone.timeZoneLabel} UTC{offsetText}
 </span>
 

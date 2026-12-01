@@ -2,13 +2,13 @@
 
 ## 范围
 
-本篇覆盖：环境准备、获取主题、安装依赖、首次运行、后台入口、目录结构、常用命令与首次构建。前置：Node.js 22.12.0+ 与 npm。
+本篇覆盖：环境准备、获取主题、安装依赖、首次运行、后台入口、目录结构、常用命令与首次构建。前置：Node.js 22.12.0 或更高版本与 npm。
 
 ## 准备环境
 
-- Node.js 22.12.0 或更高版本（`package.json` 的 `engines.node`）。仓库没有 `.npmrc`、也没开 `engine-strict`，所以版本不达标时 `npm install` 只打印 `EBADENGINE` 警告并**照常装完**；真正被拒的是 `npm run dev` / `npm run build`：Astro 自己的启动检查会打印「Node.js vX is not supported by Astro!」并以非 0 退出。
-- `.nvmrc` 是 `24.22.1`，用 nvm 时 `nvm use` 即可；工作流也优先读它。
-- npm 随 Node.js 安装，不需要单独准备；依赖由 `package-lock.json` 锁定。
+- Node.js 22.12.0 或更高版本（`package.json` 的 `engines.node`）。仓库没有 `.npmrc`，也没开 `engine-strict`，所以版本不达标时 `npm install` 只打印 `EBADENGINE` 警告并照常装完；真正被拒的是 `npm run dev` 与 `npm run build`：Astro 自己的启动检查会打印「Node.js vX is not supported by Astro!」并以非 0 退出。
+- `.nvmrc` 是 `24.22.1`，用 nvm 时 `nvm use` 即可；仓库里的工作流也优先读它。
+- npm 随 Node.js 安装，不需要单独准备；依赖版本由 `package-lock.json` 锁定。
 - 首次安装依赖需要联网；日常开发、构建与测试不依赖外网。
 
 ## 获取主题
@@ -39,7 +39,7 @@ git clone --depth 1 --branch main --single-branch \
 cd my-site
 ```
 
-`--depth 1` 只取最新一次提交。要把仓库托管到自己的远程地址时，先删掉模板自带的提交历史与两个发布工作流，再重新初始化：
+`--depth 1` 只取最新一次提交。要把仓库托管到自己的远程地址时，先删掉模板自带的提交历史与两个发版工作流，再重新初始化：
 
 ```bash
 rm -rf .git .github/workflows/release-please.yml .github/workflows/release.yml
@@ -64,6 +64,7 @@ npm run dev
 - 首次启动会先跑 `predev` 的 `scripts/favicon.mjs` 生成站点图标，多等几秒。
 - 后台入口是 `http://localhost:4321/admin/`，只在开发环境可写；构建出来的线上站点只读。
 - 端口被占用时换端口：`npm run dev -- --port 4322`。
+- Vite 缓存出现异常时用 `npm run dev:clean`，它会先清缓存再启动。
 
 ## 目录结构
 
@@ -79,6 +80,7 @@ npm run dev
 - `scripts/`：检查、字体、内容与主题同步脚本
 - `tools/`：字符集基线、字体清单与生成标记
 - `docs/`：使用文档、开发文档、Agent 文档与截图
+- `tests/`：Vitest 用例与页面快照
 
 写内容只改 `content/`，改外观只改 `src/data/settings/`，两者都不需要动主题代码。
 
@@ -89,17 +91,26 @@ npm run dev
 | `npm run dev` | 启动开发服务器与本地后台 |
 | `npm run build` | 构建静态产物到 `dist/` |
 | `npm run preview` | 预览上一次构建的产物 |
-| `npm run check` | 类型检查与全部源码守卫 |
+| `npm run check` | `astro check` 与 15 个源码守卫 |
 | `npm test` | 运行 Vitest 用例，不构建 |
-| `npm run verify` | 完整校验：检查、构建、字体覆盖、测试与产物守卫 |
-| `npm run new:bit` | 生成一条动态草稿 |
+| `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
+| `npm run new:bit` | 按站点时区生成一条动态草稿 |
 | `npm run theme:update` | 同步主题新版本 |
 | `npm run font:build` | 按当前内容重新生成字体 |
 
-- `npm run verify` 会改写 `tests/fixtures/` 的页面快照；快照有变化时与改动一起提交。
-- `npm run verify` 需要站点地址，见下一节。
-- `npm run font:build` 需要 Python 3 与 `fonttools`、`brotli`，只在改动内容或字体时使用，日常开发与构建不需要。
+- `npm run verify` 需要站点地址，见下一节；它会刷新 `tests/fixtures/` 的页面快照，快照有变化时与改动一起提交。
+- `npm run font:build` 需要 Python 3 与 `fonttools`、`brotli`，只在改动内容或字体时使用；日常开发与构建不需要。
 - 全部命令与用途见[开发文档 · 全部命令](developers/development.md#全部命令)。
+
+## 站点时区
+
+站点时区决定没写偏移的日期按哪个时区解释，取值顺序是 `SITE_TIMEZONE` 环境变量 > `src/data/settings/site.json` 的 `timezone` > `site.config.mjs` 的默认值 `Asia/Shanghai`。
+
+- 临时改：启动或构建时带上环境变量，`SITE_TIMEZONE=Asia/Tokyo npm run dev`。
+- 长期改：后台主题页的站点设置选一个 IANA 时区，或直接改 `site.json`；两者都写同一个键。
+- `SITE_TIMEZONE` 写错时启动与构建会报 `Invalid SITE_TIMEZONE: <值>`，不会静默回退。
+
+单个条目还能用 frontmatter `timezone` 覆盖站点时区，见[内容与写作 · 条目时区](content.md#条目时区)。
 
 ## 首次构建
 

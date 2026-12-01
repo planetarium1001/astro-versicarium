@@ -2,7 +2,7 @@
 
 ## 范围
 
-本篇覆盖：五个后台页面与路由、八组设置与写入文件、检查保存与冲突、写作、资源、快照、API 分组与写入规则、生产边界。前置：`npm run dev` 能启动，内容模型见 [content.md](content.md)。
+本篇覆盖：五个后台页面与路由、八组设置与写入文件、站点时区控件、检查保存与冲突、写作与条目时区写回、字段文案、资源、快照、API 分组与写入规则、生产边界。前置：`npm run dev` 能启动，内容模型见 [content.md](content.md)。
 
 ## 页面与路由
 
@@ -24,7 +24,7 @@
 
 ## 八组设置与写入文件
 
-主题页把设置分成八组，服务端只写入 `src/data/settings/` 的五个文件；`SETTINGS_FILE_GROUPS` 与 `SETTINGS_RELATIVE_PATHS` 固定了文件映射（`src/lib/theme-settings.ts`）。
+主题页把设置分成八组，服务端只写入 `src/data/settings/` 的五个文件；`SETTINGS_FILE_GROUPS` 与 `SETTINGS_RELATIVE_PATHS` 固定了文件映射（`src/lib/settings/schema.ts`）。
 
 | 分组 | 写入文件 | 主要字段 |
 | --- | --- | --- |
@@ -37,12 +37,26 @@
 | 代码显示 | `ui.json` 的 `codeBlock` | 代码块行号 |
 | 排版字体 | `ui.json` 的 `typography`、`fontCoverage` | readable、copy、mono、brand 四个字体用途；覆盖策略 `full` 或 `common` |
 
-- 服务端校验在 `src/lib/admin-console/theme-shared/validate.ts`：字段类型、长度、范围、URL 与图标路径限制集中在这里。
+- 服务端校验在 `src/lib/admin-console/theme-shared/validate.ts`：字段类型、长度、范围、URL、图标路径与时区合法性集中在这里。
 - 客户端表单编码在 `src/scripts/admin-console/form-codec/`（入口 `index.ts`）：它把 DOM 输入归一化成设置快照，归一化函数由 `theme-shared/guards.ts` 提供，两侧行为一致。
 - 改归一化规则只改 `theme-shared/guards.ts`；`form-codec/` 只负责 DOM 读写与调用顺序。
 - 归档版本模式 `all` 同时影响归档里的博客版本组与项目版本文档，`latest` 只显示最新版；不影响项目弹窗与文章页的版本导航。
 - 站点图标上传在 `src/lib/admin-console/site-assets.ts`：仅 `png`、`appleTouchIcon` 两个位置，接受 PNG，≤256KB，写入 `public/images/site/`，文件名带尺寸与内容哈希；SVG 需手工放 `public/` 并在 `site.json` 的 `favicon.svg` 指定。
 - 分页按首页、博客、动态、开发日志、归档分别开关，条数范围 1–100。
+
+## 站点时区控件
+
+「站点设置」里的 `#site-timezone` 是站点时区的正式控件，值只写入 `site.json` 的 `timezone`；生效值仍按 `SITE_TIMEZONE` > `site.json` > `site.config.mjs` 的默认值解析（`src/utils/site-timezone.ts`）。
+
+- 输入框可搜索：候选 = 常用项置顶（`Asia/Shanghai`、`Asia/Tokyo`、`UTC`、`Europe/London`、`America/New_York`、`America/Los_Angeles`）+ `Intl.supportedValuesOf('timeZone')`；浏览器不支持该 API 时退化为常用项 + 自由输入。
+- 输入框下方是来源徽标与实时预览：`当前：YYYY-MM-DD HH:mm（UTC±H）`。预览与时区口径复用 `src/utils/timezone.ts` 的 `formatTimeZonePreview`，与文章页时间文案同源。
+- 来源三态由 `src/lib/settings/public.ts#describeSiteTimezoneControl()` 统一给出：
+  - `default`：`来源：站点默认`，未自定义时说明默认时区；
+  - `new`：`来源：自定义`，提示保存后写入 `site.json`、重启 dev server 后编辑器快照同步；
+  - `env`：`来源：环境变量覆盖`，`SITE_TIMEZONE` 覆盖时输入框只读，说明改环境变量后重启。
+- 非法值：徽标变成 `来源：时区无效`、预览显示「无法识别该时区」，保存时由共享校验报 `site.timezone`，聚焦回 `#site-timezone`。
+- 清空输入按站点默认处理：`collectSettings` 会回落到默认时区，行为与改动前一致。
+- 浏览器端只读服务端渲染的 `data-timezone-source`，不读环境变量；候选重建、预览刷新与只读态在 `src/scripts/admin-console/form-codec/settings.ts`，控件 id 在 `src/scripts/admin-console/controls.ts`。
 
 ## 检查、保存与冲突
 
@@ -70,14 +84,38 @@
 
 - 新建、编辑、删除、新建版本与批量操作都走内容写锁 `withAdminContentWriteLock`；新建、上传、导入不需要 `revision`，编辑与删除需要。
 - 条目 ID：`blog`、`projects`、`devlog` 按标题与日期生成 `YYYY-MM-DD-title`，`devlog` 填了 `projectSlug` 时加项目前缀；`bits` 在 `src/lib/admin-console/content-create.ts` 生成 `bits-YYYY-MM-DD-HHmm`。
-- `blog` 的「新建版本」在 `src/lib/admin-console/content-create-version.ts`：复制版本组最新版条目目录，重写 `date`、`versionOrder`、`versionLabel`（默认 `vN`）、`versionName`，标记 `draft: true` 并删除 `publishedAt`、`updatedAt`。
+- `blog` 的「新建版本」在 `src/lib/admin-console/content-create-version.ts`：复制版本组最新版条目目录，写入 `versionGroup`、`slug`、`date`、`versionOrder`、`versionLabel`（默认 `vN`）、`versionName`，标记 `draft: true` 并删除 `publishedAt`、`updatedAt`；日期文本按源条目的条目时区生成，目录里已有的 `timezone` 原样保留。
 - 删除把条目目录移到 `.trash/content/<时间戳>/`；批量删除最多 200 条；列表每页 20 条。
 - 列表正文搜索只在选中单个集合时生效，全部内容范围只匹配元信息。
 - 列表分组在 `src/lib/admin-console/content-series.ts`：`blog` 按版本组，`projects` 按稳定 `projectSlug`；总览截断与分页窗口会把同组版本完整并入，并给出内容系列徽标（系列名 + 第 N/M 篇）。
 - 编辑器可写 `series`、`seriesName`、`seriesOrder` 三个系列字段；它们只影响系列索引与呈现，不参与路由判定。
-- 发布与更新时间在编辑器里是「日期 + 时间」双控件，按站点时区解释并标注时区，`<details>` 里另有可粘贴任意支持写法的原文输入框；时间点没变时保存保留原文。
 - 保存 `blog` 正文时，`src/lib/admin-console/content-write-plan.ts` 用 `findMissingMarkdownBodyLocalImageReferences` 拒绝不存在的本地图片。
-- 编辑器插入项在 `src/components/admin/editor/markdown/markdown-tools.ts` 与 `insert-tools.ts`；预览接口是 `POST /api/admin/preview`。
+- 编辑器插入项在 `src/components/admin/editor/markdown/markdown-tools.ts` 与 `insert-tools.ts`；Markdown 工具栏与插入菜单的「内容块」组各有「居中块」（`:::center`），语法面板在 `markdown-syntax-examples.ts` 登记同一写法。预览接口是 `POST /api/admin/preview`。
+
+### 条目时区
+
+信息弹窗「时间」组新增「条目时区」控件，日期、详细时间与更新日期都按条目时区解释与回显：
+
+- 控件形态：可搜索的 IANA 输入（`datalist` 全量候选 + 常用项置顶，`Intl.supportedValuesOf` 缺失时退化为常用项 + 自由输入），留空时 placeholder 是「跟随站点（`<站点时区>`）」；覆盖时出现「跟随站点」清除按钮；旁边徽标显示「生效 UTC±H」，头部源文件路径旁显示只读「生效时区 `<IANA>`（UTC±H）」。
+- 解析入口在 `src/lib/admin-console/date-field.ts`：`resolveEntryTimeZone`（生效时区）、`resolveEntryTimeZoneField`（写盘校验：覆盖值/生效值/字段级错误）、`resolveWrittenEntryTimeZone`（是否落键）。控件、写盘计划、列表日期标签、总览与新建条目/版本都调用这三个函数，不各自写 `?? getSiteTimezone()`。
+- 写回规则：
+  - 合法覆盖且不等于站点时区 → 写 `timezone: <IANA>`；
+  - 留空或等于站点时区 → 不写；磁盘上历史冗余的「等于站点时区」值会在首次保存时被 `delete`，之后零 diff；
+  - 切回跟随站点 → `delete` 补丁；
+  - 未改动保存 → 字段矩阵不产生补丁，零字节变化；
+  - 非法值 → 字段级 issue，文案与内容 schema 逐字一致：`timezone 必须是 IANA 时区（示例：Asia/Shanghai）`。
+- `updatedAt` / `updateCount` 仍按既有规则自动维护：任何确有 diff 的保存（包括改时区）都会刷新它们；作者手改 `updatedAt` / `updateCount` 时不覆盖、不计数。自动时间字段由写盘计划按站点时区写成 `YYYY-MM-DD HH:mm:ss`，`createdAt` 仅新建时写一次。
+- 回显：磁盘上的原始 `timezone`（含非法历史值）原样进编辑器，方便作者修正；非法值不参与日期解释，回退站点时区，由写盘计划给 `path: 'timezone'` 的 issue。`blog` 的 `date` 按生效条目时区归一成日历日；`projects` / `devlog` / `bits` 的日期是纯文本字段，读入不改写。
+- `bits` 的时区在读取侧使用：弹窗头部徽标与发布条的时间解析/「此刻」都按手写的 `timezone`（缺省站点时区），但 bits 编辑器没有时区控件，bits 写盘计划不登记该键，保存不会删掉手写值。
+- 日期类说明与错误句在 `src/lib/admin-console/datetime-field.ts`（`getDateTimeFieldHint` / `getDateTimeTimeZoneRule` / `formatContentDateFieldError`），条目时区说明与错误句在 `date-field.ts`；sidebar 的悬停提示、`aria-describedby`、字段错误与写盘错误都引用这些函数，不写第二份规则。
+
+### 字段文案
+
+字段名只定义在 `src/lib/admin-console/content-copy.ts`：`date` 发布日期、`publishedAt` 详细时间、`updatedAt` 更新日期、`timezone` 条目时区、`ogImage` 分享图、`ogImageAlt` 分享图描述。
+
+- 日期类字段说明给出可填写法与「无时区写法按条目时区解释、带 `Z`/`+08:00` 按绝对时刻」的口径，悬停提示、`aria` 描述与校验错误句同源。
+- 分享图未设置时只显示「未设置分享图」，不再附带括号说明（`src/components/admin/editor/shared/PreviewMetaStrip.svelte`）。
+- 发布检查文案（`content-publish-checklist.ts`）只改可读性，item id、level 与 action 语义不变。
 
 ## 资源
 
@@ -128,7 +166,7 @@
 - `/api/admin/*` 在 `import.meta.env.DEV` 为假时只生成 404 占位页，不返回 JSON；`/admin/images` 生成重定向占位页。
 - `npm run check:prod-artifacts` 断言这些边界（页面壳、接口占位、导航、sitemap 不含后台、DEV 专用界面偏好资源），静态壳判定在 `scripts/smoke-utils.mjs`。
 - 界面偏好（顶部导航、侧栏导航模式、编辑器布局、大纲状态）存在浏览器 localStorage，键在 `src/lib/admin-console/ui-prefs-keys.ts`，不写入仓库。
-- 开发侧边界检查：`npm run check:admin-content-source-boundary`、`npm run check:admin-editor-emoji-boundary`，两者都在 `npm run check` 链内。
+- 开发侧边界检查：`npm run check:admin-content-source-boundary`、`npm run check:admin-editor-emoji-boundary`、`npm run check:admin-console-style`，都在 `npm run check` 链内。
 
 ## 相关命令
 
@@ -138,4 +176,4 @@ npm run check:prod-artifacts   # 需要先 npm run build
 npm run verify
 ```
 
-后台测试集中在 `tests/admin-*.test.ts` 与 `tests/entry-version-admin.test.ts`，运行 `npm test`。设置解析与读取诊断见 [architecture.md](architecture.md#设置解析)。
+后台测试集中在 `tests/admin-*.test.ts` 与 `tests/entry-version-admin.test.ts`，时区相关用例在 `tests/admin-theme-timezone.test.ts`、`tests/admin-content-entry-timezone.test.ts`、`tests/admin-content-write-plan.test.ts`、`tests/admin-frontmatter-field-copy.test.ts`，运行 `npm test`。设置解析与读取诊断见 [architecture.md](architecture.md#设置解析)。

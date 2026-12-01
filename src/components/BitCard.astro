@@ -3,7 +3,7 @@ import { type BitsEntry } from '../lib/bits';
 import { getBitAnchorId } from '../lib/bits-public-routing';
 import { BITS_CARD_VISIBLE_IMAGE_LIMIT, buildBitsCardViewModel } from '../lib/bits-card-view-model';
 import { getThemeSettings } from '../lib/theme-settings';
-import { getSiteTimezone } from '../utils/site-timezone';
+import { getEntryTimezone } from '../lib/entry-timezone';
 import BitAvatar from './BitAvatar.astro';
 import BitTags from './BitTags.astro';
 
@@ -29,7 +29,7 @@ const card = buildBitsCardViewModel({
   ...(bitEntry.data.author ? { author: bitEntry.data.author } : {}),
   defaultAuthor: settings.page.bits.defaultAuthor,
   base,
-  timeZone: getSiteTimezone()
+  timeZone: getEntryTimezone(bitEntry)
 });
 const maxVisible = BITS_CARD_VISIBLE_IMAGE_LIMIT;
 /** 正文口径取自视图模型：未超预算且未截断时渲染完整 Markdown，否则渲染纯文本摘要。 */

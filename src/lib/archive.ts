@@ -116,6 +116,11 @@ export type ArchiveGroup = {
   rows: ArchiveRow[];
 };
 
+/**
+ * 归档行的年份 / 月份与列表日期文本都取 frontmatter 原文（`dateText`），不做时区换算：
+ * 条目时区只决定「无偏移写法解释成什么绝对时刻」，不会把条目挪到相邻月份。
+ * 只有缺 `dateText` 的历史/测试数据才落到站点时区格式化兜底，正常内容链路不会走到。
+ */
 const toDateMeta = (date: Date, dateText?: string): { dateText: string; year: number; month: number } => {
   const effectiveText = dateText ?? formatISODateInTimeZone(date, getSiteTimezone());
   const [yearText = '0', monthText = '0'] = effectiveText.split('-');

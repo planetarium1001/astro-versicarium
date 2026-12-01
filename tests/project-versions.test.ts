@@ -391,30 +391,25 @@ describe('项目弹窗样式契约', () => {
     expect(css).toMatch(/\.project-version-notice[\s\S]*?font-size:\s*12px/);
   });
 
-  it('项目最新版使用稳定 slug 与非日期最新版目录，历史版回退到日期目录', async () => {
+  it('示例内容是单版本项目：稳定 slug + versionLabel，历史目录回落逻辑由 project-routing 夹具覆盖', async () => {
     const { readdir } = await import('node:fs/promises');
     const path = await import('node:path');
     const projectDirs = (await readdir(path.join(process.cwd(), 'content/projects'), { withFileTypes: true }))
       .filter((entry) => entry.isDirectory() && entry.name.endsWith('versicarium'))
       .map((entry) => entry.name);
 
-    expect(projectDirs).toContain('versicarium');
+    // 0.2.6 起示例内容按用户要求「清空重来」：项目只留一个稳定 slug 的当前版本，
+    // 多版本文档的目录回落与排序契约由 project-routing.test.ts 的夹具用例覆盖，
+    // 不再依赖仓库示例内容（示例内容随时可以整条替换）。
+    expect(projectDirs).toEqual(['versicarium']);
     const datedDirs = projectDirs.filter((name) => /^\d{4}-\d{2}-\d{2}-versicarium$/.test(name));
-    expect(datedDirs.length).toBeGreaterThanOrEqual(1);
-
-    const assertProjectSource = (source: string, file: string) => {
-      expect(source, file).toMatch(/^slug: versicarium$/m);
-      expect(source, file).toMatch(/^versionLabel: "?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?"?$/m);
-      expect(source, file).toMatch(/^versionOrder: \d+$/m);
-    };
+    expect(datedDirs).toEqual([]);
 
     const latestFile = 'content/projects/versicarium/index.md';
     expect(latestFile, '最新版目录使用稳定 slug，不带日期前缀').not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    assertProjectSource(await readSource(latestFile), latestFile);
-
-    for (const dir of datedDirs) {
-      const file = `content/projects/${dir}/index.md`;
-      assertProjectSource(await readSource(file), file);
-    }
+    const source = await readSource(latestFile);
+    expect(source).toMatch(/^slug: versicarium$/m);
+    expect(source).toMatch(/^versionLabel: "?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?"?$/m);
+    expect(source).toMatch(/^image: images\/preview\.png$/m);
   });
 });

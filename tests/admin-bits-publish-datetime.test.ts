@@ -22,9 +22,9 @@ describe('bits publish strip date time', () => {
     expect(source).not.toContain("'+08:00'");
     expect(source).not.toContain('getTimezoneOffset');
     expect(source).toContain("from '../../../../lib/admin-console/datetime-field'");
-    expect(source).toMatch(/splitDateTimeText\(dateText\)/);
+    expect(source).toMatch(/splitDateTimeText\(dateText, \{ timeZone \}\)/);
     expect(source).toMatch(/composeDateTimeText\(dateText, timeText \|\| DEFAULT_TIME_TEXT\)/);
-    expect(source).toMatch(/formatSiteNowDateTimeText\(\)/);
+    expect(source).toMatch(/formatSiteNowDateTimeText\(new Date\(\), timeZone\)/);
   });
 
   it('把 UTC 原文显示成同一刻的站点时区时间', () => {

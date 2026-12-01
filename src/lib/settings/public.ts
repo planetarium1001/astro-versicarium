@@ -1,5 +1,6 @@
 /**
- * settings 的「公开派生层」：favicon 链接、备案图标、侧栏 href、文章元信息标签截断。
+ * settings 的「公开派生层」：favicon 链接、备案图标、侧栏 href、文章元信息标签截断、
+ * 站点时区控件的展示状态（来源徽标 / 只读态 / 本地时间预览）。
  *
  * 硬约束：零 node 导入。文件存在性探测（favicon / 备案图标）由调用方注入，
  * 这样公开端组件与浏览器侧都能 import，`read.ts` 负责提供 fs probe。
@@ -10,9 +11,11 @@ import {
   getSiteFaviconSizesFromPath,
   getSiteFilingIconLocalFilePath
 } from '../../utils/format';
+import { formatTimeZonePreview, isValidIanaTimeZone } from '../../utils/timezone';
 import { ARTICLE_META_TAG_LIMITS } from './schema';
 import type {
   ArticleMetaDisplayContext,
+  SettingSource,
   SidebarNavId,
   SiteFaviconLink,
   SiteFaviconSettings
@@ -168,4 +171,111 @@ export const buildSiteFilingIcon = (
   if (/^https:\/\//i.test(icon)) return { href: icon, external: true };
 
   return fileExists(getSiteFilingIconLocalFilePath(icon)) ? { href: icon, external: false } : null;
+};
+
+/** 站点时区控件能展示的来源：环境变量覆盖 / 后台自定义（site.json）/ 站点默认。 */
+export type SiteTimezoneControlSource = 'env' | 'new' | 'default';
+
+export type SiteTimezoneControlState = {
+  source: SiteTimezoneControlSource;
+  /** 输入框当前值（已裁剪空白）；为空时展示站点默认时区。 */
+  value: string;
+  valid: boolean;
+  /** `SITE_TIMEZONE` 覆盖时输入框只读：只有改环境变量才生效。 */
+  disabled: boolean;
+  badgeText: string;
+  tone: 'neutral' | 'info' | 'warning' | 'danger';
+  /** 输入框下方实时预览：`当前：2026-12-01 16:57（UTC+8）`。 */
+  previewText: string;
+  hintText: string;
+};
+
+const SITE_TIMEZONE_CONTROL_BADGES: Record<SiteTimezoneControlSource, string> = {
+  env: '来源：环境变量覆盖',
+  new: '来源：自定义',
+  default: '来源：站点默认'
+};
+
+const SITE_TIMEZONE_CONTROL_TONES: Record<SiteTimezoneControlSource, SiteTimezoneControlState['tone']> = {
+  env: 'warning',
+  new: 'info',
+  default: 'neutral'
+};
+
+/** settings 的来源枚举（`new` / `legacy` / `default` / `env`）收窄成控件认识的三档。 */
+const normalizeSiteTimezoneControlSource = (source: SettingSource | undefined): SiteTimezoneControlSource => {
+  if (source === 'env') return 'env';
+  if (source === 'new') return 'new';
+  return 'default';
+};
+
+/**
+ * 后台「站点时区」控件的展示状态（纯函数）：来源徽标、只读态、本地时间预览与说明文案的唯一来源，
+ * 服务端静态渲染（AdminSiteSection.astro）与浏览器端表单编解码（form-codec/settings.ts）共用。
+ *
+ * 来源判定：
+ * - `source: 'env'` 来自服务端解析（浏览器端不读环境变量），只读并提示改环境变量后重启；
+ * - 其余情况按「输入值是否等于站点默认值」推断：保存后的 payload 不再带 `sources`，
+ *   值相同就等价于使用默认值（提交时也会回写成默认值）；
+ * - 空值按站点默认处理（清空输入保存时会回落到默认时区），非法值给危险色提示。
+ */
+export const describeSiteTimezoneControl = ({
+  source,
+  timezone,
+  defaultTimezone,
+  at = new Date()
+}: {
+  source?: SettingSource;
+  timezone: unknown;
+  defaultTimezone: string;
+  at?: Date;
+}): SiteTimezoneControlState => {
+  const normalizedSource = normalizeSiteTimezoneControlSource(source);
+  const value = typeof timezone === 'string' ? timezone.trim() : '';
+  const effectiveValue = value || defaultTimezone;
+  const valid = isValidIanaTimeZone(effectiveValue);
+  const previewText = valid
+    ? (formatTimeZonePreview(effectiveValue, at)?.text ?? '')
+    : '当前：无法识别该时区（示例：Asia/Shanghai）';
+
+  if (normalizedSource === 'env') {
+    return {
+      source: 'env',
+      value,
+      valid,
+      disabled: true,
+      badgeText: SITE_TIMEZONE_CONTROL_BADGES.env,
+      tone: SITE_TIMEZONE_CONTROL_TONES.env,
+      previewText,
+      hintText: '由 SITE_TIMEZONE 环境变量覆盖（只读）；修改环境变量后需重启 dev server 才会生效。'
+    };
+  }
+
+  if (!valid) {
+    return {
+      source: normalizedSource,
+      value,
+      valid: false,
+      disabled: false,
+      badgeText: '来源：时区无效',
+      tone: 'danger',
+      previewText,
+      hintText: '站点时区必须是有效的 IANA 名称（示例：Asia/Shanghai、UTC）。'
+    };
+  }
+
+  const usingDefault = value === '' || value === defaultTimezone;
+  const shownSource: SiteTimezoneControlSource = usingDefault ? 'default' : 'new';
+  return {
+    source: shownSource,
+    value,
+    valid: true,
+    disabled: false,
+    badgeText: SITE_TIMEZONE_CONTROL_BADGES[shownSource],
+    tone: SITE_TIMEZONE_CONTROL_TONES[shownSource],
+    previewText,
+    hintText: usingDefault
+      ? `未自定义，使用站点默认时区（${defaultTimezone}）；填入其他 IANA 名称并保存即可覆盖。`
+      : '保存后写入 src/data/settings/site.json；时区快照需重启 dev server 才会同步到编辑器。'
+  };
 };

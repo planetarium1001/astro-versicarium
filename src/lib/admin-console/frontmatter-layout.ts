@@ -81,7 +81,7 @@ const BLOG_LAYOUT: FrontmatterLayout = {
       id: 'time',
       title: '时间',
       titleEn: 'Time',
-      fields: ['date', 'publishedAt', 'updatedAt'],
+      fields: ['date', 'publishedAt', 'updatedAt', 'timezone'],
       defaultOpen: true
     },
     {
@@ -136,7 +136,7 @@ const PROJECTS_LAYOUT: FrontmatterLayout = {
       id: 'time',
       title: '时间',
       titleEn: 'Time',
-      fields: ['date'],
+      fields: ['date', 'timezone'],
       defaultOpen: true
     },
     {
@@ -172,7 +172,7 @@ const DEVLOG_LAYOUT: FrontmatterLayout = {
       id: 'time',
       title: '时间',
       titleEn: 'Time',
-      fields: ['date'],
+      fields: ['date', 'timezone'],
       defaultOpen: true
     },
     {
@@ -285,8 +285,11 @@ const summarizeTimeGroup = (collection: AdminContentCollectionKey, values: objec
     : ADMIN_CONTENT_ACTION_COPY.publishedBadge;
   const instant = readDigestDateTime(values);
   const updatedAt = readFrontmatterText(values, 'updatedAt');
+  const timezone = readFrontmatterText(values, 'timezone');
   const parts = [instant || getAdminContentFieldLabel('date', collection), status];
   if (updatedAt) parts.push(`更新于 ${updatedAt}`);
+  // 折叠态也要能看出「这条内容用的是哪个时区」：覆盖才显示，跟随站点不占位。
+  if (timezone) parts.push(`${getAdminContentFieldLabel('timezone', collection)} ${timezone}`);
   return parts.join(' · ');
 };
 

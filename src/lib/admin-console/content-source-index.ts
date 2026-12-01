@@ -32,6 +32,7 @@ import {
   splitMarkdownFrontmatter
 } from '../frontmatter';
 import { getStringArray } from './content-editor-payload';
+import { resolveEntryTimeZone } from './date-field';
 import { normalizeOptionalText } from './content-entry-utils';
 import { compareByNullableDateDesc } from './content-shared';
 import {
@@ -149,8 +150,12 @@ const normalizeFieldValue = (value: unknown, fallback = UNTITLED_VALUE): string 
   return normalized || fallback;
 };
 
-const parseDateTimeInput = (value: unknown): ParsedContentDate | null =>
-  parseContentDateInput(value);
+const parseDateTimeInput = (value: unknown, timeZone?: string): ParsedContentDate | null =>
+  timeZone ? parseContentDateInput(value, { timeZone }) : parseContentDateInput(value);
+
+/** 条目时区（缺省站点时区）：列表日期标签与「带时刻」文案都按它解释。 */
+const resolveSourceTimeZone = (frontmatter: Record<string, unknown>): string =>
+  resolveEntryTimeZone(normalizeOptionalText(frontmatter.timezone));
 
 /** versionOrder 允许 number 或数字字符串；无效值不参与排序，按缺失处理。 */
 const parseVersionOrder = (value: unknown): number | null => {
@@ -177,20 +182,20 @@ const getBlogSourceDateMeta = (date: ParsedContentDate | null): SourceDateMeta =
   };
 };
 
-const getBitsSourceDateMeta = (date: ParsedContentDate | null): SourceDateMeta => {
+const getBitsSourceDateMeta = (date: ParsedContentDate | null, timeZone: string): SourceDateMeta => {
   if (!date) return getUnsetSourceDateMeta();
   const year = Number.parseInt(date.dateText.slice(0, 4), 10);
   return {
     label: date.hasTime
-      ? formatDateTimeInTimeZone(date.date, getSiteTimezone())
+      ? formatDateTimeInTimeZone(date.date, timeZone)
       : date.dateText,
     year: Number.isFinite(year) ? year : null
   };
 };
 
-const getFileSourceDateMeta = (date: Date | null): SourceDateMeta => {
+const getFileSourceDateMeta = (date: Date | null, timeZone: string): SourceDateMeta => {
   if (!date) return getUnsetSourceDateMeta();
-  const dateText = formatISODateInTimeZone(date, getSiteTimezone());
+  const dateText = formatISODateInTimeZone(date, timeZone);
   const year = Number.parseInt(dateText.slice(0, 4), 10);
   return {
     label: dateText,
@@ -321,7 +326,8 @@ const createBlogSourceIndexItem: FrontmatterAdapter = (record) => {
   const frontmatter = record.frontmatter;
   const hasSourceError = record.sourceError !== null;
   const title = normalizeFieldValue(frontmatter.title, record.entryId);
-  const dateResult = parseDateTimeInput(frontmatter.date);
+  const timeZone = resolveSourceTimeZone(frontmatter);
+  const dateResult = parseDateTimeInput(frontmatter.date, timeZone);
   const date = dateResult?.date ?? null;
   const { label, year } = getBlogSourceDateMeta(dateResult);
   const tags = getStringArray(frontmatter.tags);
@@ -391,9 +397,10 @@ const createBitsSourceIndexItem: FrontmatterAdapter = (record, context) => {
     ? truncateText(bodyDerived.excerpt || bodyDerived.plainText, 48) || record.entryId
     : record.entryId;
   const title = normalizeFieldValue(frontmatter.title, fallbackTitle);
-  const dateResult = parseDateTimeInput(frontmatter.date);
+  const timeZone = resolveSourceTimeZone(frontmatter);
+  const dateResult = parseDateTimeInput(frontmatter.date, timeZone);
   const date = dateResult?.date ?? null;
-  const { label, year } = getBitsSourceDateMeta(dateResult);
+  const { label, year } = getBitsSourceDateMeta(dateResult, timeZone);
   const tags = getStringArray(frontmatter.tags);
   const slug = normalizeOptionalText(frontmatter.slug) || record.publicEntryId;
   const author = isRecord(frontmatter.author) ? frontmatter.author : null;
@@ -434,7 +441,7 @@ const createBitsSourceIndexItem: FrontmatterAdapter = (record, context) => {
 const createAboutSourceIndexItem: FrontmatterAdapter = (record) => {
   const bodyDerived = getBodyDerived(record);
   const sourceError = record.sourceError;
-  const { label } = getFileSourceDateMeta(record.sourceModifiedAt);
+  const { label } = getFileSourceDateMeta(record.sourceModifiedAt, getSiteTimezone());
   const hasSourceError = record.sourceError !== null;
 
   return createBaseItem(record, {
@@ -465,9 +472,10 @@ const createProjectsSourceIndexItem: FrontmatterAdapter = (record) => {
   const frontmatter = record.frontmatter;
   const hasSourceError = record.sourceError !== null;
   const title = normalizeFieldValue(frontmatter.title, record.entryId);
-  const dateResult = parseDateTimeInput(frontmatter.date);
+  const timeZone = resolveSourceTimeZone(frontmatter);
+  const dateResult = parseDateTimeInput(frontmatter.date, timeZone);
   const date = dateResult?.date ?? null;
-  const { label, year } = getFileSourceDateMeta(date);
+  const { label, year } = getFileSourceDateMeta(date, timeZone);
   const type = normalizeOptionalText(frontmatter.type);
   const description = normalizeOptionalText(frontmatter.description);
   const subtitle = normalizeOptionalText(frontmatter.subtitle);
@@ -531,9 +539,10 @@ const createDevlogSourceIndexItem: FrontmatterAdapter = (record) => {
   const frontmatter = record.frontmatter;
   const hasSourceError = record.sourceError !== null;
   const title = normalizeFieldValue(frontmatter.title, record.entryId);
-  const dateResult = parseDateTimeInput(frontmatter.date);
+  const timeZone = resolveSourceTimeZone(frontmatter);
+  const dateResult = parseDateTimeInput(frontmatter.date, timeZone);
   const date = dateResult?.date ?? null;
-  const { label, year } = getFileSourceDateMeta(date);
+  const { label, year } = getFileSourceDateMeta(date, timeZone);
   const project = normalizeOptionalText(frontmatter.project);
   const kind = normalizeOptionalText(frontmatter.kind);
   const description = normalizeOptionalText(frontmatter.description);
@@ -654,7 +663,10 @@ const buildBitsHrefMap = (records: readonly SourceRecord[]): Map<string, string>
   const routingItems: BitPublicOrderItem[] = [];
 
   for (const record of records) {
-    const date = parseDateTimeInput(record.frontmatter.date)?.date;
+    const date = parseDateTimeInput(
+      record.frontmatter.date,
+      resolveSourceTimeZone(record.frontmatter)
+    )?.date;
     if (!date) continue;
 
     routingItems.push({

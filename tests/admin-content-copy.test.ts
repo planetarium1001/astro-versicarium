@@ -86,6 +86,15 @@ describe('admin content copy: 字段中文名', () => {
     expect(getAdminContentFieldLabel('projectSlug', 'devlog')).toBe('项目标识');
   });
 
+  it('日期相关字段改用人类口径：发布日期 / 详细时间 / 更新日期 / 条目时区', () => {
+    expect(getAdminContentFieldLabel('date', 'blog')).toBe('发布日期');
+    expect(getAdminContentFieldLabel('publishedAt', 'blog')).toBe('详细时间');
+    expect(getAdminContentFieldLabel('updatedAt', 'blog')).toBe('更新日期');
+    expect(getAdminContentFieldLabel('timezone', 'blog')).toBe('条目时区');
+    expect(getAdminContentFieldLabel('timezone', 'projects')).toBe('条目时区');
+    expect(getAdminContentFieldLabel('timezone', 'devlog')).toBe('条目时区');
+  });
+
   it('字段标签不再出现版本线/链接别名/稳定 slug 这类旧称', () => {
     for (const labels of Object.values(ADMIN_CONTENT_COLLECTION_FIELD_COPY)) {
       const text = Object.values(labels).join('|');

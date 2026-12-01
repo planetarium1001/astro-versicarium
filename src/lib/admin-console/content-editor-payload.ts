@@ -1,4 +1,4 @@
-import { parseBlogDateInput } from '../../utils/date-only';
+import { parseContentDateInput } from '../../utils/date-only';
 import {
   buildAdminAboutEditorPayload,
   type AdminAboutEditorPayload,
@@ -20,6 +20,7 @@ import {
   normalizeOptionalText
 } from './content-entry-utils';
 import type { AdminContentValidationIssue } from './content-entry-contract';
+import { resolveEntryTimeZone } from './date-field';
 import { isRecord } from '../is-record';
 
 export type AdminBlogEditorValues = {
@@ -28,6 +29,8 @@ export type AdminBlogEditorValues = {
   date: string;
   publishedAt: string;
   updatedAt: string;
+  /** 条目时区（frontmatter `timezone`，IANA）；空串 = 跟随站点时区。 */
+  timezone?: string;
   tagsText: string;
   draft: boolean;
   slug: string;
@@ -50,6 +53,8 @@ export type AdminBitsEditorValues = {
   title: string;
   description: string;
   date: string;
+  /** 条目时区（frontmatter `timezone`，IANA）；bits 编辑器只读展示，保存时不改该键。 */
+  timezone?: string;
   tagsText: string;
   draft: boolean;
   authorName: string;
@@ -68,6 +73,8 @@ export type AdminProjectsEditorValues = {
   /** 项目稳定 slug：同一项目的多个版本文档共享，发布后不要修改。 */
   slug: string;
   date: string;
+  /** 条目时区（frontmatter `timezone`，IANA）；空串 = 跟随站点时区。 */
+  timezone?: string;
   draft: boolean;
 };
 
@@ -82,6 +89,8 @@ export type AdminDevlogEditorValues = {
   projectSlug: string;
   kind: string;
   description: string;
+  /** 条目时区（frontmatter `timezone`，IANA）；空串 = 跟随站点时区。 */
+  timezone?: string;
   draft: boolean;
 };
 
@@ -206,15 +215,19 @@ const toBlogEditorValues = (state: AdminContentSourceState): AdminBlogEditorValu
   const frontmatter = state.rawFrontmatter;
   const rawDate = getDateString(frontmatter, 'date', '');
   const rawPublishedAt = normalizeOptionalText(frontmatter.publishedAt);
-  const dateResult = parseBlogDateInput(rawDate);
+  const rawTimeZone = normalizeOptionalText(frontmatter.timezone);
+  // 日期按条目时区（缺省站点时区）归一成日历日，控件回显才和写盘计划同一口径。
+  const dateResult = parseContentDateInput(rawDate, { timeZone: resolveEntryTimeZone(rawTimeZone) });
 
   return {
     title: normalizeOptionalText(frontmatter.title),
     description: normalizeOptionalText(frontmatter.description),
     date: dateResult?.dateText ?? rawDate,
     publishedAt: rawPublishedAt,
-    // 原文进编辑器：日期时间控件负责按站点时区展示，作者不改时保存也不重写。
+    // 原文进编辑器：日期时间控件负责按条目时区展示，作者不改时保存也不重写。
     updatedAt: normalizeOptionalText(frontmatter.updatedAt),
+    // 非法历史值也原样带回：作者能看见并修正，写盘计划会拦住非法值。
+    timezone: rawTimeZone,
     tagsText: getStringArray(frontmatter.tags).join('\n'),
     draft: frontmatter.draft === true,
     slug: normalizeOptionalText(frontmatter.slug),
@@ -244,7 +257,8 @@ const toBitsEditorValues = (state: AdminContentSourceState): AdminBitsEditorValu
     draft: frontmatter.draft === true,
     authorName: normalizeOptionalText(author?.name),
     authorAvatar: normalizeOptionalText(author?.avatar),
-    imagesText: Array.isArray(frontmatter.images) ? JSON.stringify(frontmatter.images, null, 2) : ''
+    imagesText: Array.isArray(frontmatter.images) ? JSON.stringify(frontmatter.images, null, 2) : '',
+    timezone: normalizeOptionalText(frontmatter.timezone)
   };
 };
 
@@ -259,6 +273,7 @@ const toProjectsEditorValues = (state: AdminContentSourceState): AdminProjectsEd
     image: normalizeOptionalText(frontmatter.image),
     slug: normalizeOptionalText(frontmatter.slug),
     date: getDateString(frontmatter, 'date', ''),
+    timezone: normalizeOptionalText(frontmatter.timezone),
     draft: frontmatter.draft === true
   };
 };
@@ -272,6 +287,7 @@ const toDevlogEditorValues = (state: AdminContentSourceState): AdminDevlogEditor
     projectSlug: normalizeOptionalText(frontmatter.projectSlug),
     kind: normalizeOptionalText(frontmatter.kind),
     description: normalizeOptionalText(frontmatter.description),
+    timezone: normalizeOptionalText(frontmatter.timezone),
     draft: frontmatter.draft === true
   };
 };

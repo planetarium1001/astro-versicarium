@@ -12,10 +12,12 @@ const getVisitorTimeZone = (): string => {
 /**
  * 只本地化 `data-date-kind="datetime"` 的 <time>。
  *
- * 时间文本始终是站点时区的墙上时间（服务端已经按站点时区渲染）：
- * - 访客时区 == 站点时区：保持 `label + YYYY-MM-DD HH:mm`，不加任何时区后缀；
- * - 否则：站点时间不变，只在后面追加上站点时区短名（Asia/Shanghai → CST）。
- * title 仍保留站点偏移/时区信息，便于悬停查看。
+ * `data-site-timezone` 承载的是条目生效时区（frontmatter `timezone`，缺省站点时区；
+ * 属性名沿用「站点时区」的历史命名，值由 ArticleLayout 按条目解析后注入），
+ * 时间文本始终是该生效时区的墙上时间（服务端已经按它渲染）：
+ * - 访客时区 == 生效时区：保持 `label + YYYY-MM-DD HH:mm`，不加任何时区后缀；
+ * - 否则：时间不变，只在后面追加上生效时区的短名（Asia/Shanghai → CST、Asia/Tokyo → UTC+9）。
+ * title 仍保留偏移/时区名，便于悬停查看。
  */
 export const localizeArticleDateTimes = ({
   visitorTimeZone = getVisitorTimeZone()
@@ -23,24 +25,24 @@ export const localizeArticleDateTimes = ({
   const elements = Array.from(document.querySelectorAll<HTMLTimeElement>('time[data-site-timezone]'));
 
   for (const element of elements) {
-    const siteTimeZone = element.dataset.siteTimezone?.trim();
-    if (!siteTimeZone || element.dataset.dateKind !== 'datetime') continue;
+    const displayTimeZone = element.dataset.siteTimezone?.trim();
+    if (!displayTimeZone || element.dataset.dateKind !== 'datetime') continue;
 
     const date = new Date(element.getAttribute('datetime') ?? '');
     if (Number.isNaN(date.valueOf())) continue;
 
     const label = element.dataset.dateLabel ?? '';
-    const siteText = formatDateTimeInTimeZone(date, siteTimeZone);
+    const displayText = formatDateTimeInTimeZone(date, displayTimeZone);
 
-    if (visitorTimeZone === siteTimeZone) {
-      element.textContent = `${label}${siteText}`;
+    if (visitorTimeZone === displayTimeZone) {
+      element.textContent = `${label}${displayText}`;
       continue;
     }
 
-    element.textContent = `${label}${siteText} ${getTimeZoneShortName(siteTimeZone, date)}`;
-    const siteOffset = element.dataset.siteOffset;
-    if (siteOffset) {
-      element.title = `${siteOffset}（${siteTimeZone}）`;
+    element.textContent = `${label}${displayText} ${getTimeZoneShortName(displayTimeZone, date)}`;
+    const displayOffset = element.dataset.siteOffset;
+    if (displayOffset) {
+      element.title = `${displayOffset}（${displayTimeZone}）`;
     }
   }
 };

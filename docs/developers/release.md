@@ -8,7 +8,7 @@
 
 - 仓库是 `private: true` 的模板仓库，不发布到 npm；版本号只用于标记兼容性、生成 `CHANGELOG.md` 与命名 Release 附件。
 - 主题使用 Semantic Versioning 的 `0.y.z` 方案：0.x 阶段把次版本留给破坏性变更，1.0.0 之前不承诺主版本稳定。
-- 四处保持同一个版本号：`package.json` 的 `version`、Git 标签（`v` 前缀）、`CHANGELOG.md` 的最新条目、`.release-please-manifest.json`。
+- 五处保持同一个版本号：`package.json` 的 `version`、`.release-please-manifest.json` 的 `"."`、`CHANGELOG.md` 的最新条目、`docs/agents/facts.md` 的三行版本事实、`content/projects/versicarium/index.md` 的 `versionLabel`；Git 标签按同一版本创建（`v` 前缀，不在该门禁的比对范围内）。`npm run check:release-version` 断言这五处一致。
 - 当前版本值不写进本页，以 `package.json` 的 `version` 与 `CHANGELOG.md` 最新条目为准。
 
 | 变更类型 | 版本位 | 示例 |
@@ -26,10 +26,13 @@
 | `package.json` | `version` 是版本来源；`private: true`；`repository` 提供 GitHub 仓库地址 |
 | `CHANGELOG.md` | 面向使用者的变更记录，按版本分节 |
 | `.release-please-manifest.json` | Release Please 读取的当前版本 |
+| `docs/agents/facts.md` | 版本事实台账（主题版本、版本清单、最新变更记录） |
+| `content/projects/versicarium/index.md` | 示例项目的 `versionLabel`，与包版本一致 |
+| `scripts/check-release-version.mjs` | 五处版本一致性的机械门禁 |
 | `release-please-config.json` | Release Please 配置：发布类型、标签格式、预发布模式 |
 | `.github/workflows/release-please.yml` | 手动触发，维护发布 PR |
 | `.github/workflows/release.yml` | 手动触发，打包并上传 Release 附件 |
-| `theme.json` | 主题合并基准，发布清单第 5 步会同步它 |
+| `theme.json` | 主题合并基准，发布清单第 6 步会同步它 |
 | `scripts/theme-update.mjs` | 推进 `theme.json` 基准、按文件合并主题更新 |
 | `scripts/font-build.mjs` | `demo` 内容与模板不同时重新生成字体资产 |
 
@@ -104,7 +107,7 @@
 
 1. 在 `main` 用 Conventional Commits 提交并推送，确认 CI 通过。
 2. 手动运行 Release Please，等它打开或更新发布 PR；预览候选由维护者手动写入时跳过这一步。
-3. 核对发布 PR 里的版本号、`CHANGELOG.md` 与文档中的版本引用，合并。
+3. 核对发布 PR 里的版本号、`CHANGELOG.md`、`docs/agents/facts.md` 的三行版本事实与 `content/projects/versicarium/index.md` 的 `versionLabel`，跑 `npm run check:release-version` 确认五处一致，合并。
 4. 创建并发布对应的 GitHub Release，标签形如 `v<version>`，与 `package.json` 的 `version` 一致。
 5. 在 Actions 页面运行 `release` 工作流并填入同一个标签，确认附件是模板压缩包与 `SHA256SUMS`。
 6. 在 `demo` 执行 `npm run theme:update -- --include-fonts`，按需再跑 `npm run font:build`；脚本会把 `theme.json` 的基准推进到新的 `main` 提交。
@@ -122,7 +125,7 @@
 
 | 改动 | 需要同步的位置 |
 | --- | --- |
-| 提升版本号 | `package.json`、`.release-please-manifest.json`、`CHANGELOG.md`，以及文档与 README 中引用的版本 |
+| 提升版本号 | `package.json`、`.release-please-manifest.json`、`CHANGELOG.md`、`docs/agents/facts.md`、`content/projects/versicarium/index.md` 的 `versionLabel`，以及文档与 README 中引用的版本；跑 `npm run check:release-version` |
 | 改变标签格式 | `release-please-config.json` 的 `include-v-in-tag`、`include-component-in-tag`，以及本页 |
 | 改变附件命名 | `release.yml` 的 `name` 变量、下载命令、产物命名表与使用文档 |
 | 改变发布流程 | `release-please.yml`、`release.yml`，以及 [deploy.md](deploy.md) 的工作流表 |
@@ -150,6 +153,7 @@ cd "astro-versicarium-${VERSION}" && npm ci
 ```bash
 node -p "require('./package.json').version"
 cat .release-please-manifest.json
+node scripts/check-release-version.mjs
 git tag -l
 npm run ci
 ```

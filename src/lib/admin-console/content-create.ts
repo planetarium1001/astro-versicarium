@@ -24,6 +24,9 @@ import {
 } from './content-order-api';
 import { isContentOrderCollection } from '../content-order';
 import { parseBlogDateInput } from '../../utils/date-only';
+import { isValidIanaTimeZone } from '../../utils/timezone';
+import { getSiteTimezone } from '../../utils/site-timezone';
+import { getEntryTimezoneError } from './date-field';
 import type { AdminContentValidationIssue } from './content-entry-contract';
 import {
   type AdminContentCreatableCollectionKey
@@ -514,6 +517,23 @@ const buildTitleListContentCreatePlan = async (
     };
   }
 
+  // 新建也可以带条目时区覆盖；等于站点时区（或留空）时不写该键，与保存路径同一规则。
+  const timezoneText = readCreateText(parsed.values, 'timezone');
+  if (timezoneText && !isValidIanaTimeZone(timezoneText)) {
+    return {
+      collection,
+      entryId: '',
+      publicEntryId: '',
+      defaultPublicSlug: '',
+      sourcePath: '',
+      relativePath: '',
+      sourceText: '',
+      editHref: '',
+      issues: [createIssue('timezone', getEntryTimezoneError())]
+    };
+  }
+  const timezone = timezoneText && timezoneText !== getSiteTimezone() ? timezoneText : '';
+
   const extraFrontmatter = buildCreateFrontmatterWhitelist(parsed.values);
   const projectSlug = collection === 'devlog'
     ? slugifyEntryTitle(readCreateText(parsed.values, 'projectSlug'))
@@ -574,6 +594,7 @@ const buildTitleListContentCreatePlan = async (
     title,
     date: dateResult.dateText,
     draft: true,
+    ...(timezone ? { timezone } : {}),
     ...extraFrontmatter
   };
 

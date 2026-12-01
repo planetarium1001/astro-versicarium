@@ -1,6 +1,6 @@
 {
   "name": "astro-versicarium",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "license": "MIT",
   "description": "面向开发者的极简 Astro 写作主题：文章、项目版本、开发日志与动态共用同一套内容结构。",
@@ -29,6 +29,7 @@
     "ci": "npm run verify",
     "audit:prod": "npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org",
     "check:markdown-smoke": "node ./scripts/check-markdown-smoke.mjs",
+    "capture:docs-images": "node ./scripts/capture-docs-images.mjs",
     "check:admin-content-source-boundary": "node ./scripts/check-admin-content-source-boundary.mjs",
     "check:home-critical-css": "node ./scripts/check-home-critical-css.mjs",
     "check:admin-editor-emoji-boundary": "node ./scripts/check-admin-editor-emoji-boundary.mjs",

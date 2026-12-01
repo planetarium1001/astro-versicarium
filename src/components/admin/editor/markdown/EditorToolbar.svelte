@@ -14,6 +14,7 @@ import {
 } from './editor-markdown-highlight';
 import {
   MARKDOWN_ABOUT_DIRECTIVE_INSERT_TOOLS,
+  MARKDOWN_CENTER_INSERT_TOOL,
   MARKDOWN_DETAILS_INSERT_TOOL,
   MARKDOWN_MATH_INSERT_TOOLS,
   MARKDOWN_MORE_SEPARATOR_INSERT_TOOL,
@@ -49,6 +50,7 @@ const emojiTool = { label: '表情', icon: 'smile' } as const;
 const insertTool = { label: '插入', icon: 'plus' } as const;
 const galleryTool = { label: '图片画廊', icon: 'images' } as const;
 const detailsTool = MARKDOWN_DETAILS_INSERT_TOOL;
+const centerTool = MARKDOWN_CENTER_INSERT_TOOL;
 const moreSeparatorTool = MARKDOWN_MORE_SEPARATOR_INSERT_TOOL;
 const listTool = { label: '列表', icon: 'list' } as const;
 
@@ -364,6 +366,14 @@ const applyDetailsTool = () => {
   onApplyTool(detailsTool.id);
 };
 
+const applyCenterTool = () => {
+  if (busy) return;
+
+  closeFormulaMenu();
+  closeInsertMenu();
+  onApplyTool(centerTool.id);
+};
+
 const applyMoreSeparatorTool = () => {
   if (busy) return;
 
@@ -648,6 +658,17 @@ $effect(() => {
       >
         <AdminEditorIcon name={detailsTool.icon} size={toolbarIconSize} strokeWidth={2} />
       </button>
+
+      <button
+        class="admin-btn admin-btn--tool admin-btn--compact admin-btn--icon admin-editor-markdown-toolbar__button admin-editor-markdown-toolbar__center-direct"
+        type="button"
+        data-tooltip={centerTool.label}
+        aria-label={centerTool.label}
+        disabled={busy}
+        onclick={applyCenterTool}
+      >
+        <AdminEditorIcon name={centerTool.icon} size={toolbarIconSize} strokeWidth={2} />
+      </button>
     </div>
 
       <div class="admin-editor-markdown-toolbar__group" role="group" aria-label="内容块">
@@ -822,6 +843,18 @@ $effect(() => {
 
         <div class="admin-editor-insert-menu__group" role="group" aria-label="内容块">
           <span class="admin-editor-insert-menu__group-label">内容块</span>
+          <button
+            class="admin-content-menu-item admin-editor-insert-menu__item"
+            type="button"
+            disabled={busy}
+            onclick={applyCenterTool}
+          >
+            <span class="admin-editor-insert-menu__icon" aria-hidden="true">
+              <AdminEditorIcon name={centerTool.icon} size={15} strokeWidth={2} />
+            </span>
+            <span class="admin-editor-insert-menu__label">{centerTool.label}</span>
+          </button>
+
           <button
             class="admin-content-menu-item admin-editor-insert-menu__item"
             type="button"

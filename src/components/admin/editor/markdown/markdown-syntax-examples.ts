@@ -14,6 +14,7 @@ export type MarkdownSyntaxIcon =
   | 'message-square-text'
   | 'sigma'
   | 'square-sigma'
+  | 'text-align-center'
   | 'smile'
   | 'minus';
 
@@ -40,6 +41,7 @@ export const MARKDOWN_SYNTAX_EXAMPLES: readonly MarkdownSyntaxExample[] = [
   { label: '图片', icon: 'image', syntax: '![alt](url "图片描述")' },
   { label: '引用', icon: 'quote', syntax: '> 引用文本' },
   { label: '提示块', icon: 'message-square-text', syntax: ':::note[标题]' },
+  { label: '居中块', icon: 'text-align-center', syntax: ':::center' },
   { label: '行内公式', icon: 'sigma', syntax: '$$x$$' },
   { label: '块级公式', icon: 'square-sigma', syntax: '$$\nx\n$$' },
   { label: '代码', icon: 'code', syntax: '`代码`' },

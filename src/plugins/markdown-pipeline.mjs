@@ -12,6 +12,7 @@ import {
 import { rehypeAboutDirectives, remarkAboutDirectives } from './about-directives.mjs';
 import { remarkLiteralTextDirectives } from './remark-literal-text-directives.mjs';
 import remarkCallout from './remark-callout.mjs';
+import remarkCenterDirective from './remark-center-directive.mjs';
 import { sanitizeSchema } from './sanitize-schema.mjs';
 import shikiToolbar from './shiki-toolbar.mjs';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +40,14 @@ export const markdownFeatureContract = Object.freeze([
     id: 'callout',
     syntax: 'containerDirective',
     projectPlugins: ['remark-directive', 'remark-callout'],
+    editorAffordance: 'src/components/admin/editor/markdown'
+  },
+  {
+    id: 'center-directive',
+    syntax: 'containerDirective',
+    directiveName: 'center',
+    className: 'md-center',
+    projectPlugins: ['remark-directive', 'remark-center-directive'],
     editorAffordance: 'src/components/admin/editor/markdown'
   },
   {
@@ -108,7 +117,7 @@ export const publicMarkdownRemarkSegments = Object.freeze([
   },
   {
     id: 'project-remark',
-    plugins: ['remark-math', 'remark-directive', 'remark-literal-text-directives', 'remark-about-directives', 'remark-callout']
+    plugins: ['remark-math', 'remark-directive', 'remark-literal-text-directives', 'remark-about-directives', 'remark-callout', 'remark-center-directive']
   }
 ]);
 
@@ -124,7 +133,7 @@ export const previewMarkdownRemarkSegments = Object.freeze([
   },
   {
     id: 'project-remark',
-    plugins: ['remark-math', 'remark-directive', 'remark-literal-text-directives', 'remark-about-directives', 'remark-callout']
+    plugins: ['remark-math', 'remark-directive', 'remark-literal-text-directives', 'remark-about-directives', 'remark-callout', 'remark-center-directive']
   }
 ]);
 
@@ -272,7 +281,8 @@ export const createProjectMarkdownRemarkPlugins = ({ aboutEnabled } = {}) => [
   remarkDirective,
   remarkLiteralTextDirectives,
   withOptions(remarkAboutDirectives, aboutEnabled === undefined ? undefined : { enabled: aboutEnabled }),
-  remarkCallout
+  remarkCallout,
+  remarkCenterDirective
 ];
 
 const rehypeContentAssetLinks = ({ base = '/' } = {}) => (tree, file) => {

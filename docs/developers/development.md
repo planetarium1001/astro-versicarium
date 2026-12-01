@@ -25,7 +25,7 @@
 
 ## 全部命令
 
-`package.json` 当前有 37 个 script。开发与构建：
+`package.json` 当前有 46 个 script。开发与构建：
 
 | 命令 | 用途 |
 | --- | --- |
@@ -44,10 +44,11 @@
 | --- | --- |
 | `npm run check` | `astro check` 与 15 个守卫脚本，顺序见下节 |
 | `npm test` | `vitest run --config ./vitest.config.ts` |
-| `npm run verify` | 完整校验，九步顺序见下节 |
+| `npm run verify` | 十步完整校验，顺序见下节 |
 | `npm run ci` | 等同 `verify`，CI 直接调用 |
 | `npm run audit:prod` | `npm audit --omit=dev --audit-level=high`；`.github/workflows/security.yml` 每周一 03:30 + 手动触发，PR CI 不跑（避免 registry 抖动） |
 | `npm run test:fixtures` | 从 `dist/` 刷新 `tests/fixtures/` 的页面快照 |
+| `npm run test:islands` | 编辑器 Svelte 岛渲染级水合测试，mount 三个工作区（`VITEST_ISLANDS=1`） |
 | `npm run smoke:cloud-images` | 检查对象存储上传、列举与清理；`ASTRO_WHONO_CLOUD_SMOKE=1` 时才执行 |
 
 源码守卫：
@@ -55,19 +56,19 @@
 | 命令 | 用途 |
 | --- | --- |
 | `npm run check:svelte` | 用 `svelte/compiler` 编译 `src/**/*.svelte` |
-| `npm run check:svelte-bindings` | 扫描 `.svelte` 的「引用但未声明/导入」自由变量（0.2.3 编辑器水合回归的防复发门禁） |
+| `npm run check:svelte-bindings` | 扫描 `.svelte` 的「引用但未声明/导入」自由变量（编辑器水合回归的防复发门禁） |
 | `npm run check:admin-content-source-boundary` | 检查后台内容模块不依赖公开内容模块 |
 | `npm run check:admin-editor-emoji-boundary` | 检查编辑器工具栏的 emoji 选择器边界 |
 | `npm run check:home-critical-css` | 检查首页首屏样式快照与样式源文件一致 |
 | `npm run check:image-references` | 检查 Markdown、HTML、frontmatter 与设置里的本地图片引用 |
 | `npm run check:font-charset` | 用 `font-charset.mjs --check` 检查字符集与戳记是否最新 |
 | `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
-| `npm run check:doc-contracts` | 检查用户可见行为在 `docs/admin.md` 与 `CHANGELOG.md` 里仍有说明 |
+| `npm run check:doc-contracts` | 检查 `docs/admin.md` 的 9 条行为契约与 `CHANGELOG.md` 最新一段的 5 个 needle（合计 10 条契约）；0.2.6 的 needle 是 `站点时区`、`条目时区`、`:::center`、`摘要实体`、`内容重写`，换批时同步替换 |
 | `npm run check:import-boundary` | 用 import 图断言公开端不依赖后台主题控制台（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
 | `npm run check:admin-console-style` | 检查后台控制台样式 token 化（字号/圆角/焦点环/线档/断点/触摸端）与坏样例负向自检 |
-| `npm run check:ci-contract` | 离线断言 `font.yml` / `ci.yml` / `pages.yml` 的触发、产物与权限契约 |
+| `npm run check:ci-contract` | 离线断言 `font.yml` / `ci.yml` / `pages.yml` 的触发、产物与权限契约（13 条自检） |
 | `npm run check:font-incremental` | 断言字体增量短路命中、117 面不变且不启动 `font_ops.py` 子集管线 |
-| `npm run check:release-version` | 断言 `package.json` / release-please manifest / CHANGELOG 最新段 / `docs/agents/facts.md` / content 两处 `versionLabel` 五处版本一致 |
+| `npm run check:release-version` | 断言 `package.json` / release-please manifest / CHANGELOG 最新段 / `docs/agents/facts.md` / `content/projects/versicarium/index.md` 的 `versionLabel` 五处版本一致 |
 
 产物守卫：
 
@@ -78,7 +79,8 @@
 | `npm run check:touch-targets` | 检查产物中交互元素最终热区不小于 44px；另按真实加载顺序解析后台源样式里的 `.admin-content-*` 目标（后台样式只在 DEV 加载、不进产物） |
 | `npm run check:viewport-overflow` | 检查窄屏横向溢出相关约束 |
 | `npm run check:subpath` | 按 `package.json` 的 `homepage` 推导子路径，真实构建并扫描重复 base、不可解析 URL 与缺部署 base 的站内 URL |
-| `npm run check:markdown-smoke` | 在 `dist/` 上检查提示块、代码块工具栏、KaTeX、图片与画廊输出 |
+| `npm run check:markdown-smoke` | 在 `dist/` 上检查提示块、代码块工具栏、KaTeX、图片、画廊与 `:::center` 输出 |
+| `npm run check:perf-budget` | 只读 `dist/`，对 HTML、首屏 JS/CSS、资源数量与字体体积做预算断言；不在 `verify` 链内，`dist` 缺失或陈旧时非 0 退出 |
 
 字体：
 
@@ -93,10 +95,11 @@
 | `npm run font:coverage` | 构建后检查页面字符覆盖；`--strict` 用于 `verify` |
 | `npm run font:report` | 输出各页面的字体下载量估算，调试用 |
 
-- 0.2.2 起另有 `npm run check:perf-budget`（`scripts/check-perf-budget.mjs`）：只读 `dist/`，对 HTML、首屏 JS/CSS、资源数量与字体体积做预算断言，**不在** `verify` 链内；需先 `SITE_URL=<SITE-URL> npm run build`，`dist` 缺失或陈旧时脚本以非 0 退出。
 - `predev` 与 `prebuild` 由 npm 生命周期自动触发。`scripts/favicon.mjs` 的生成物写在 `public/images/site/generated/`，标记文件为 `tools/favicon-generated.json` 与 `public/images/site/generated/.favicon-generated.json`。
+- `check:perf-budget` 需先 `SITE_URL=<SITE-URL> npm run build`。
+- 当前面数、字节数与生成时间的唯一记录在 [facts.md](../agents/facts.md#字体清单)，本篇不重复会随重建变化的数字。
 
-## verify 的九个步骤
+## verify 的十个步骤
 
 `npm run verify` 严格按 `package.json` 的顺序执行：
 
@@ -105,10 +108,11 @@
 3. `npm run font:coverage -- --strict`：读 `dist/`、字体清单与 `tools/charset-roles.json`，把「源字体有、生成时漏掉」与「内容变了但字体没重建」都判为失败。
 4. `npm run test:fixtures`：从 `dist/` 刷新 `tests/fixtures/`。
 5. `npm test`：运行 Vitest。
-6. `npm run check:prod-artifacts`：检查产物、sitemap 与后台只读边界。
-7. `npm run check:layout-geometry`：检查布局尺寸。
-8. `npm run check:touch-targets`：检查触控热区。
-9. `npm run check:viewport-overflow`：检查窄屏溢出约束。
+6. `npm run test:islands`：编辑器 Svelte 岛的渲染级水合测试。
+7. `npm run check:prod-artifacts`：检查产物、sitemap 与后台只读边界。
+8. `npm run check:layout-geometry`：检查布局尺寸。
+9. `npm run check:touch-targets`：检查触控热区。
+10. `npm run check:viewport-overflow`：检查窄屏溢出约束。
 
 - `npm run ci` 与 `verify` 完全相同，CI 调用的是 `ci`。
 - `verify` 必须提供 `SITE_URL`：`check:prod-artifacts` 断言 sitemap 存在，而 `astro.config.mjs` 只在 `SITE_URL` 非空时注册 sitemap。
@@ -117,27 +121,32 @@
 - 本仓库的快照按 `https://planetarium1001.github.io` 生成（与 `ci.yml` 的 `env.SITE_URL` 同源），本地复跑请用同一地址；换过站点地址后固定用自己站点的地址。
 - `check:subpath` 不在 `verify` 内，只在 CI 与手动运行时执行。
 
-## check 的九个步骤
+## check 链
 
-`npm run check` 依次运行：
+`npm run check` 依次运行 `astro check` 与 15 个守卫脚本：
 
-| 检查 | 内容 |
-| --- | --- |
-| `astro check` | Astro 页面、TypeScript 与模板诊断 |
-| `check:svelte` | 编译 `src/**/*.svelte`；后台 Svelte 岛只在 DEV 挂载，`build` 不会编译它们 |
-| `check:admin-content-source-boundary` | 扫描 `src/lib/admin-console/content*.ts` 与 `src/pages/api/admin/content/*`，禁止导入 `src/lib/content.ts`、`src/lib/bits.ts` |
-| `check:admin-editor-emoji-boundary` | 断言 `EditorToolbar.svelte` 通过 `EmojiPickerPopover` 接入、emoji 选择器走动态导入、样式注入 shadow root |
-| `check:home-critical-css` | 比对 `src/pages/index.astro` 中 `homeHeadCriticalCss` 的 `String.raw` 快照与 `global.css`、`components/layout.css` 的对应声明 |
-| `check:image-references` | 覆盖 `content/`、`src/test-fixtures/`、`src/data/settings/`、`src/pages/`、`src/components/`、`src/layouts/` 与 `site.config.mjs` 中的图片引用 |
-| `check:font-charset` | 用与 `font:charset` 相同的采集范围重算字符集，与 `tools/charset-common.txt` 比对，并校验 `tools/charset-common.sha256` 戳记 |
-| `font:check` | 校验清单 schema、文件存在性与字节数、SHA-256、生成 CSS 与清单对应、face 范围互斥与 `manifest.inputs` 是否过期 |
-| `check:doc-contracts` | 校验 `docs/admin.md` 的 7 条行为契约与 `CHANGELOG.md` 最新一段（`[Unreleased]` 有内容时取它，只有占位句时取最新版本段）的本批行为关键词（0.2.3 的 needles 为「结构拆分 / 字体增量 / 依赖升级」，换批时同步替换） |
-| `check:import-boundary` | TypeScript AST 解析 import 图：公开 UI 闭包 admin 模块 ≤300 行、完整闭包 ≤2,600 行；public-chrome 不得 import `node:*`/theme-settings/theme-shared 校验栈；自带负向自检 |
-| `check:ci-contract` | 最小 YAML 解析断言 `font.yml`（label 触发 + `git add -N` + `git diff --exit-code` 6 条产物 + `font:check`）与 `ci.yml`（去 demo、concurrency、paths-ignore）契约；13 条自检 |
-| `check:font-incremental` | 断言 `font:subset` 热跑命中、0 产物重写、不调用 `font_ops.py`；用 Python 探针桩证伪 |
+| # | 检查 | 内容 |
+| --- | --- | --- |
+| 1 | `astro check` | Astro 页面、TypeScript 与模板诊断 |
+| 2 | `check:svelte` | 编译 `src/**/*.svelte`；后台 Svelte 岛只在 DEV 挂载，`build` 不会编译它们 |
+| 3 | `check:svelte-bindings` | 扫描 `.svelte` 的未声明/未导入自由变量（编辑器岛水合回归的防复发门禁） |
+| 4 | `check:admin-content-source-boundary` | 扫描 `src/lib/admin-console/content*.ts` 与 `src/pages/api/admin/content/*`，禁止导入 `src/lib/content.ts`、`src/lib/bits.ts` |
+| 5 | `check:admin-editor-emoji-boundary` | 断言 `EditorToolbar.svelte` 通过 `EmojiPickerPopover` 接入、emoji 选择器走动态导入、样式注入 shadow root |
+| 6 | `check:home-critical-css` | 比对 `src/pages/index.astro` 中 `homeHeadCriticalCss` 的 `String.raw` 快照与 `global.css`、`components/layout.css` 的对应声明 |
+| 7 | `check:image-references` | 覆盖 `content/`、`src/test-fixtures/`、`src/data/settings/`、`src/pages/`、`src/components/`、`src/layouts/` 与 `site.config.mjs` 中的图片引用 |
+| 8 | `check:font-charset` | 用与 `font:charset` 相同的采集范围重算字符集，与 `tools/charset-common.txt` 比对，并校验 `tools/charset-common.sha256` 戳记 |
+| 9 | `font:check` | 校验清单 schema、文件存在性与字节数、SHA-256、生成 CSS 与清单对应、face 范围互斥与 `manifest.inputs` 是否过期 |
+| 10 | `check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖 |
+| 11 | `check:doc-contracts` | 校验 `docs/admin.md` 的 9 条行为契约与 `CHANGELOG.md` 最新一段（合计 10 条；`[Unreleased]` 有内容时取它，只有占位句时取最新版本段）的本批行为关键词 |
+| 12 | `check:import-boundary` | TypeScript AST 解析 import 图：公开 UI 闭包 admin 模块 ≤300 行、完整闭包 ≤2,600 行；public-chrome 不得 import `node:*`/theme-settings/theme-shared 校验栈；自带负向自检 |
+| 13 | `check:admin-console-style` | 后台控制台样式 token 化与坏样例负向自检 |
+| 14 | `check:ci-contract` | 最小 YAML 解析断言 `font.yml`（label 触发 + `git add -N` + `git diff --exit-code` 6 条产物 + `font:check`）与 `ci.yml`、`pages.yml` 契约；13 条自检 |
+| 15 | `check:font-incremental` | 断言 `font:subset` 热跑命中、0 产物重写、不调用 `font_ops.py`；用 Python 探针桩证伪 |
+| 16 | `check:release-version` | 断言版本号在 `package.json`、`.release-please-manifest.json`、`CHANGELOG.md` 最新段、`docs/agents/facts.md`、`content/projects/versicarium/index.md` 五处一致 |
 
 - 脚本都在 `scripts/` 下，多数命令与文件同名，少数不同：`check:prod-artifacts` 对应 `check-production-artifacts.mjs`，`check:svelte` 对应 `check-svelte-components.mjs`，`check:font-charset` 对应 `font-charset.mjs`。
 - 改了 `content/**` 必须重跑 `npm run font:build`，否则 `check:font-charset` 会红。
+- `check:doc-contracts` 的契约清单在 `scripts/check-doc-contracts.mjs` 的 `CONTRACTS`；换批时替换 CHANGELOG 的 needle，并同步本节。
 
 ## 产物检查
 
@@ -152,6 +161,7 @@
 
 - 后台只读判定包括：产物里不出现后台写入根节点、初始化数据、后台导航或 DEV 专用资源，且 `/admin/` 带 `noindex,nofollow`。
 - `check:prod-artifacts` 还要求 `SITE_URL` 非空。
+- `check:markdown-smoke` 读已构建的 `dist/checks/markdown-smoke/`，断言提示块、代码块、KaTeX、图片、画廊与 `.md-center`；`Center check` 组要求父级 `div.md-center`、块内 Markdown 正常、不被 callout 改写、正常内容不出现 `md-center--empty`。
 - 改了后台页面、样式或首页 critical CSS 后要重新构建再运行这些检查。
 
 ## 字体管线
@@ -193,7 +203,7 @@
 - 需要 Python 3 与 `fonttools`、`brotli`；`FONT_PYTHON` 可指定解释器路径。
 - `font:subset` 是耗时主体：完整重建约 227s（本机基线，CPU 占用高）；输入未变时增量短路 <1s。`--from-result` 可复用上次分片结果，只重建 CSS 与清单；`--force` 忽略短路强制完整重建。
 - 并行化（多进程 subset）做过字节等价实验，但受内存放大与工具链版本漂移影响实测更慢，已回退；后续若重启需空载机器 + 基准工具链 + 117 面 sha256 不变的前提。
-- 生成物约 23 MB 需要提交；内容变化会改变分片哈希，访客侧出现一次性重新下载。
+- 生成物约 23.4 MB 需要提交；内容变化会改变分片哈希，访客侧出现一次性重新下载。
 - CI 不运行 `font:build`，`verify` 只校验已提交的资产与当前 `dist` 是否一致。
 
 ### 资产与清单
@@ -228,11 +238,15 @@
 | 前台列表、目录、筛选与弹窗 | `tests/*-client.test.ts`、`tests/*-dialog*.test.ts`、`tests/*-filter*.test.ts` |
 | Markdown、关于页指令与末尾链接 | `tests/markdown-*.test.ts`、`tests/about-directives.test.ts`、`tests/trailing-links.test.ts` |
 | 设置、日期、路由与归档 | `tests/theme-settings.test.ts`、`tests/date-*.test.ts`、`tests/*-routing.test.ts`、`tests/archive-*.test.ts` |
+| 时区 | `tests/site-timezone.test.ts`、`tests/admin-theme-timezone.test.ts`、`tests/content-entry-timezone.test.ts`、`tests/display-date-entry-timezone.test.ts`、`tests/archive-entry-timezone.test.ts`、`tests/admin-content-entry-timezone.test.ts`、`tests/admin-content-write-plan.test.ts`、`tests/admin-frontmatter-field-copy.test.ts` |
+| 居中与摘要 | `tests/markdown-center-directive.test.ts`、`tests/markdown-raw-html-align.test.ts`、`tests/excerpt-entities.test.ts` |
+| 文档事实 | `tests/docs-facts.test.ts` |
 | 页面快照与 Markdown 夹具 | `tests/fixtures/`、`src/test-fixtures/` |
 
 - 写入类用例通过 `tests/admin-content-write-fixture.ts` 在系统临时目录里搭内容目录，结束后清理，不碰仓库内容。
-- `tests/fixtures/` 是 9 个从 `dist/` 复制的快照：5 个列表页 HTML、3 个 `index.json` 与 1 篇文章页 HTML。
+- `tests/fixtures/` 是 9 个从 `dist/` 复制的快照：5 个列表页 HTML、1 篇文章页 HTML 与 3 个 `index.json`。
 - 文章页快照按「有 `<h2 id=>` 且非 `noindex`」挑选，保证目录与浮动操作列有可断言结构（`scripts/refresh-client-test-fixtures.mjs`）。
+- `tests/docs-facts.test.ts` 校验 `docs/agents/facts.md` 与 `package.json`、`.release-please-manifest.json`、`tools/font-manifest.json` 的一致性，并在 facts.md 里找不到版本、命令链、路由、字体数字时红。
 - 客户端用例依赖真实渲染后的 `data-*` 属性、内联 JSON 与脚本加载顺序；改了列表页或文章页的服务端输出后，重新构建并提交刷新后的快照。
 
 ## 浏览器与交互约定
@@ -245,10 +259,11 @@
 
 ## CI 与发布联动
 
-- `.github/workflows/ci.yml` 在推送到 `main`、`demo` 或向两者提 PR 时运行：解析 Node 版本，`npm ci`，再以 `SITE_URL=https://planetarium1001.github.io` 执行 `npm run ci`。
+- `.github/workflows/ci.yml` 在推送到 `main` 或向 `main` 提 PR 时运行：解析 Node 版本，`npm ci`，再以 `SITE_URL=https://planetarium1001.github.io` 执行 `npm run ci`。
 - `SITE_URL` 只给 origin；CI 不设置 `ASTRO_VERSICARIUM_BASE_PATH`，所以 CI 产物按根路径构建，Pages 部署时的子路径由 `pages.yml` 提供。
 - `ci` 之后运行 `npm run check:subpath`：从 `package.json` 的 `homepage` 推导子路径，真实构建一次并扫描重复 base、不可解析 URL 与缺部署 base 的站内 URL。
 - `.github/workflows/pages.yml` 在推送到 `demo` 或手动触发时运行，构建后先运行 `node ./scripts/check-deployment-base.mjs` 再发布。
+- `.github/workflows/font.yml` 与 `.github/workflows/security.yml` 分别负责字体重建与每周生产依赖审计，触发方式见文件头注释。
 - `.github/workflows/release-please.yml` 只接受手动触发，维护发布 PR 与 `CHANGELOG.md`。
 - `.github/workflows/release.yml` 只接受手动触发，校验标签与 `package.json` 版本一致，用 `git archive` 打包已跟踪文件为 `astro-versicarium-<version>.zip`，生成 `SHA256SUMS` 并上传到已存在的 Release。
 

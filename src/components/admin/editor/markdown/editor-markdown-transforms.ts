@@ -5,8 +5,10 @@ import {
   type MarkdownToolId
 } from './markdown-tools';
 import {
+  MARKDOWN_CENTER_BODY_PLACEHOLDER,
   MARKDOWN_DETAILS_BODY_PLACEHOLDER,
   MARKDOWN_DETAILS_SUMMARY_PLACEHOLDER,
+  buildMarkdownCenterText,
   buildMarkdownDetailsText
 } from './insert-tools';
 
@@ -188,6 +190,158 @@ const toggleOrderedList = (
   });
 };
 
+const MARKDOWN_CENTER_FENCE = ':::center';
+const MARKDOWN_DIRECTIVE_CLOSE_FENCE = ':::';
+
+const getLineStarts = (value: string): number[] => {
+  const starts = [0];
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] === '\n') starts.push(index + 1);
+  }
+  return starts;
+};
+
+const getLineIndexAt = (lineStarts: number[], offset: number): number => {
+  let index = 0;
+  while (index + 1 < lineStarts.length && (lineStarts[index + 1] ?? Number.POSITIVE_INFINITY) <= offset) {
+    index += 1;
+  }
+  return index;
+};
+
+const getTrimmedLine = (lines: string[], index: number): string => (lines[index] ?? '').trim();
+
+const trimBlankLines = (lines: string[]): string[] => {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && getTrimmedLine(lines, start) === '') start += 1;
+  while (end > start && getTrimmedLine(lines, end - 1) === '') end -= 1;
+  return lines.slice(start, end);
+};
+
+const findCenterOpenLine = (lines: string[], fromIndex: number): number | null => {
+  let index = fromIndex;
+  while (index >= 0 && getTrimmedLine(lines, index) === '') index -= 1;
+  return index >= 0 && getTrimmedLine(lines, index) === MARKDOWN_CENTER_FENCE ? index : null;
+};
+
+const findCenterCloseLine = (lines: string[], fromIndex: number): number | null => {
+  let index = fromIndex;
+  while (index < lines.length && getTrimmedLine(lines, index) === '') index += 1;
+  return index < lines.length && getTrimmedLine(lines, index) === MARKDOWN_DIRECTIVE_CLOSE_FENCE
+    ? index
+    : null;
+};
+
+/**
+ * 找当前选中行所属的 `:::center` 包裹范围：选中整块、只选中开/闭标签行、
+ * 或光标落在块内（两侧隔空行）都算命中。
+ */
+const findCenterWrapper = (
+  lines: string[],
+  startLine: number,
+  endLine: number
+): { openLine: number; closeLine: number } | null => {
+  if (
+    getTrimmedLine(lines, startLine) === MARKDOWN_CENTER_FENCE
+    && getTrimmedLine(lines, endLine) === MARKDOWN_DIRECTIVE_CLOSE_FENCE
+  ) {
+    return { openLine: startLine, closeLine: endLine };
+  }
+
+  if (getTrimmedLine(lines, startLine) === MARKDOWN_CENTER_FENCE) {
+    const closeLine = findCenterCloseLine(lines, startLine + 1);
+    if (closeLine !== null) return { openLine: startLine, closeLine };
+  }
+
+  if (getTrimmedLine(lines, endLine) === MARKDOWN_DIRECTIVE_CLOSE_FENCE) {
+    const openLine = findCenterOpenLine(lines, endLine - 1);
+    if (openLine !== null) return { openLine, closeLine: endLine };
+  }
+
+  const openLine = findCenterOpenLine(lines, startLine - 1);
+  if (openLine === null) return null;
+  const closeLine = findCenterCloseLine(lines, endLine + 1);
+  return closeLine === null ? null : { openLine, closeLine };
+};
+
+const createLineWindowEdit = (
+  value: string,
+  lineStarts: number[],
+  startLine: number,
+  endLine: number,
+  replacementLines: string[]
+): MarkdownTextEdit => {
+  const from = lineStarts[startLine] ?? 0;
+  const nextLineStart = lineStarts[endLine + 1];
+  const to = nextLineStart === undefined ? value.length : nextLineStart - 1;
+  return replaceRange(from, to, replacementLines.join('\n'), { from, to });
+};
+
+const insertMarkdownCenterBlock = (
+  value: string,
+  selection: EditorTextSelection
+): MarkdownTextEdit => {
+  const boundedSelection = getBoundedSelection(value, selection);
+  const block = buildMarkdownCenterText();
+  const before = value.slice(0, boundedSelection.from);
+  const after = value.slice(boundedSelection.to);
+  const lead = getMarkdownBlockLead(before);
+  const trail = getMarkdownBlockTrail(after);
+  const insert = `${lead}${block}${trail}`;
+  const placeholderOffset = insert.indexOf(MARKDOWN_CENTER_BODY_PLACEHOLDER);
+  const placeholderStart = boundedSelection.from + placeholderOffset;
+
+  return replaceRange(boundedSelection.from, boundedSelection.to, insert, {
+    from: placeholderStart,
+    to: placeholderStart + MARKDOWN_CENTER_BODY_PLACEHOLDER.length
+  });
+};
+
+const toggleMarkdownCenterBlock = (
+  value: string,
+  selection: EditorTextSelection
+): MarkdownTextEdit => {
+  const boundedSelection = getBoundedSelection(value, selection);
+  const lines = value.split('\n');
+  const lineStarts = getLineStarts(value);
+  const startLine = getLineIndexAt(lineStarts, boundedSelection.from);
+  const endLine = getLineIndexAt(lineStarts, boundedSelection.to);
+  const wrapper = findCenterWrapper(lines, startLine, endLine);
+
+  if (wrapper) {
+    const innerLines = trimBlankLines(lines.slice(wrapper.openLine + 1, wrapper.closeLine));
+    const replacementLines = innerLines.length > 0 ? innerLines : [''];
+    const edit = createLineWindowEdit(
+      value,
+      lineStarts,
+      wrapper.openLine,
+      wrapper.closeLine,
+      replacementLines
+    );
+    const innerText = replacementLines.join('\n');
+    return { ...edit, selection: { from: edit.from, to: edit.from + innerText.length } };
+  }
+
+  if (boundedSelection.from === boundedSelection.to) {
+    return insertMarkdownCenterBlock(value, boundedSelection);
+  }
+
+  const contentLines = trimBlankLines(lines.slice(startLine, endLine + 1));
+  if (contentLines.length === 0) {
+    return insertMarkdownCenterBlock(value, boundedSelection);
+  }
+
+  const replacementLines = [MARKDOWN_CENTER_FENCE, ...contentLines, MARKDOWN_DIRECTIVE_CLOSE_FENCE];
+  const edit = createLineWindowEdit(value, lineStarts, startLine, endLine, replacementLines);
+  const contentStart = edit.from + MARKDOWN_CENTER_FENCE.length + 1;
+  const contentText = contentLines.join('\n');
+  return {
+    ...edit,
+    selection: { from: contentStart, to: contentStart + contentText.length }
+  };
+};
+
 export const insertMarkdownText = (
   value: string,
   selection: EditorTextSelection,
@@ -302,6 +456,8 @@ export const applyMarkdownToolToText = (
       return wrapBlockSelection(value, selection, '$$\n', '\n$$', 'x');
     case 'details':
       return insertMarkdownDetailsBlock(value, selection);
+    case 'center':
+      return toggleMarkdownCenterBlock(value, selection);
     case 'list':
       return toggleLinePrefix(value, selection, '- ');
     case 'orderedList':

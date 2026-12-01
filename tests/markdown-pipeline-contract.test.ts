@@ -11,8 +11,10 @@ import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import remarkSmartypants from 'remark-smartypants';
 import { unified } from 'unified';
-import { rehypeAboutDirectives, remarkAboutDirectives } from '../src/plugins/about-directives.mjs';
+import { remarkAboutDirectives, rehypeAboutDirectives } from '../src/plugins/about-directives.mjs';
 import { remarkLiteralTextDirectives } from '../src/plugins/remark-literal-text-directives.mjs';
+import remarkCallout from '../src/plugins/remark-callout.mjs';
+import remarkCenterDirective from '../src/plugins/remark-center-directive.mjs';
 import {
   createMarkdownShikiConfig,
   createProjectMarkdownRehypePlugins,
@@ -49,6 +51,7 @@ describe('markdown pipeline contract', () => {
   it('declares the shared markdown feature boundaries', () => {
     expect(markdownFeatureContract.map((feature) => feature.id)).toEqual([
       'callout',
+      'center-directive',
       'math',
       'about-directives',
       'code-block',
@@ -56,6 +59,14 @@ describe('markdown pipeline contract', () => {
       'smartypants',
       'raw-html-sanitize'
     ]);
+
+    expect(markdownFeatureContract.find((feature) => feature.id === 'center-directive')).toMatchObject({
+      syntax: 'containerDirective',
+      directiveName: 'center',
+      className: 'md-center',
+      projectPlugins: ['remark-directive', 'remark-center-directive'],
+      editorAffordance: 'src/components/admin/editor/markdown'
+    });
 
     expect(markdownFeatureContract.find((feature) => feature.id === 'math')?.options).toEqual({
       singleDollarTextMath: false
@@ -89,7 +100,8 @@ describe('markdown pipeline contract', () => {
           'remark-directive',
           'remark-literal-text-directives',
           'remark-about-directives',
-          'remark-callout'
+          'remark-callout',
+          'remark-center-directive'
         ]
       }
     ]);
@@ -133,6 +145,16 @@ describe('markdown pipeline contract', () => {
       plugins: ['remark-gfm', 'remark-smartypants'],
       before: 'project-remark'
     });
+    expect(previewMarkdownRemarkSegments[2]).toMatchObject({
+      plugins: [
+        'remark-math',
+        'remark-directive',
+        'remark-literal-text-directives',
+        'remark-about-directives',
+        'remark-callout',
+        'remark-center-directive'
+      ]
+    });
     expect(markdownSmartypantsOptions).toEqual({});
   });
 
@@ -148,6 +170,10 @@ describe('markdown pipeline contract', () => {
     expect(pluginOf(remarkPlugins[2])).toBe(remarkLiteralTextDirectives);
     expect(pluginOf(remarkPlugins[3])).toBe(remarkAboutDirectives);
     expect(optionsOf(remarkPlugins[3])).toEqual({ enabled: true });
+    // :::center 由项目插件在 remark-directive 之后接管，且排在提示块之后避免被改写成 callout。
+    expect(pluginOf(remarkPlugins[4])).toBe(remarkCallout);
+    expect(pluginOf(remarkPlugins[5])).toBe(remarkCenterDirective);
+    expect(remarkPlugins).toHaveLength(6);
 
     expect(pluginOf(rehypePlugins[0])).toBe(rehypeProtectMarkdownMath);
     expect(pluginOf(rehypePlugins[1])).toBe(rehypeRaw);

@@ -263,6 +263,73 @@ describe('projects/devlog 的 date 写回按站点时区（ROB-05）', () => {
     expect(second.payload.result.changedFields).toEqual([]);
     expect(await readFile(projectsPath(), 'utf8')).toBe(stable);
   });
+
+  it('条目时区覆盖时，projects 的 date 按条目时区解释与写回', async () => {
+    process.env.SITE_TIMEZONE = 'America/New_York';
+
+    await writeFile(
+      projectsPath(),
+      [
+        '---',
+        'title: Demo Project',
+        'subtitle: Demo subtitle',
+        'description: Demo description',
+        'type: 开源',
+        'date: 2026/02/01',
+        'timezone: Asia/Shanghai',
+        'draft: false',
+        '---',
+        '',
+        'Project body',
+        ''
+      ].join('\n'),
+      'utf8'
+    );
+
+    const { readAdminContentEntryEditorPayload } = await import('../src/lib/admin-console/content-shared');
+    const current = await readAdminContentEntryEditorPayload('projects', 'demo-project');
+    if (current.collection !== 'projects') throw new Error('Expected projects payload');
+
+    // 只改标题：日期原文保留（同一时区解释下时间点没变）。
+    const untouchedDate = await saveEntry({
+      collection: 'projects',
+      entryId: 'demo-project',
+      revision: current.revision,
+      frontmatter: { ...current.values, title: 'TZ Project' },
+      body: current.bodyText
+    });
+    expect(untouchedDate.status).toBe(200);
+    expect(untouchedDate.payload.result.changedFields).not.toContain('date');
+    expect(readDateLine(await readFile(projectsPath(), 'utf8'))).toBe('2026/02/01');
+
+    // 改日期：写回条目时区的本地字面量（不是站点时区的 America/New_York 字面量）。
+    const reread = await readAdminContentEntryEditorPayload('projects', 'demo-project');
+    if (reread.collection !== 'projects') throw new Error('Expected projects payload');
+    const changedDate = await saveEntry({
+      collection: 'projects',
+      entryId: 'demo-project',
+      revision: reread.revision,
+      frontmatter: { ...reread.values, date: '2026-09-01T23:30' },
+      body: reread.bodyText
+    });
+    expect(changedDate.status).toBe(200);
+    const after = readDateLine(await readFile(projectsPath(), 'utf8'));
+    expect(after).toBe('2026-09-01 23:30');
+    // 无时区写法按条目时区解释：09-01 23:30 Shanghai = 15:30Z。
+    expect(parseContentDateInput(after, { timeZone: 'Asia/Shanghai' })?.date.toISOString())
+      .toBe('2026-09-01T15:30:00.000Z');
+
+    // 非法写法的错误句点名的是条目时区，而不是站点时区。
+    const invalid = await saveEntry({
+      collection: 'projects',
+      entryId: 'demo-project',
+      revision: (await readAdminContentEntryEditorPayload('projects', 'demo-project')).revision,
+      frontmatter: { ...reread.values, timezone: 'Asia/Shanghai', date: '下周一' },
+      body: reread.bodyText
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.payload.issues[0].message).toContain('Asia/Shanghai');
+  });
 });
 
 describe('SITE_TIMEZONE 与 site.json 的单一优先级实现（ARCH-03）', () => {

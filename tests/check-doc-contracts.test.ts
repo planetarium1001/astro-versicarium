@@ -1,9 +1,11 @@
 /**
- * `check-doc-contracts` 的 CHANGELOG 契约口径（DOCS-02）。
+ * `check-doc-contracts` 的取段口径（DOCS-02）。
  *
- * 契约只校验 CHANGELOG 的**最新一段**：`## [Unreleased]` 有实际内容时取它，只有占位句时
- * 回退到最新的 `## [x.y.z]` 段。整文件子串匹配会让已发布旧段与「该功能已下线」这类否定句
- * 冒充当前行为（门禁假绿），所以这里按黑盒方式把脚本放到临时目录里跑，只替换 CHANGELOG.md。
+ * 契约分两类：`docs/admin.md` 的行为契约与 CHANGELOG 的**最新一段**。CHANGELOG 侧：
+ * `## [Unreleased]` 有实际内容时取它，只有占位句时回退到最新的 `## [x.y.z]` 段。整文件子串
+ * 匹配会让已发布旧段与「该功能已下线」这类否定句冒充当前行为（门禁假绿），所以这里按黑盒
+ * 方式把脚本放到临时目录里跑，只替换 CHANGELOG.md；另有一条用例确认 docs/admin.md 缺失时
+ * 契约不会被静默跳过。
  *
  * 脚本是带顶层 `await main()` 的 CLI，因此不 import：
  * 复制脚本与真实 `docs/admin.md`，用子进程跑，断言退出码与错误文案。
@@ -142,5 +144,47 @@ describe('check-doc-contracts 的 CHANGELOG 取段', () => {
       )
     );
     expect(result.code).toBe(0);
+  });
+});
+
+describe('check-doc-contracts 的 docs/admin.md 契约', () => {
+  /** 在独立临时目录里跑一次：可指定 admin.md 内容，不传则不建该文件。 */
+  const runCase = async (adminDoc?: string) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'doc-contracts-case-'));
+    try {
+      await mkdir(path.join(dir, 'scripts'), { recursive: true });
+      await cp(SCRIPT, path.join(dir, 'scripts', 'check-doc-contracts.mjs'));
+      await writeFile(
+        path.join(dir, 'CHANGELOG.md'),
+        changelog(`## [Unreleased]`, `- ${batchNeedles.join('、')}`),
+        'utf8'
+      );
+      if (adminDoc !== undefined) {
+        await mkdir(path.join(dir, 'docs'), { recursive: true });
+        await writeFile(path.join(dir, 'docs', 'admin.md'), adminDoc, 'utf8');
+      }
+      return runScript(dir);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('docs/admin.md 缺失时逐条报读不到，不会静默跳过', async () => {
+    const result = await runCase();
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('docs/admin.md 读不到');
+    expect(result.stderr).not.toContain('- CHANGELOG.md');
+  });
+
+  it('文档缺一条行为说明时点名缺失片段', async () => {
+    const adminDoc = (await readFile(path.join(ROOT, 'docs', 'admin.md'), 'utf8')).replaceAll(
+      '960px',
+      '960 px'
+    );
+    const result = await runCase(adminDoc);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('「960px」');
+    expect(result.stderr).toContain('信息弹窗宽度');
+    expect(result.stderr).not.toContain('- CHANGELOG.md');
   });
 });

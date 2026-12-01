@@ -31,6 +31,11 @@ export const normalizeDeploymentBase = (value) => {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// 中文/全角标点只出现在正文、alt 与摘要里，不会出现在站内 URL（URL 里按 encodeURIComponent）。
+// 搜索索引 JSON 的摘要字段是纯文本，若整段扫引号 token，会把「以 / 开头的行内代码片段」误判成
+// 站内根地址；含 CJK 或全角标点的 token 一律不当 URL 候选。
+const CJK_OR_FULLWIDTH_RE = /[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+
 const stripDecorations = (value) => {
   let out = value.trim();
   out = out.replace(/^<|>$/g, '').replace(/^["']|["']$/g, '').trim();
@@ -50,7 +55,7 @@ const collectUrlCandidates = (content) => {
   for (const token of tokens) {
     for (const part of token.split(/[\s,]+/)) {
       const decorated = stripDecorations(part);
-      if (decorated) candidates.add(decorated);
+      if (decorated && !CJK_OR_FULLWIDTH_RE.test(decorated)) candidates.add(decorated);
     }
   }
   return candidates;

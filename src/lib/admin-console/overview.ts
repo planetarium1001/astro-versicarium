@@ -15,6 +15,7 @@ import {
 import { collectTagSummary, getTagPath } from '../tags';
 import { ADMIN_CONTENT_COLLECTION_COPY } from './content-copy';
 import { compareByNullableDateDesc } from './content-shared';
+import { resolveEntryTimeZone } from './date-field';
 import { formatDateTimeInTimeZone, formatISODateInTimeZone } from '../../utils/format';
 import { getSiteTimezone } from '../../utils/site-timezone';
 import { cleanMarkdownToText } from '../../utils/excerpt';
@@ -211,12 +212,18 @@ const DEPLOY_TARGET_ALIASES = new Map<string, AdminOverviewDeployTarget>([
   ['static-host', 'static-host']
 ]);
 
-const formatCompactDate = (date: Date) => formatISODateInTimeZone(date, getSiteTimezone()).replace(/-/g, '.');
-const formatCompactDateUtc = (date: Date) => formatISODateInTimeZone(date, getSiteTimezone()).replace(/-/g, '.');
+/** 条目时区（frontmatter `timezone`，缺省站点时区）：总览里的日期标签按它解释。 */
+const resolveEntrySourceTimeZone = (entry: { data: object }): string => {
+  const timezone = (entry.data as Record<string, unknown>).timezone;
+  return resolveEntryTimeZone(typeof timezone === 'string' ? timezone : '');
+};
 
-const formatShortDate = (date: Date | null, _useUtc = false): string => {
+const formatCompactDate = (date: Date, timeZone: string): string =>
+  formatISODateInTimeZone(date, timeZone).replace(/-/g, '.');
+
+const formatShortDate = (date: Date | null, timeZone: string): string => {
   if (!date) return '--.--';
-  return formatISODateInTimeZone(date, getSiteTimezone()).slice(5).replace('-', '.');
+  return formatISODateInTimeZone(date, timeZone).slice(5).replace('-', '.');
 };
 
 const orderByEntryDateDesc = <Entry extends { data: { date: Date } }>(a: Entry, b: Entry): number =>
@@ -246,6 +253,7 @@ export const buildAdminOverviewBitsHrefById = (bits: readonly BitsEntry[]): Map<
 
 const getRecentBlogPublication = (entry: BlogEntry): AdminOverviewRecentPublication => {
   const isDraft = entry.data.draft === true;
+  const timeZone = resolveEntrySourceTimeZone(entry);
   return {
     collection: 'blog',
     collectionLabel: COLLECTION_LABELS.blog,
@@ -253,8 +261,8 @@ const getRecentBlogPublication = (entry: BlogEntry): AdminOverviewRecentPublicat
     href: isDraft ? null : `/blog/${getBlogSlug(entry)}/`,
     isDraft,
     date: entry.data.date,
-    dateLabel: formatCompactDateUtc(entry.data.date),
-    shortDateLabel: formatShortDate(entry.data.date, true)
+    dateLabel: formatCompactDate(entry.data.date, timeZone),
+    shortDateLabel: formatShortDate(entry.data.date, timeZone)
   };
 };
 
@@ -267,6 +275,7 @@ const getRecentBitsPublication = (
     || entry.data.description?.trim()
     || (isDraft ? 'Untitled bit' : getBitSlug(entry));
 
+  const timeZone = resolveEntrySourceTimeZone(entry);
   return {
     collection: 'bits',
     collectionLabel: COLLECTION_LABELS.bits,
@@ -274,8 +283,8 @@ const getRecentBitsPublication = (
     href: isDraft ? null : bitsHrefById.get(entry.id) ?? null,
     isDraft,
     date: entry.data.date,
-    dateLabel: formatDateTimeInTimeZone(entry.data.date, getSiteTimezone()),
-    shortDateLabel: formatShortDate(entry.data.date)
+    dateLabel: formatDateTimeInTimeZone(entry.data.date, timeZone),
+    shortDateLabel: formatShortDate(entry.data.date, timeZone)
   };
 };
 
@@ -284,6 +293,7 @@ const getRecentAnchorPublication = (
   collection: 'projects' | 'devlog'
 ): AdminOverviewRecentPublication => {
   const isDraft = entry.data.draft === true;
+  const timeZone = resolveEntrySourceTimeZone(entry);
   return {
     collection,
     collectionLabel: COLLECTION_LABELS[collection],
@@ -291,8 +301,8 @@ const getRecentAnchorPublication = (
     href: isDraft ? null : `/${collection}/#${entry.id}`,
     isDraft,
     date: entry.data.date,
-    dateLabel: formatCompactDate(entry.data.date),
-    shortDateLabel: formatShortDate(entry.data.date)
+    dateLabel: formatCompactDate(entry.data.date, timeZone),
+    shortDateLabel: formatShortDate(entry.data.date, timeZone)
   };
 };
 
@@ -310,19 +320,19 @@ const getLatestUpdate = (source: AdminOverviewPublicSource): AdminOverviewStats[
   const candidates = [
     ...source.blogs.map((entry) => ({
       date: entry.data.date,
-      dateLabel: formatCompactDateUtc(entry.data.date)
+      dateLabel: formatCompactDate(entry.data.date, resolveEntrySourceTimeZone(entry))
     })),
     ...source.projects.map((entry) => ({
       date: entry.data.date,
-      dateLabel: formatCompactDate(entry.data.date)
+      dateLabel: formatCompactDate(entry.data.date, resolveEntrySourceTimeZone(entry))
     })),
     ...source.bits.map((entry) => ({
       date: entry.data.date,
-      dateLabel: formatCompactDate(entry.data.date)
+      dateLabel: formatCompactDate(entry.data.date, resolveEntrySourceTimeZone(entry))
     })),
     ...source.devlogs.map((entry) => ({
       date: entry.data.date,
-      dateLabel: formatCompactDate(entry.data.date)
+      dateLabel: formatCompactDate(entry.data.date, resolveEntrySourceTimeZone(entry))
     }))
   ].sort((left, right) => compareByNullableDateDesc(left.date, right.date));
 
@@ -429,16 +439,16 @@ const buildWritingActivity = (
   now: Date = new Date()
 ): AdminOverviewActivityDay[] => {
   const datedEntries = [
-    ...blogs.map((entry) => entry.data.date),
-    ...bits.map((entry) => entry.data.date)
+    ...blogs.map((entry) => ({ date: entry.data.date, timeZone: resolveEntrySourceTimeZone(entry) })),
+    ...bits.map((entry) => ({ date: entry.data.date, timeZone: resolveEntrySourceTimeZone(entry) }))
   ];
   if (datedEntries.length === 0) return [];
 
   const anchor = createUtcDate(now);
   const counts = new Map<string, number>();
 
-  for (const date of datedEntries) {
-    const key = formatISODateInTimeZone(date, getSiteTimezone());
+  for (const datedEntry of datedEntries) {
+    const key = formatISODateInTimeZone(datedEntry.date, datedEntry.timeZone);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 

@@ -17,9 +17,9 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| [facts.md](facts.md) | 版本与环境、命令表、`verify` 九步、环境变量、后台路由、设置文件、字体清单、生成物 |
+| [facts.md](facts.md) | 版本与环境、命令表、`verify` 十步、环境变量、后台路由、设置文件、内容集合与字段、时区与日期口径、Markdown 与摘要、测试位置、字体清单、生成物 |
 | [view-stats.md](view-stats.md) | PV / UV 槽位契约、写入 API、就绪事件、设置字段、取数提示词 |
-| [tasks.md](tasks.md) | 八类改动的文件、注意事项与验证命令 |
+| [tasks.md](tasks.md) | 常见改动的文件、注意事项与验证命令 |
 | [rules.md](rules.md) | 必须做与禁止做、目录约定、后台与提交边界 |
 
 ## 仓库地图
@@ -33,8 +33,8 @@
 | `scripts/` | 构建、检查、字体、内容与主题同步脚本 |
 | `tests/` | Vitest 用例与 `fixtures/` 页面快照 |
 | `tools/` | 字符集基线、字体清单与源字体缓存 |
-| `docs/` | 使用文档、开发文档、Agent 文档与截图 |
-| `.github/workflows/` | `ci.yml`、`pages.yml`、`release-please.yml`、`release.yml` |
+| `docs/` | 使用文档、开发文档、Agent 文档与 12 张截图（`docs/images/`） |
+| `.github/workflows/` | `ci.yml`、`pages.yml`、`font.yml`、`security.yml`、`release-please.yml`、`release.yml` |
 
 - 分层、数据流与路由模型见[架构](../developers/architecture.md)，这里只给目录职责。
 - `src/` 细分：`components/` 展示组件，`layouts/` 壳层与文章布局，`pages/` 页面与接口，`lib/` 数据与后台逻辑，`plugins/` Markdown 处理，`integrations/` 构建期复制附件与接管图标，`styles/` 样式，`scripts/` 浏览器脚本。
@@ -51,6 +51,10 @@
 | 集合声明 | `src/content.config.ts` |
 | 条目加载 | `src/lib/content-loader.ts`、`src/lib/content-entry-files.ts` |
 | 设置解析 | `src/lib/settings/`（schema/read/public/editor；`theme-settings.ts` 为兼容 barrel） |
+| 站点时区 | `src/utils/site-timezone.ts` |
+| 条目时区 | `src/lib/entry-timezone.ts` |
+| Markdown 管线 | `src/plugins/markdown-pipeline.mjs`、`src/plugins/remark-center-directive.mjs` |
+| 摘要清洗 | `src/utils/excerpt.ts` |
 | 浏览数据槽位 | `src/components/ViewStats.astro`、`src/lib/view-stats.ts`、`src/scripts/view-stats.ts` |
 | 构建配置 | `astro.config.mjs`、`site.config.mjs` |
 | 主题同步 | `scripts/theme-update.mjs` |

@@ -32,11 +32,14 @@ const {
   updatedAtHasTime = false,
   dateDisplay,
   visibleTags = [],
+  timeZone = getSiteTimezone(),
   articleMetaSettings
 } = Astro.props as {
   href: string;
   title: string;
   excerpt?: string | null;
+  /** 条目生效时区：列表行展示的时分按它换算，缺省回退站点时区。 */
+  timeZone?: string;
   badge?: string;
   versionGroup?: string | null;
   versionLabel?: string | null;
@@ -94,7 +97,6 @@ const tagLinks = visibleTags.map((tag) => {
     href: isRoutableTagKey(key) ? withBase(`/blog/?tags=${encodeURIComponent(key)}`) : null
   };
 });
-const timeZone = getSiteTimezone();
 const dateItems = resolveArticleDateItems({
   mode: dateDisplay ?? articleMetaSettings.dateDisplay ?? 'updated',
   timeZone,

@@ -1,6 +1,6 @@
 # 依赖与工具链基线
 
-> 适用版本：0.2.3。本文记录 SEC-02（P1-3）依赖安全债的修复口径、当前锁定版本、残余豁免与复测方法。命令与版本以 `package.json` / `package-lock.json` / `requirements.txt` 为准。
+> 适用版本：0.2.6。本页记录 SEC-02（P1-3）依赖安全债的修复口径、当前锁定版本、残余豁免与复测方法；0.2.4–0.2.6 没有改动依赖集合与 override，基线仍按 0.2.3 的修复口径。命令与版本以 `package.json` / `package-lock.json` / `requirements.txt` 为准。
 
 ## 1. 结论
 
@@ -43,14 +43,14 @@
 
 ## 3. 字体工具链（requirements.txt）
 
-`tools/font-manifest.json` 的 116 面产物由本机 `.venv` 的 **fontTools 4.67.0 / brotli 1.2.0** 生成；0.2.2 的 `requirements.txt` 仍锁 4.59.0/1.1.0，与已提交产物不同源，会让 CI 重建与提交字节不一致。0.2.3 将锁定版本对齐到生成产物版本：
+`tools/font-manifest.json` 的 117 面产物由本机 `.venv` 的 **fontTools 4.67.0 / brotli 1.2.0** 生成；0.2.2 的 `requirements.txt` 仍锁 4.59.0/1.1.0，与已提交产物不同源，会让 CI 重建与提交字节不一致。0.2.3 将锁定版本对齐到生成产物版本：
 
 ```
 fonttools==4.67.0
 brotli==1.2.0
 ```
 
-升级任一版本前必须先用新版本重跑 `npm run font:build` 并确认 116 面 sha256 不变，否则 `public/fonts/**` 会整体改名。
+升级任一版本前必须先用新版本重跑 `npm run font:build` 并确认 117 面 sha256 不变，否则 `public/fonts/**` 会整体改名。
 
 ## 4. 残余豁免（仅 dev-only，不影响生产依赖）
 
@@ -80,5 +80,5 @@ node scripts/check-perf-budget.mjs
 
 1. `astro` 升级可能同步抬高 `@astrojs/markdown-remark` 的精确 peer，必须一起升；
 2. `sharp` / `svgo` 升级会重写已提交的 favicon/OG 图片与 CSS 字节，需确认 `tests/fixtures/**` 与 `public/images/site/generated/**` 的预期 diff；
-3. 依赖升级与字体分片变更分两次提交，避免 `116 面改名` 与 `chunk 哈希变化` 混在一起无法归因；
+3. 依赖升级与字体分片变更分两次提交，避免 `117 面改名` 与 `chunk 哈希变化` 混在一起无法归因；
 4. 不要为了让 audit 变绿而删除 override —— 先确认上游已修；override 的动机写在这里与 `package.json` 注释（如有）。
