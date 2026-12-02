@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { checkReleaseVersion } from '../scripts/check-release-version.mjs';
 
+
 /**
  * 发布版本一致性门禁的回归测试：正例（仓库当前事实）必须绿，反例（任一来源漂移）必须红。
  * 反例用临时目录构造最小文件集，不依赖真实仓库当前版本号。
@@ -79,7 +80,8 @@ describe('check-release-version', () => {
     const root = tempProject('1.2.3', {
       'content/projects/versicarium/index.md': '---\nversionLabel: "1.2.2"\n---\n'
     });
-    const result = checkReleaseVersion(root);
+    // 临时目录没有 git 远端，显式按主题源仓库校验，覆盖示例项目卡这条分支。
+    const result = checkReleaseVersion(root, { themeSource: true });
     expect(result.ok).toBe(false);
     expect(result.problems.join('\n')).toContain('versionLabel');
   });

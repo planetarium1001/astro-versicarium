@@ -24,10 +24,16 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+
   DEFAULT_ENTRY_VERSION_NAME_MODE,
   ENTRY_VERSION_NAME_MODES,
   ENTRY_VERSION_NAME_MODE_OPTIONS
 } from '../src/lib/entry-display';
+
+import { isThemeSourceRepo } from '../scripts/lib/repo-identity.mjs';
+
+/** 示例内容/品牌资产的断言只在主题源仓库成立；站点实例用自己的内容与资产。 */
+const THEME_SOURCE_REPO = isThemeSourceRepo();
 
 const ROOT = process.cwd();
 const read = (relativePath: string) => readFile(path.join(ROOT, relativePath), 'utf8');
@@ -177,7 +183,7 @@ describe('DOCS-01 快照站点地址与 CI 同源', () => {
     }
   });
 
-  it('已提交的 HTML 快照的 canonical 都用 CI 地址', async () => {
+  it.runIf(THEME_SOURCE_REPO)('已提交的 HTML 快照的 canonical 都用 CI 地址', async () => {
     const siteUrl = await readCiSiteUrl();
     const origin = new URL(siteUrl).origin;
     const fixtures = (await readdir(path.join(ROOT, 'tests/fixtures'))).filter((name) => name.endsWith('.html'));
@@ -253,7 +259,7 @@ describe('DOCS-06 缺部署 base 的第三类检测写进了文档', () => {
     expect(await read('scripts/check-deployment-base.mjs')).toContain('缺部署 base');
   });
 
-  it('四处文档都补上第三类', async () => {
+  it.runIf(THEME_SOURCE_REPO)('四处文档都补上第三类', async () => {
     for (const file of [
       'README.md',
       'docs/deploy.md',
@@ -266,7 +272,7 @@ describe('DOCS-06 缺部署 base 的第三类检测写进了文档', () => {
 });
 
 describe('DOCS-07 facts.md 的字体清单以 manifest 为准', () => {
-  it('面数、字节数、生成时间与 tools/font-manifest.json 一致', async () => {
+  it.runIf(THEME_SOURCE_REPO)('面数、字节数、生成时间与 tools/font-manifest.json 一致', async () => {
     const manifest = await readJson<{
       generatedAt: string;
       faces: Array<{ bytes: number; tier?: string; dlc?: boolean }>;
@@ -288,7 +294,7 @@ describe('DOCS-07 facts.md 的字体清单以 manifest 为准', () => {
     expect(facts).toContain(`${NUMBER(maxDlcBytes)} 字节`);
   });
 
-  it('base 档位与源字体家族与 manifest 的统计一致', async () => {
+  it.runIf(THEME_SOURCE_REPO)('base 档位与源字体家族与 manifest 的统计一致', async () => {
     const manifest = await readJson<{
       summary: { byTier: Record<string, { bytes: number; faces: number }>; byFont: Record<string, unknown> };
     }>('tools/font-manifest.json');
@@ -328,7 +334,7 @@ describe('DOCS-08 Node 版本门槛的实际失败点', () => {
     expect(parsed.engines.node).toBe('>=22.23.4');
   });
 
-  it('README 与 docs 的 Node 版本字面量都等于 engines.node 的下限', async () => {
+  it.runIf(THEME_SOURCE_REPO)('README 与 docs 的 Node 版本字面量都等于 engines.node 的下限', async () => {
     const packageJson = await readJson<{ engines: { node: string } }>('package.json');
     const lowerBound = /^>=\s*(\d+\.\d+\.\d+)$/u.exec(packageJson.engines.node)?.[1];
     if (!lowerBound) {
@@ -557,7 +563,7 @@ describe('DOCS-15 开发/Agent 文档的相对链接可解析', () => {
 });
 
 describe('DOCS-16 工作流数量与 0.2.6 新增测试位置', () => {
-  it('六个工作流都写进部署文档', async () => {
+  it.runIf(THEME_SOURCE_REPO)('六个工作流都写进部署文档', async () => {
     const workflows = (await readdir(path.join(ROOT, '.github/workflows'))).filter((name) => name.endsWith('.yml'));
     expect(workflows).toHaveLength(6);
     const deploy = await read('docs/developers/deploy.md');

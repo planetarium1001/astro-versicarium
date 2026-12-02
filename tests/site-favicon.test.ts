@@ -14,6 +14,12 @@ import {
 } from '../scripts/favicon-shared.mjs';
 import { applyFaviconProbePlanToDist } from '../src/integrations/site-favicon.mjs';
 
+import { isThemeSourceRepo } from '../scripts/lib/repo-identity.mjs';
+
+/** 示例内容/品牌资产的断言只在主题源仓库成立；站点实例用自己的内容与资产。 */
+const THEME_SOURCE_REPO = isThemeSourceRepo();
+
+
 const tempDirs: string[] = [];
 
 interface ProjectFixture {
@@ -388,7 +394,7 @@ describe('品牌图标产物守门', () => {
     }
   });
 
-  it('根 ICO 与生成标记一致（rootIco:true、source 指向品牌源图）', () => {
+  it.runIf(THEME_SOURCE_REPO)('根 ICO 与生成标记一致（rootIco:true、source 指向品牌源图）', () => {
     const markerPath = path.resolve('tools', 'favicon-generated.json');
     expect(existsSync(markerPath), `${markerPath} 不存在；${REGENERATE_HINT}`).toBe(true);
     const marker = JSON.parse(readFileSync(markerPath, 'utf8')) as {
@@ -447,7 +453,7 @@ describe('品牌图标产物守门', () => {
     expect(stats.cornerAlpha, '16px 图标四角应保持透明').toEqual([0, 0, 0, 0]);
   });
 
-  it('generated 的 32px 与 apple-touch 与根文件逐字节相同', () => {
+  it.runIf(THEME_SOURCE_REPO)('generated 的 32px 与 apple-touch 与根文件逐字节相同', () => {
     const pairs: Array<[string, string]> = [
       ['favicon-32x32.png', path.join('images', 'site', 'generated', 'favicon-32x32.png')],
       ['apple-touch-icon.png', path.join('images', 'site', 'generated', 'apple-touch-icon.png')]
@@ -463,7 +469,7 @@ describe('品牌图标产物守门', () => {
     }
   });
 
-  it('PWA 图标 192/512 不透明，且 manifest 结构不变', async () => {
+  it.runIf(THEME_SOURCE_REPO)('PWA 图标 192/512 不透明，且 manifest 结构不变', async () => {
     for (const size of [192, 512]) {
       const filePath = publicPath('images', 'site', 'generated', `icon-${size}.png`);
       expect(existsSync(filePath), `${filePath} 不存在；${REGENERATE_HINT}`).toBe(true);
@@ -497,7 +503,7 @@ describe('品牌图标产物守门', () => {
     ).toBe(false);
   });
 
-  it('作者头像 public/author/avatar.png 是 256×256 不透明暖白实底', async () => {
+  it.runIf(THEME_SOURCE_REPO)('作者头像 public/author/avatar.png 是 256×256 不透明暖白实底', async () => {
     const filePath = publicPath('author', 'avatar.png');
     expect(
       existsSync(filePath),

@@ -5,11 +5,17 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import {
+
   DEFAULT_OG_IMAGE_PATH,
   resolveOgImageAltText,
   resolveOgImageUrl,
   resolveOgImageWithDefault
 } from '../src/utils/og-image';
+
+import { isThemeSourceRepo } from '../scripts/lib/repo-identity.mjs';
+
+/** 示例内容/品牌资产的断言只在主题源仓库成立；站点实例用自己的内容与资产。 */
+const THEME_SOURCE_REPO = isThemeSourceRepo();
 
 const SITE = 'https://example.com';
 
@@ -192,7 +198,7 @@ describe('品牌分享图产物（由 scripts/brand-images.mjs 生成）', () =>
     );
   });
 
-  it('tools/brand-images.json 的 sha256 与当前产物、源图对齐', async () => {
+  it.runIf(THEME_SOURCE_REPO)('tools/brand-images.json 的 sha256 与当前产物、源图对齐', async () => {
     const marker = JSON.parse(
       readFileSync(path.join(ROOT, BRAND_MARKER), 'utf8')
     ) as {
