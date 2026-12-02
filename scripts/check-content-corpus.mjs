@@ -13,10 +13,15 @@
  *   node ./scripts/check-content-corpus.mjs --date-range=2026-10-01..2026-12-31
  *                                                          # 限定条目日期窗口（发布节奏检查）
  *
+ * 「示例内容」规则（不演示版本组）只在主题源仓库生效：站点实例的 `theme.json` 指向主题仓库，
+ * 而自身 `origin` 是自己的仓库，两者不同；主题源仓库两者相同。判据见 `isThemeSourceRepo()`。
+ * 这样真实站点用版本组不会被这条守卫误判，而主题仓库的示例内容仍然保持单一演示口径。
+ *
  * 退出码：0 通过；1 有不合规项。
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -83,6 +88,45 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\
  * 内容系列反过来是 0.2.6 之后补的演示：三篇同一系列的文章正好把系列字段、阅读次序与
  * 公开端的「系列名 N/M」都走一遍，所以 `series*` 不在禁用清单里。
  */
+/**
+ * 判断当前仓库是不是「主题源仓库」本身。
+ *
+ * 判据：`theme.json` 的 `repository` 与本仓 `origin` 指向同一个仓库。
+ * - 主题源仓库：两者相同（`theme.json` 是自引用）；
+ * - 站点实例：`theme.json` 指主题仓库，`origin` 指站点自己的仓库。
+ *
+ * 读不到 git / 没有 origin / 没有 theme.json 时按「不是主题源仓库」处理：
+ * 宁可少报一条示例内容规则，也不要让真实站点被误判。
+ */
+const isThemeSourceRepo = () => {
+  try {
+    const themePath = path.join(ROOT, 'theme.json');
+    if (!existsSync(themePath)) return false;
+    const theme = JSON.parse(readFileSync(themePath, 'utf8'));
+    const declared = String(theme?.repository ?? '').trim();
+    if (!declared) return false;
+    const remote = execFileSync('git', ['-C', ROOT, 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    if (!remote) return false;
+    // 归一化：去掉协议、`git@`、`.git` 后缀与末尾斜杠，只比 host/owner/repo。
+    const normalize = (value) =>
+      String(value)
+        .trim()
+        .replace(/^git@([^:]+):/u, '$1/')
+        .replace(/^[a-z]+:\/\//iu, '')
+        .replace(/\.git$/u, '')
+        .replace(/\/+$/u, '')
+        .toLowerCase();
+    return normalize(declared) === normalize(remote);
+  } catch {
+    return false;
+  }
+};
+
+const THEME_SOURCE_REPO = isThemeSourceRepo();
+
 const BANNED_DEMO_FIELDS = [
   'versionGroup',
   'versionLabel',
@@ -139,7 +183,7 @@ for (const [collection, list] of Object.entries(entries)) {
       if (!timezone) problems.push(`${label}: timezone 为空；跟随站点时区请整行删掉`);
     }
 
-    const banned = collection === 'projects' ? [] : BANNED_DEMO_FIELDS;
+    const banned = !THEME_SOURCE_REPO || collection === 'projects' ? [] : BANNED_DEMO_FIELDS;
     for (const field of banned) {
       if (Object.prototype.hasOwnProperty.call(data, field)) {
         problems.push(`${label}: 示例内容不再演示 ${field}（版本组字段仍受支持，但示例内容不保留版本组）`);
