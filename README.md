@@ -7,6 +7,16 @@
 - 当前版本：`0.2.6`；Node.js `22.23.4` 或更高
 - 许可：[MIT](LICENSE)
 
+## 预览
+
+| 首页 · 亮色 | 文章页 · 暗色 |
+| --- | --- |
+| ![首页，亮色](docs/images/home-light.webp) | ![文章页，暗色](docs/images/article-dark.webp) |
+| **项目弹窗 · 暗色** | **后台主题页 · 亮色** |
+| ![项目弹窗，暗色](docs/images/projects-dialog-dark.webp) | ![后台主题页，亮色](docs/images/admin-light.webp) |
+
+归档与移动端截图在 `docs/images/`。
+
 ## 定位
 
 内容写在 `content/` 的五个集合里，一个条目一个目录、主文件是 `index.md`；站点外观与行为由 `src/` 的代码和 `src/data/settings/` 的五个 JSON 决定；构建不需要数据库，也不需要 Node.js 服务。
@@ -16,12 +26,11 @@
 
 ## 特性
 
-- **两级时区**：站点时区在后台可选可搜索（`SITE_TIMEZONE` > `site.json` > 默认值），单个条目用 frontmatter `timezone` 覆盖；无偏移的日期按条目时区解释，带 `Z` 或 `+08:00` 的写法按绝对时刻。
-- **Markdown 写法齐**：`:::center` 居中块、GitHub 风格 `align` 兼容、四类提示块、图注、画廊、公式、折叠与摘要分隔；列表与归档的摘要会解码实体、删掉零宽字符与纯占位片段。
-- **内容模型**：五个内容区；版本组把同一篇内容的多次改版收进一个稳定地址，内容系列把同一主题下的独立文章串成有序阅读；`_order.json` 记置顶与手工次序；归档按年月汇总。
-- **本地后台**：概览、主题、写作、资源、快照五页；写作页带 Markdown 编辑、预览、大纲与内联校验；生产构建里的同一地址只读。
-- **字体内建**：中文按用途与字频切分片，随站点自托管，生僻字按需下载，不请求外部字体服务。
-- **静态产物**：`npm run build` 输出 `dist/`，可以直接交给 GitHub Pages、Netlify 或任意静态托管。
+- **两级时区**：站点时区可选可搜索，条目可用 frontmatter `timezone` 覆盖；无偏移写法按条目时区解释，带 `Z` 或 `+08:00` 按绝对时刻。
+- **内容模型**：五个内容区；版本组收同一篇内容的多次改版，内容系列串起同主题的独立文章；`_order.json` 记置顶与手工次序。
+- **本地后台**：概览、主题、写作、资源、快照五页，写作页带编辑、预览、大纲与内联校验；生产构建里只读。
+- **字体内建**：中文按用途与字频切分片，自托管、生僻字按需下载，不请求外部字体服务。
+- **静态产物**：`npm run build` 输出 `dist/`，可直接交给 GitHub Pages、Netlify 或任意静态托管。
 
 ## 快速开始
 
@@ -61,21 +70,10 @@ npm run dev
 ```bash
 git clone --depth 1 --branch main --single-branch \
   https://github.com/planetarium1001/astro-versicarium.git my-site
-cd my-site
-npm install
-npm run dev
+cd my-site && npm install && npm run dev
 ```
 
-`--depth 1` 只取最新一次提交。要托管到自己的远程地址时，先删掉模板自带的提交历史与两个发版工作流，再重新初始化：
-
-```bash
-rm -rf .git .github/workflows/release-please.yml .github/workflows/release.yml
-git init -b main
-git add -A
-git commit -m "chore: 初始化站点"
-git remote add origin <YOUR-REPO>
-git push -u origin main
-```
+`--depth 1` 只取最新一次提交。要换成自己的远程地址，先删掉模板自带的提交历史与两个发版工作流（`rm -rf .git .github/workflows/release-please.yml .github/workflows/release.yml`），再 `git init` 并重新提交。
 
 </details>
 
@@ -89,15 +87,11 @@ git push -u origin main
 | `npm run check` | `astro check` 与 16 个源码守卫 |
 | `npm test` | 运行 Vitest 用例，不构建 |
 | `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
-| `npm run new:bit` | 按站点时区生成一条动态草稿 |
 | `npm run theme:update -- --check` | 只列主题更新清单，不写文件 |
 | `npm run theme:update` | 按 `theme.json` 基准逐文件同步主题更新 |
 | `npm run font:build` | 按当前内容重建字体分片与清单 |
 | `npm run check:subpath` | 以子路径真实构建一次并校验产物 |
-| `npm run check:markdown-smoke` | 校验生产构建里的 Markdown 冒烟页，先 `npm run build` |
-| `node scripts/favicon.mjs` | 从品牌源图生成站点图标与作者头像 |
 | `npm run capture:docs-images` | 用系统 Chrome 重拍 docs 的 12 张截图（先 `npm run build`；后台两张自动起 dev server） |
-| `node scripts/brand-images.mjs` | 从品牌源图生成分享图与首页 hero |
 
 - `npm run verify` 需要站点地址：`SITE_URL=<SITE-URL> npm run verify`。
 - `npm run font:build` 需要 Python 3 与 `fonttools`、`brotli`：`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`；脚本优先用项目内 `.venv`，也可以用 `FONT_PYTHON` 指定解释器。日常开发与构建不需要这套环境。
@@ -120,50 +114,6 @@ tests/              Vitest 用例与页面快照
 ```
 
 写内容只改 `content/`，改外观只改 `src/data/settings/`；两者都不需要动主题代码。
-
-## 时区与日期
-
-站点时区只有一个优先级实现：`SITE_TIMEZONE` 环境变量 > `src/data/settings/site.json` 的 `timezone` > `site.config.mjs` 的默认值 `Asia/Shanghai`。后台主题页的站点时区控件可搜索 IANA 名称，下方显示当前偏移与站点本地时间，并标出这个值来自环境变量、设置文件还是默认值；`SITE_TIMEZONE` 覆盖时控件只读。
-
-单个条目可以在 frontmatter 顶层写 `timezone` 覆盖站点时区。保存规则：覆盖时才写这一行；与站点时区相同不写；切回跟随站点时删除。
-
-`date`、`publishedAt`、`updatedAt` 接受同一组写法：
-
-| 写法 | 例子 | 含义 |
-| --- | --- | --- |
-| 日期 | `2026-12-01`、`2026/12/01` | 生效时区的当日零点 |
-| 日期 + 时间，无时区 | `2026-12-01 14:30`、`2026-12-01T14:30` | 按生效时区解释（条目时区，缺省站点时区） |
-| 带时区 | `2026-12-01T06:30Z`、`2026-12-01T14:30+08:00` | 绝对时刻 |
-
-- 文章页的时刻按条目时区展示；访客时区与条目时区不同时，时间后面补时区短名。
-- 列表、卡片与归档分组用解析后的日期文本；排序、版本最新判定与 RSS `pubDate` 用绝对时刻。改站点或条目时区不会挪动无偏移写法的归档月份。
-
-字段全表与后台操作见[内容与写作 · 时间字段](docs/content.md#时间字段写法)与[主题设置 · 站点设置](docs/settings.md#站点设置)。
-
-## Markdown 写法
-
-正文是 Markdown。需要居中时写容器指令：
-
-```markdown
-:::center
-![图表](images/diagram.webp)
-:::
-```
-
-块内的 Markdown 照常解析，输出 `<div class="md-center">`；块里没有内容时渲染一条可读提示，不产出空容器。旧写法 `<p align="center">`、`<h1 align="center">`、`<div align="center">` 继续兼容，`align` 只放行 `center`、`left`、`right`，`th`/`td` 的 `align` 供表格列对齐；脚本与事件属性会被 sanitize 移除。
-
-其余可用写法：
-
-| 写法 | 语法 |
-| --- | --- |
-| 提示块 | `:::note`、`:::tip`、`:::info`、`:::warning`，方括号标题可省 |
-| 图注 | `<figure class="figure figure--md">` 与 `<figcaption>` |
-| 画廊 | `<ul class="gallery cols-2">` |
-| 公式 | `$$...$$`，单个 `$` 不是公式标记 |
-| 折叠 | `<details><summary>标题</summary>…</details>` |
-| 摘要分隔 | 单独一行 `<!-- more -->` |
-
-列表、归档与后台预览用的摘要会先清洗：解码 `&emsp;`、`&nbsp;` 这类实体，删掉零宽字符，丢弃只剩标点的占位片段。编辑器工具栏与插入菜单都有「居中块」。写法细节见[内容与写作 · 正文写法](docs/content.md#正文写法)。
 
 ## 本地后台
 
@@ -212,16 +162,6 @@ SITE_URL=<SITE-URL> ASTRO_VERSICARIUM_BASE_PATH=/<SUBDIR>/ npm run build
 - 冲突标记写进文件，命令以失败状态结束，解决后重跑。
 
 步骤与冲突处理见[主题更新](docs/update.md)。
-
-## 预览
-
-| 首页 | 文章页 |
-| --- | --- |
-| ![首页，亮色](docs/images/home-light.webp) | ![文章页，亮色](docs/images/article-light.webp) |
-| **项目弹窗** | **后台主题页** |
-| ![项目弹窗](docs/images/projects-dialog-light.webp) | ![后台主题页](docs/images/admin-light.webp) |
-
-暗色、移动端与归档截图在 `docs/images/`。
 
 ## 文档
 
