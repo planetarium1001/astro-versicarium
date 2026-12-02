@@ -20,12 +20,12 @@
  * 退出码：0 通过；1 有不合规项。
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
+import { isThemeSourceRepo } from './lib/repo-identity.mjs';
 
 const args = new Set(process.argv.slice(2));
 const quiet = args.has('--quiet');
@@ -88,44 +88,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\
  * 内容系列反过来是 0.2.6 之后补的演示：三篇同一系列的文章正好把系列字段、阅读次序与
  * 公开端的「系列名 N/M」都走一遍，所以 `series*` 不在禁用清单里。
  */
-/**
- * 判断当前仓库是不是「主题源仓库」本身。
- *
- * 判据：`theme.json` 的 `repository` 与本仓 `origin` 指向同一个仓库。
- * - 主题源仓库：两者相同（`theme.json` 是自引用）；
- * - 站点实例：`theme.json` 指主题仓库，`origin` 指站点自己的仓库。
- *
- * 读不到 git / 没有 origin / 没有 theme.json 时按「不是主题源仓库」处理：
- * 宁可少报一条示例内容规则，也不要让真实站点被误判。
- */
-const isThemeSourceRepo = () => {
-  try {
-    const themePath = path.join(ROOT, 'theme.json');
-    if (!existsSync(themePath)) return false;
-    const theme = JSON.parse(readFileSync(themePath, 'utf8'));
-    const declared = String(theme?.repository ?? '').trim();
-    if (!declared) return false;
-    const remote = execFileSync('git', ['-C', ROOT, 'remote', 'get-url', 'origin'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    }).trim();
-    if (!remote) return false;
-    // 归一化：去掉协议、`git@`、`.git` 后缀与末尾斜杠，只比 host/owner/repo。
-    const normalize = (value) =>
-      String(value)
-        .trim()
-        .replace(/^git@([^:]+):/u, '$1/')
-        .replace(/^[a-z]+:\/\//iu, '')
-        .replace(/\.git$/u, '')
-        .replace(/\/+$/u, '')
-        .toLowerCase();
-    return normalize(declared) === normalize(remote);
-  } catch {
-    return false;
-  }
-};
-
-const THEME_SOURCE_REPO = isThemeSourceRepo();
+const THEME_SOURCE_REPO = isThemeSourceRepo(ROOT);
 
 const BANNED_DEMO_FIELDS = [
   'versionGroup',
@@ -241,7 +204,8 @@ for (const [collection, list] of Object.entries(entries)) {
 
 // 系列成组检查：至少三篇才算演示，成员共享同一个 seriesName，seriesOrder 不重复。
 for (const [series, members] of seriesMembers) {
-  if (members.length < 3) {
+  // 「三篇成组」只是主题仓库的示例口径：真实站点两篇成系列是合法的。
+  if (THEME_SOURCE_REPO && members.length < 3) {
     problems.push(`series ${series}: 只有 ${members.length} 篇；示例内容用三篇一组演示系列阅读`);
     continue;
   }

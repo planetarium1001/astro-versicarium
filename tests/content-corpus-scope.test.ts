@@ -80,6 +80,24 @@ const runCorpus = async (dir: string): Promise<{ code: number; output: string }>
   }
 };
 
+describe('repo-identity：示例口径规则的统一判据', () => {
+  it('归一化能识别 https / ssh / 带 .git 后缀的同仓地址', async () => {
+    const { isThemeSourceRepo } = await import('../scripts/lib/repo-identity.mjs');
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme.git',
+      remote: 'git@github.com:example/theme'
+    });
+    expect(isThemeSourceRepo(dir)).toBe(true);
+  });
+
+  it('没有 theme.json 时按站点实例处理', async () => {
+    const { isThemeSourceRepo } = await import('../scripts/lib/repo-identity.mjs');
+    const dir = await mkdtemp(path.join(tmpdir(), 'identity-none-'));
+    tempDirs.push(dir);
+    expect(isThemeSourceRepo(dir)).toBe(false);
+  });
+});
+
 describe('check-content-corpus 的示例内容规则只在主题源仓库生效', () => {
   it('theme.json 的 repository 与本仓 origin 相同 → 是主题源仓库，版本组字段被拦下', async () => {
     const dir = await createSite({

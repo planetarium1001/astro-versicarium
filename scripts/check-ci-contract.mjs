@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -635,6 +635,12 @@ export const collectCoverageGateProblems = (packageJson, vitestConfigText) => {
 const readText = (relativePath) => readFileSync(path.join(ROOT, relativePath), 'utf8');
 const readJsonFile = (relativePath) => JSON.parse(readText(relativePath));
 
+/**
+ * pages.yml 是否适用：站点可能部署在 Forgejo / Netlify / 自建服务器，不装 GitHub Pages。
+ * 文件不存在时这条契约整段跳过（不静默通过：结论行里会写明「未启用」）。
+ */
+const hasPagesWorkflow = () => existsSync(path.resolve(process.cwd(), PAGES_WORKFLOW));
+
 /** 把一段 workflow 文本解析后跑对应契约，返回问题列表。 */
 const fontProblems = (text) => collectFontContractProblems(parseYaml(text));
 const ciProblems = (text) => collectCiContractProblems(parseYaml(text));
@@ -643,7 +649,7 @@ const pagesProblems = (text) => collectPagesContractProblems(parseYaml(text));
 const SELF_TESTS = () => {
   const font = readText(FONT_WORKFLOW);
   const ci = readText(CI_WORKFLOW);
-  const pages = readText(PAGES_WORKFLOW);
+  const pages = hasPagesWorkflow() ? readText(PAGES_WORKFLOW) : '';
   const packageJsonText = readText(PACKAGE_JSON);
   const packageJson = readJsonFile(PACKAGE_JSON);
   const vitestConfig = readText(VITEST_CONFIG);
@@ -653,7 +659,7 @@ const SELF_TESTS = () => {
       run: () =>
         fontProblems(font).length === 0
         && ciProblems(ci).length === 0
-        && pagesProblems(pages).length === 0
+        && (!pages || pagesProblems(pages).length === 0)
         && collectCoverageGateProblems(packageJson, vitestConfig).length === 0
     },
     {
@@ -866,14 +872,14 @@ const main = () => {
 
   const font = readWorkflow(FONT_WORKFLOW);
   const ci = readWorkflow(CI_WORKFLOW);
-  const pages = readWorkflow(PAGES_WORKFLOW);
+  const pages = hasPagesWorkflow() ? readWorkflow(PAGES_WORKFLOW) : null;
   const packageJson = readJsonFile(PACKAGE_JSON);
   const vitestConfig = readText(VITEST_CONFIG);
 
   const reports = [
     { file: FONT_WORKFLOW, problems: collectFontContractProblems(font) },
     { file: CI_WORKFLOW, problems: collectCiContractProblems(ci) },
-    { file: PAGES_WORKFLOW, problems: collectPagesContractProblems(pages) },
+    ...(pages ? [{ file: PAGES_WORKFLOW, problems: collectPagesContractProblems(pages) }] : []),
     {
       file: `${PACKAGE_JSON} + ${VITEST_CONFIG}`,
       problems: collectCoverageGateProblems(packageJson, vitestConfig)
@@ -895,7 +901,7 @@ const main = () => {
       `${FONT_ARTIFACTS.length} 条产物路径走 paths 数组 + font:check 校验清单）；` +
       `${CI_WORKFLOW}（仅 main、concurrency、paths-ignore、timeout-minutes、NODE_OPTIONS、` +
       `fixtures 零 diff、vitest --coverage 步骤）；` +
-      `${PAGES_WORKFLOW}（demo 部署）；` +
+      `${PAGES_WORKFLOW}（${pages ? 'demo 部署' : '未启用，跳过'}）；` +
       `coverage 门禁（@vitest/coverage-v8 + v8 provider + 四项阈值）`
   );
 };
