@@ -320,9 +320,13 @@ export const collectFontContractProblems = (doc) => {
   if (!('workflow_dispatch' in triggers)) {
     problems.push('on 缺少 workflow_dispatch（维护者要能手动重建）');
   }
-  const prTypes = asArray(at(triggers, 'pull_request', 'types')).map(String);
-  if (!prTypes.includes('labeled')) {
-    problems.push('on.pull_request.types 必须包含 labeled（用 font-rebuild 标签触发）');
+  // 私有站可以把字体重建复核也收成「只手动」：没有 pull_request 触发器时不再要求标签触发。
+  const fontManualOnly = !('pull_request' in triggers) && !('push' in triggers);
+  if (!fontManualOnly) {
+    const prTypes = asArray(at(triggers, 'pull_request', 'types')).map(String);
+    if (!prTypes.includes('labeled')) {
+      problems.push('on.pull_request.types 必须包含 labeled（用 font-rebuild 标签触发）');
+    }
   }
   if ('push' in triggers) {
     problems.push('on 不应包含 push：字体重建只在手动或 font-rebuild 标签时跑');
@@ -449,29 +453,39 @@ export const collectCiContractProblems = (doc) => {
   const problems = [];
   const triggers = asObject(at(doc, 'on'));
 
-  const pushBranches = asArray(at(triggers, 'push', 'branches')).map(String);
-  if (pushBranches.includes('demo')) {
-    problems.push('on.push.branches 不应包含 demo：demo 部署归 pages.yml（否则一次推送跑 2 个 workflow）');
-  }
-  if (pushBranches.length === 0) problems.push('on.push.branches 为空');
+  // CI 允许「只手动触发」：有些站点（尤其私有站）不想让每次推送都跑整条流水线。
+  // 手动模式下没有 push/pull_request 触发器，触发条件相关的断言整段跳过；
+  // job / 步骤层面的契约（concurrency、timeout、fixtures 零 diff、coverage、npm run ci）继续校验。
+  const manualOnly = 'workflow_dispatch' in triggers
+    && !('push' in triggers) && !('pull_request' in triggers) && !('schedule' in triggers);
 
-  const prBranches = asArray(at(triggers, 'pull_request', 'branches')).map(String);
-  if (prBranches.includes('demo')) problems.push('on.pull_request.branches 不应包含 demo');
+  if (!manualOnly) {
+    const pushBranches = asArray(at(triggers, 'push', 'branches')).map(String);
+    if (pushBranches.includes('demo')) {
+      problems.push('on.push.branches 不应包含 demo：demo 部署归 pages.yml（否则一次推送跑 2 个 workflow）');
+    }
+    if (pushBranches.length === 0) problems.push('on.push.branches 为空');
 
-  // 触发器里任何位置提到 demo 都视为重复触发源。
-  if (JSON.stringify(triggers).includes('demo')) problems.push('on 触发器里仍出现 demo');
+    const prBranches = asArray(at(triggers, 'pull_request', 'branches')).map(String);
+    if (prBranches.includes('demo')) problems.push('on.pull_request.branches 不应包含 demo');
 
-  for (const label of ['push', 'pull_request']) {
-    const ignores = asArray(at(triggers, label, 'paths-ignore')).map(String);
-    if (ignores.length === 0) problems.push(`on.${label} 缺少 paths-ignore`);
-    if (!ignores.includes('docs/**')) problems.push(`on.${label}.paths-ignore 应包含 docs/**（文档不进站点产物）`);
-    for (const forbidden of CI_FORBIDDEN_IGNORES) {
-      if (ignores.includes(forbidden)) {
-        problems.push(
-          `on.${label}.paths-ignore 不能包含 ${forbidden}：content/** 里的 markdown 是站点内容（会进字符集与字体分片）`
-        );
+    // 触发器里任何位置提到 demo 都视为重复触发源。
+    if (JSON.stringify(triggers).includes('demo')) problems.push('on 触发器里仍出现 demo');
+
+    for (const label of ['push', 'pull_request']) {
+      const ignores = asArray(at(triggers, label, 'paths-ignore')).map(String);
+      if (ignores.length === 0) problems.push(`on.${label} 缺少 paths-ignore`);
+      if (!ignores.includes('docs/**')) problems.push(`on.${label}.paths-ignore 应包含 docs/**（文档不进站点产物）`);
+      for (const forbidden of CI_FORBIDDEN_IGNORES) {
+        if (ignores.includes(forbidden)) {
+          problems.push(
+            `on.${label}.paths-ignore 不能包含 ${forbidden}：content/** 里的 markdown 是站点内容（会进字符集与字体分片）`
+          );
+        }
       }
     }
+  } else if (JSON.stringify(triggers).includes('demo')) {
+    problems.push('on 触发器里仍出现 demo');
   }
 
   const concurrency = asObject(at(doc, 'concurrency'));
@@ -646,6 +660,46 @@ const fontProblems = (text) => collectFontContractProblems(parseYaml(text));
 const ciProblems = (text) => collectCiContractProblems(parseYaml(text));
 const pagesProblems = (text) => collectPagesContractProblems(parseYaml(text));
 
+/**
+ * 变异自检用的「标准 ci.yml」样本。
+ *
+ * 自检要证明「这些断言不是恒绿」：必须能拿一份合规样本做定点变异。
+ * 不能直接拿仓库自己的 ci.yml —— 站点可以把 CI 改成只手动触发，
+ * 那时 `branches: [main]` 之类锚点不存在，变异退化成空操作，自检会假失败。
+ */
+const CI_REFERENCE = [
+  'name: ci',
+  'on:',
+  '  push:',
+  '    branches: [main]',
+  '    paths-ignore:',
+  "      - 'docs/**'",
+  "      - '*.md'",
+  '  pull_request:',
+  '    branches: [main]',
+  '    paths-ignore:',
+  "      - 'docs/**'",
+  "      - '*.md'",
+  'permissions:',
+  '  contents: read',
+  'concurrency:',
+  '  group: ci-${{ github.ref }}',
+  '  cancel-in-progress: true',
+  'env:',
+  '  NODE_OPTIONS: --max-old-space-size=4096',
+  'jobs:',
+  '  verify:',
+  '    runs-on: ubuntu-latest',
+  '    timeout-minutes: 45',
+  '    steps:',
+  '      - name: Checkout',
+  '        uses: actions/checkout@v4',
+  '      - run: npm ci',
+  '      - run: npm run ci',
+  '      - run: git diff --exit-code -- tests/fixtures',
+  '      - run: npx vitest run --coverage'
+].join('\n');
+
 const SELF_TESTS = () => {
   const font = readText(FONT_WORKFLOW);
   const ci = readText(CI_WORKFLOW);
@@ -731,44 +785,76 @@ const SELF_TESTS = () => {
       }
     },
     {
+      name: 'ci.yml 手动模式：只有 workflow_dispatch 时跳过触发条件断言，但 job 契约仍需成立',
+      run: () => {
+        const manual = [
+          'name: ci',
+          'on:',
+          '  workflow_dispatch:',
+          'permissions:',
+          '  contents: read',
+          'concurrency:',
+          '  group: ci-${{ github.ref }}',
+          '  cancel-in-progress: true',
+          'env:',
+          '  NODE_OPTIONS: --max-old-space-size=4096',
+          'jobs:',
+          '  verify:',
+          '    runs-on: ubuntu-latest',
+          '    timeout-minutes: 45',
+          '    steps:',
+          '      - run: npm run ci',
+          '      - run: git diff --exit-code -- tests/fixtures',
+          '      - run: npx vitest run --coverage'
+        ].join('\n');
+        const manualProblems = ciProblems(manual);
+        // 手动模式下不应再要求 push / pull_request 的 paths-ignore。
+        if (manualProblems.some((problem) => problem.includes('paths-ignore'))) return false;
+        // 但 job 契约仍然生效：去掉 timeout 必须报错。
+        const noTimeout = manual.replace('    timeout-minutes: 45\n', '');
+        if (!ciProblems(noTimeout).some((problem) => problem.includes('timeout-minutes'))) return false;
+        return manualProblems.length === 0;
+      }
+    },
+    {
       name: 'ci.yml 变异：push 带回 demo → 必须报错',
       run: () => {
-        const mutated = ci.replace('branches: [main]', 'branches: [main, demo]');
+        const mutated = CI_REFERENCE.replace('branches: [main]', 'branches: [main, demo]');
         return ciProblems(mutated).some((problem) => problem.includes('demo'));
       }
     },
     {
       name: 'ci.yml 变异：paths-ignore 用 **/*.md（会跳过 content）→ 必须报错',
       run: () => {
-        const mutated = ci.replace(/- '\*\.md'/g, "- '**/*.md'");
+        const mutated = CI_REFERENCE.replace(/- '\*\.md'/g, "- '**/*.md'");
         return ciProblems(mutated).some((problem) => problem.includes('content/**'));
       }
     },
     {
       name: 'ci.yml 变异：去掉 concurrency 取消策略 → 必须报错',
       run: () => {
-        const mutated = ci.replace('cancel-in-progress: true', 'cancel-in-progress: false');
+        const mutated = CI_REFERENCE.replace('cancel-in-progress: true', 'cancel-in-progress: false');
         return ciProblems(mutated).some((problem) => problem.includes('concurrency'));
       }
     },
     {
       name: 'ci.yml 变异：删掉 job 的 timeout-minutes → 必须报错',
       run: () => {
-        const mutated = ci.replace(/^\s*timeout-minutes: \d+\n/m, '');
+        const mutated = CI_REFERENCE.replace(/^\s*timeout-minutes: \d+\n/m, '');
         return ciProblems(mutated).some((problem) => problem.includes('timeout-minutes'));
       }
     },
     {
       name: 'ci.yml 变异：NODE_OPTIONS 从 4096 降到 2048 → 必须报错',
       run: () => {
-        const mutated = ci.replace('--max-old-space-size=4096', '--max-old-space-size=2048');
+        const mutated = CI_REFERENCE.replace('--max-old-space-size=4096', '--max-old-space-size=2048');
         return ciProblems(mutated).some((problem) => problem.includes('NODE_OPTIONS'));
       }
     },
     {
       name: 'ci.yml 变异：fixtures 零 diff 步骤接 || true → 必须报错',
       run: () => {
-        const mutated = ci.replace(
+        const mutated = CI_REFERENCE.replace(
           'run: git diff --exit-code -- tests/fixtures',
           'run: git diff --exit-code -- tests/fixtures || true'
         );
@@ -778,9 +864,9 @@ const SELF_TESTS = () => {
     {
       name: 'ci.yml 变异：删掉 fixtures 零 diff 步骤 → 必须报错',
       run: () => {
-        const mutated = ci.replace(
-          '        run: git diff --exit-code -- tests/fixtures\n',
-          '        run: echo skipped\n'
+        const mutated = CI_REFERENCE.replace(
+          '      - run: git diff --exit-code -- tests/fixtures',
+          '      - run: echo skipped'
         );
         return ciProblems(mutated).some((problem) => problem.includes('tests/fixtures'));
       }
@@ -788,7 +874,7 @@ const SELF_TESTS = () => {
     {
       name: 'ci.yml 变异：删掉 coverage 步骤的 --coverage → 必须报错',
       run: () => {
-        const mutated = ci.replace('        run: npx vitest run --coverage\n', '        run: npx vitest run\n');
+        const mutated = CI_REFERENCE.replace('      - run: npx vitest run --coverage', '      - run: npx vitest run');
         return ciProblems(mutated).some((problem) => problem.includes('coverage'));
       }
     },
