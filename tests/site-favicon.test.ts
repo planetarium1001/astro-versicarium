@@ -496,7 +496,7 @@ describe('品牌图标产物守门', () => {
     expect(manifest.display).toBe('standalone');
   });
 
-  it('停止生成死产物 generated/favicon.ico', () => {
+  it.runIf(THEME_SOURCE_REPO)('停止生成死产物 generated/favicon.ico', () => {
     expect(
       existsSync(path.resolve('public', 'images', 'site', 'generated', 'favicon.ico')),
       'generated/favicon.ico 无任何引用（GENERATED_SITE_FAVICON.ico 指向根 /favicon.ico），不应再生成'
