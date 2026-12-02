@@ -88,7 +88,7 @@
     "@iconify-json/logos": "^1.2.0",
     "@iconify-json/simple-icons": "^1.2.0",
     "@lezer/highlight": "^1.2.3",
-    "@lucide/svelte": "^1.8.0",
+    "@lucide/svelte": "^1.84.0",
     "@shikijs/rehype": "^4.0.2",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "^4.1.12",
