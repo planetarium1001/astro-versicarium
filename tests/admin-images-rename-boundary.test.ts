@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -295,8 +295,13 @@ describe('admin image rename boundary', () => {
     const holderGate = new Promise<void>((resolve) => {
       releaseHolder = resolve;
     });
+    // 用锁的交接顺序代替「睡 60ms 再猜改名有没有开始」：先等 holder 真的进锁，
+    // 再断言锁没释放时改名不许完成，释放后才轮到它。等待的是状态而不是固定时长。
+    const order: string[] = [];
     const holder = withAdminContentWriteLock(async () => {
+      order.push('lock:held');
       await holderGate;
+      order.push('lock:released');
     });
 
     let settled = false;
@@ -304,20 +309,22 @@ describe('admin image rename boundary', () => {
       { from: publicImage, to: '图一-重命名.webp' },
       { projectRoot: root }
     ).then((value) => {
+      order.push('rename:done');
       settled = true;
       return value;
     });
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(settled).toBe(false);
-      expect(existsSync(path.join(root, 'public', nextPublicImage))).toBe(false);
+      await vi.waitFor(() => expect(order, 'holder 应先拿到锁').toEqual(['lock:held']));
+      expect(settled, '锁被占着时改名不能完成').toBe(false);
+      expect(existsSync(path.join(root, 'public', nextPublicImage)), '锁被占着时不能落盘').toBe(false);
     } finally {
       releaseHolder();
       await holder;
     }
 
     const result = await renamePromise;
+    expect(order, '释放锁之后才轮到改名落盘').toEqual(['lock:held', 'lock:released', 'rename:done']);
     expect(result.to).toBe(nextPublicImage);
     expect(existsSync(path.join(root, 'public', nextPublicImage))).toBe(true);
   });

@@ -4,11 +4,16 @@ name: ci
 #
 # 模板使用者只改一处：下方 env 里的 SITE_URL，换成自己站点的地址。
 #
-# 校验分两段：
+# 校验分四段：
 #   1. npm run ci 等价于 npm run verify，含类型检查、构建、字体覆盖、测试与
 #      全部产物检查。产物检查会断言 dist/sitemap-*.xml 存在，而站点地图只在
 #      SITE_URL 非空时生成，所以这里必须给地址。
-#   2. check:subpath 以子路径再构建一次。根路径构建抓不到只在子目录部署时
+#   2. verify 里的 test:fixtures 会按刚构建的 dist 重刷 tests/fixtures 快照；
+#      随后用 git diff 断言快照零 diff——快照是提交进仓库的测试输入，漂移了必须
+#      当场失败，不能等下一个 PR 的客户端用例静默失配。
+#   3. vitest --coverage 按 vitest.config.ts 的四项阈值做覆盖率门禁（本地 verify
+#      不跑，保持日常反馈快）。
+#   4. check:subpath 以子路径再构建一次。根路径构建抓不到只在子目录部署时
 #      才出现的重复 base，这一步专门拦它。
 #
 # 只跑 main：demo 分支的发布由 pages.yml 负责（原先两边都触发，推一次 demo 会
@@ -44,11 +49,17 @@ concurrency:
 env:
   # 只写协议与域名，不带路径；子路径由构建时的 base 决定。
   SITE_URL: https://planetarium1001.github.io
+  # 构建、字体 subset 与全量测试同进程链式跑，GitHub runner 的默认堆上限偶尔 OOM。
+  # 统一抬到 4G：本地排查 OOM 也用同一档，避免「本地能跑、CI 堆栈溢出」的环境差异。
+  NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
+    # 一次 verify 含两次构建（根路径 + 子路径）、字体 subset 与约 2600 条用例；正常十几分钟。
+    # 45 分钟既能覆盖偶发慢盘，又能在卡死时释放 runner，不必等 GitHub 默认的 6 小时。
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,6 +89,19 @@ jobs:
 
       - name: Run verification
         run: npm run ci
+
+      - name: Verify committed test fixtures
+        # npm run ci 里的 test:fixtures 会按刚构建的 dist 重新拷贝 tests/fixtures 的页面快照。
+        # 快照是提交进仓库的测试输入：生成后必须零 diff，否则说明产物变了而快照没跟着提交，
+        # 后续客户端行为用例会拿旧快照对新产物跑，静默失配。`-- tests/fixtures` 限定比较范围，
+        # dist 等未跟踪产物不参与。
+        run: git diff --exit-code -- tests/fixtures
+
+      - name: Run coverage gate
+        # 阈值在 vitest.config.ts 的 coverage.thresholds：低于阈值 vitest 退出码非 0，这里直接红。
+        # 单独成步而不是塞进 npm run ci：本地 verify 保持快，覆盖率门禁只在 CI 跑。
+        # npx 走 npm ci 装好的本地 vitest，不会联网装别的版本。
+        run: npx vitest run --coverage
 
       - name: Verify subpath build
         run: npm run check:subpath

@@ -450,6 +450,8 @@ describe('admin content visual contract: 列表分组几何包（ac-8..ac-18）'
     expect(getDeclaration(rules, '.admin-content-list-subhead__count', 'font-size')).toBe('var(--admin-text-2xs)');
     expect(getDeclaration(rules, '.admin-content-series-head__series', 'font-size')).toBe('var(--admin-text-2xs)');
     expect(getDeclaration(rules, '.admin-content-series-head__count', 'font-size')).toBe('var(--admin-text-2xs)');
+    // 项目段模块头里的段级排序依据与 subhead hint 同档，不能继承 h3 的 13px。
+    expect(getDeclaration(rules, '.admin-content-module__hint', 'font-size')).toBe('var(--admin-text-2xs)');
   });
 
   it('ac-18 窄屏组头不折行：基线对齐 + 摘要可收缩 + 电话宽度让计数/滑块让位', async () => {

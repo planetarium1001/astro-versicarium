@@ -14,7 +14,7 @@ import ChevronRight from '@lucide/svelte/icons/chevron-right';
  * `isUserFrontmatterGroupToggle` 过滤掉这类回写，否则默认展开会被冻在第一次渲染。
  */
 type Props = {
-  /** 'time' | 'publish' | 'display' | 'ownership' | 'seo' */
+  /** 'time' | 'display' | 'ownership' | 'seo' */
   id: string;
   title: string;
   titleEn?: string;

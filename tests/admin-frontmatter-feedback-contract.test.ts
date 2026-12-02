@@ -11,6 +11,7 @@ const FIELD_GROUP = `${FRONTMATTER_DIR}/AdminFieldGroup.svelte`;
 const INFO_DIALOG = `${FRONTMATTER_DIR}/ArticleInfoDialog.svelte`;
 const FRONTMATTER_CSS = 'src/styles/components/admin/content/editor/frontmatter.css';
 const GROUPS_CSS = 'src/styles/components/admin/content/editor/frontmatter-groups.css';
+const FRONTMATTER_LAYOUT = 'src/lib/admin-console/frontmatter-layout.ts';
 
 /** 从 `<aside` 起截到第一个 `>`，用来读根节点属性（css 选择器开关挂在这里）。 */
 const readAsideOpenTag = (source: string): string => {
@@ -116,7 +117,9 @@ describe('frontmatter dialog 网格与密度契约（ac-19 / ac-20 / ac-22 / ac-
 
     expect(dialog).not.toContain('admin-dialog-draft-state__hint');
     expect(dialog).toContain('<legend class="admin-sr-only">状态</legend>');
-    expect(dialog).toContain('title="草稿状态只在这一处；发布动作在编辑页页头。"');
+    expect(dialog).toContain(
+      'title="只有草稿和已发布两种状态；改动不会自动转草稿，保存会记一次更新时间。发布动作在编辑页页头。"'
+    );
     // 测试红线不动：页脚仍恰好 1 个 fieldset + 2 个 radio。
     expect(dialog.match(/<fieldset/gu)).toHaveLength(1);
     expect(dialog.match(/type="radio"/gu)).toHaveLength(2);
@@ -124,24 +127,27 @@ describe('frontmatter dialog 网格与密度契约（ac-19 / ac-20 / ac-22 / ac-
     expect(css).toMatch(/\.admin-editor-frontmatter-popover__actions \{[^}]*padding-block: 8px;/u);
   });
 
-  it('publish 组保留数据但组体为空：三个集合分支都留空 + `:empty` 收掉卡片', async () => {
-    const sidebar = await readSource(SIDEBAR);
+  it('发布不再是独立分组：状态只在页脚 radio + 时间组摘要里出现一次', async () => {
+    const [sidebar, layout, dialog] = await Promise.all([
+      readSource(SIDEBAR),
+      readSource(FRONTMATTER_LAYOUT),
+      readSource(INFO_DIALOG)
+    ]);
     const groupsCss = await readSource(GROUPS_CSS);
 
-    // blog / projects / devlog 三个集合分支各有一个发布组，组体都必须留空。
-    const publishBranches = sidebar.split("{:else if group.id === 'publish'}").slice(1);
-    expect(publishBranches).toHaveLength(3);
-    for (const [index, branch] of publishBranches.entries()) {
-      const body = branch.slice(0, branch.indexOf("{:else if group.id === '"));
-      expect(body, `publish 分支 ${index}`).not.toContain('<p');
-      expect(body, `publish 分支 ${index}`).not.toContain('publishHint');
-    }
-    // 发布组不再渲染状态段（内容已由组头摘要 + 页脚 radio 承担）。
-    expect(sidebar).not.toContain('ADMIN_CONTENT_ACTION_COPY.publishHint');
+    // 侧栏不再有 publish 分支：发布动作在编辑页页头，状态由页脚 radio 表达，
+    // 组头再放一行「发布 / 已发布」就是同一语义出现三次。
+    expect(sidebar).not.toContain("group.id === 'publish'");
+    // 布局里也没有 publish 组（三个集合都不再声明该组）。
+    expect(layout).not.toContain("id: 'publish'");
+    expect(layout).not.toContain('summarizePublishGroup');
+    expect(layout).not.toContain("case 'publish':");
+    // 状态仍然可见：时间组摘要保留「草稿 / 已发布」，页脚 radio 保留两种状态。
+    expect(layout).toContain('ADMIN_CONTENT_ACTION_COPY.draftBadge');
+    expect(dialog).toContain('ADMIN_CONTENT_ACTION_COPY.draftBadge');
+    expect(dialog).toContain('ADMIN_CONTENT_ACTION_COPY.publishedBadge');
+    // `:empty` 兜底样式保留：其它组仍可能在无字段时留空组体。
     expect(groupsCss).toContain('.admin-frontmatter-group__body:empty');
-    expect(groupsCss).toContain(
-      '.admin-frontmatter-group:has(> .admin-frontmatter-group__body:empty) > .admin-frontmatter-group__summary'
-    );
   });
 
   it('窄屏 390：面板取消 18px 外框、跨列语义退化为整行', async () => {

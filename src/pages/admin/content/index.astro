@@ -45,6 +45,8 @@ import {
   ADMIN_CONTENT_SERIES_ORDER_COPY,
   getAdminContentCountLabel,
   getAdminContentCountTitle,
+  getAdminContentProjectCountLabel,
+  getAdminContentProjectCountTitle,
   getAdminContentEmptyMessage,
   getAdminContentGroupDigestLabel,
   getAdminContentGroupDigestTitle,
@@ -722,6 +724,7 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                       const shouldShowOrderEntry = canEnterOrderMode(section.collection);
                       const isSectionTitleLinked = pageData.mode === 'overview';
                       // projects 用项目稳定 slug 归并版本；其余 collection 按 blog versionGroup 分组。
+                      // 项目段没有子段头：项目组折叠行直接跟在模块头下面，计数与排序依据都收进模块头。
                       const isProjectSection = section.collection === 'projects';
                       const sectionContentSections = isProjectSection
                         ? []
@@ -742,8 +745,12 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                       );
                       const standaloneSection = getListStandaloneSection(sectionContentSections);
                       const versionGroupSection = getListVersionGroupSection(sectionContentSections);
-                      const countLabel = getAdminContentCountLabel(section.totalCount);
-                      const countTitle = getAdminContentCountTitle(section.totalCount);
+                      const countLabel = isProjectSection
+                        ? getAdminContentProjectCountLabel(projectGroups.length)
+                        : getAdminContentCountLabel(section.totalCount);
+                      const countTitle = isProjectSection
+                        ? getAdminContentProjectCountTitle(projectGroups.length)
+                        : getAdminContentCountTitle(section.totalCount);
                       // 只有页面带顺序快照（blog 集合页）才渲染置顶开关；总览模式不渲染死按钮。
                       const getRowPinned = (item: AdminContentIndexItem): boolean | undefined =>
                         orderSession && section.collection === 'blog' && Boolean(item.orderKey)
@@ -770,6 +777,14 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                   </>
                                 )
                               }
+                              {/* 项目段没有子段头：排序依据（ac-15 的「每段一次」）挂在模块头，
+                                  否则删掉重复的项目 subhead 会把「按版本顺序」整段丢掉。 */}
+                              {isProjectSection ? (
+                                <span
+                                  class="admin-content-module__hint"
+                                  title={ADMIN_CONTENT_SECTION_HINT_COPY.projectTitle}
+                                >{ADMIN_CONTENT_SECTION_HINT_COPY.project}</span>
+                              ) : null}
                               <span class="admin-content-module__route">{sectionCapability.consoleSectionHref}</span>
                             </h3>
                             {
@@ -815,14 +830,8 @@ const canEnterOrderMode = (collection: AdminContentCollectionKey): boolean =>
                                     isProjectSection ? (
                                       projectGroups.length > 0 ? (
                                         <>
-                                          <li class="admin-content-list-subhead" data-admin-content-subhead="project">
-                                            <span class="admin-content-list-subhead__label">项目</span>
-                                            <span
-                                              class="admin-content-list-subhead__hint"
-                                              title={ADMIN_CONTENT_SECTION_HINT_COPY.projectTitle}
-                                            >{ADMIN_CONTENT_SECTION_HINT_COPY.project}</span>
-                                            <span class="admin-content-list-subhead__count">· {projectGroups.length} 个项目</span>
-                                          </li>
+                                          {/* 项目段没有子段头：模块头已经给出「项目 N 个项目」，
+                                              项目组折叠行直接跟在模块头下面，避免「项目」在同一层级可见两次。 */}
                                           {projectGroups.map((group) => (
                                             <li
                                               class="admin-content-series"

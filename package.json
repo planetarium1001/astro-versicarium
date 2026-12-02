@@ -63,7 +63,10 @@
     "check:font-surface": "node ./scripts/check-font-surface.mjs",
     "check:admin-console-style": "node ./scripts/check-admin-console-style.mjs",
     "test:islands": "VITEST_ISLANDS=1 vitest run --config ./tests/vitest.islands.config.ts",
-    "check:content-corpus": "node ./scripts/check-content-corpus.mjs"
+    "check:content-corpus": "node ./scripts/check-content-corpus.mjs",
+    "check:csp": "node ./scripts/check-csp.mjs",
+    "check:doc-citations": "node ./scripts/check-doc-citations.mjs",
+    "postbuild": "node ./scripts/check-csp.mjs"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",
@@ -88,6 +91,7 @@
     "@lucide/svelte": "^1.8.0",
     "@shikijs/rehype": "^4.0.2",
     "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "emoji-picker-element": "^1.29.1",
     "emoji-picker-element-data": "^1.8.0",
     "fflate": "^0.8.3",
@@ -103,12 +107,12 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "remark-smartypants": "^3.0.2",
+    "sharp": "^0.35.6",
     "svelte": "^5.59.2",
     "typescript": "^5.9.3",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
-    "vitest": "^4.1.12",
-    "sharp": "^0.35.6"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "ajv": "8.20.0",

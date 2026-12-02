@@ -18,7 +18,7 @@
 
 | 集合 | 篇目 | 演示内容 |
 | --- | --- | --- |
-| 文章 | 9 篇 | 主题介绍、快速开始、内容模型、写作与 Markdown、时区、后台、设置、部署与更新、字体 |
+| 文章 | 9 篇 | 主题介绍、快速开始、内容模型、写作与 Markdown、时区、后台、设置、部署与更新、字体；其中「主题介绍 → 快速开始 → 主题设置」是一条从认识到上手的阅读系列 |
 | 项目 | 1 个 | Versicarium 项目卡与版本标签 |
 | 动态 | 5 条 | 发布记录、时区设计、居中写法、字体分片、文档重写 |
 | 开发日志 | 4 篇 | 0.2.6 发布、时区作为设计、Markdown 居中与摘要清洗、文档重写 |
@@ -47,6 +47,8 @@ npm run dev
 
 - `env.SITE_URL`：`https://planetarium1001.github.io`
 - `env.ASTRO_VERSICARIUM_BASE_PATH`：`/astro-versicarium/`
+
+构建后工作流会跑 `node ./scripts/check-deployment-base.mjs`，检查产物里的重复前缀、不可解析的站内地址与缺部署 base 的站内 URL，通过后再把 `dist/` 上传成 Pages 产物。
 
 也可以在 Actions 页面手动运行 `pages` 工作流。
 

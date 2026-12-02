@@ -4,9 +4,11 @@ import {
   createAdminJsonErrorResponse,
   createAdminJsonSuccess,
   createAdminWriteQueue,
-  validateAdminFormDataWriteRequest,
-  withAdminDevOnly
+  validateAdminFormDataWriteRequest
 } from '../../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../../lib/admin-console/security/dev-only';
 import {
   AdminImageUploadError,
   uploadAdminContentFile
@@ -54,4 +56,4 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const POST: APIRoute = requireDevOnly(handlePost);

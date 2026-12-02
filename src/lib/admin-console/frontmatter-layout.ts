@@ -20,7 +20,7 @@ import {
 import type { AdminContentCollectionKey } from './content-collections';
 
 /** 弹窗里可折叠的组；顺序即 DOM 顺序（默认展开的组排在前面）。 */
-export type FrontmatterGroupId = 'time' | 'publish' | 'display' | 'ownership' | 'seo';
+export type FrontmatterGroupId = 'time' | 'display' | 'ownership' | 'seo';
 
 export type FrontmatterGroupDefinition = {
   id: FrontmatterGroupId;
@@ -85,13 +85,6 @@ const BLOG_LAYOUT: FrontmatterLayout = {
       defaultOpen: true
     },
     {
-      id: 'publish',
-      title: '发布',
-      titleEn: 'Publish',
-      fields: ['draft'],
-      defaultOpen: true
-    },
-    {
       id: 'display',
       title: '展示',
       titleEn: 'Display',
@@ -140,13 +133,6 @@ const PROJECTS_LAYOUT: FrontmatterLayout = {
       defaultOpen: true
     },
     {
-      id: 'publish',
-      title: '发布',
-      titleEn: 'Publish',
-      fields: ['draft'],
-      defaultOpen: true
-    },
-    {
       id: 'display',
       title: '展示',
       titleEn: 'Display',
@@ -173,13 +159,6 @@ const DEVLOG_LAYOUT: FrontmatterLayout = {
       title: '时间',
       titleEn: 'Time',
       fields: ['date', 'timezone'],
-      defaultOpen: true
-    },
-    {
-      id: 'publish',
-      title: '发布',
-      titleEn: 'Publish',
-      fields: ['draft'],
       defaultOpen: true
     },
     {
@@ -243,7 +222,6 @@ export const getFrontmatterGroupIssueCounts = (
 ): Record<FrontmatterGroupId, number> => {
   const counts: Record<FrontmatterGroupId, number> = {
     time: 0,
-    publish: 0,
     display: 0,
     ownership: 0,
     seo: 0
@@ -292,11 +270,6 @@ const summarizeTimeGroup = (collection: AdminContentCollectionKey, values: objec
   if (timezone) parts.push(`${getAdminContentFieldLabel('timezone', collection)} ${timezone}`);
   return parts.join(' · ');
 };
-
-const summarizePublishGroup = (values: object): string =>
-  readFrontmatterFlag(values, 'draft')
-    ? ADMIN_CONTENT_ACTION_COPY.draftBadge
-    : ADMIN_CONTENT_ACTION_COPY.publishedBadge;
 
 const summarizeDisplayGroup = (collection: AdminContentCollectionKey, values: object): string => {
   const parts: string[] = [];
@@ -374,8 +347,6 @@ export const summarizeFrontmatterGroup = ({
   switch (groupId) {
     case 'time':
       return summarizeTimeGroup(collection, values);
-    case 'publish':
-      return summarizePublishGroup(values);
     case 'display':
       return summarizeDisplayGroup(collection, values);
     case 'ownership':
@@ -395,7 +366,6 @@ export const getInitialFrontmatterGroupOpen = (
   const layout = getFrontmatterLayout(collection);
   const open: Record<FrontmatterGroupId, boolean> = {
     time: false,
-    publish: false,
     display: false,
     ownership: false,
     seo: false

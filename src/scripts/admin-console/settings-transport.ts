@@ -2,6 +2,7 @@ import type {
   ThemeSettingsEditableErrorState,
   ThemeSettingsEditablePayload
 } from '@/lib/theme-settings';
+import { adminRequest } from '../../lib/client/admin-request';
 import type { EditableSettings } from './form-codec';
 import { isRecord } from '../../lib/is-record';
 
@@ -51,15 +52,12 @@ const buildSettingsRequestUrl = (
   return requestUrl.toString();
 };
 
-const createSettingsRequestBody = (
+const createSettingsRequestPayload = (
   revision: string | null,
   settings: EditableSettings
-): string | null => {
+): { revision: string; settings: EditableSettings } | null => {
   if (!revision) return null;
-  return JSON.stringify({
-    revision,
-    settings
-  });
+  return { revision, settings };
 };
 
 export const requestSettingsWrite = async ({
@@ -75,24 +73,20 @@ export const requestSettingsWrite = async ({
   settings: EditableSettings;
   dryRun?: boolean;
 }): Promise<{ response: Response; payload: unknown }> => {
-  const requestBody = createSettingsRequestBody(revision, settings);
-  if (!requestBody) {
+  const requestPayload = createSettingsRequestPayload(revision, settings);
+  if (!requestPayload) {
     throw new Error('missing-revision');
   }
 
-  const response = await fetch(
+  // 统一走 adminRequest：超时/取消/错误体解析与其余后台请求同一口径；
+  // 这里仍把 response 与 payload 原样交回，调用方的 409/无效设置分支不需要改。
+  const { response, payload } = await adminRequest(
     buildSettingsRequestUrl(endpoint, currentUrl, dryRun === undefined ? {} : { dryRun }),
     {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json; charset=utf-8'
-      },
-      cache: 'no-store',
-      body: requestBody
+      json: requestPayload
     }
   );
 
-  const payload = (await response.json().catch(() => null)) as unknown;
   return { response, payload };
 };

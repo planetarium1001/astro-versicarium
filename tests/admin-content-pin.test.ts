@@ -846,7 +846,7 @@ describe('admin content pin: 列表里的系列折叠带不关闭置顶区（ac-
       <details class="admin-content-series-details">
         <summary class="admin-content-series-head admin-content-series-head--band">
           <span class="admin-content-series-head__title">
-            <span class="admin-content-series-band__kind">内容系列</span>
+            <span class="admin-sr-only">内容系列</span>
             <strong class="admin-content-series-head__name">${band.name}</strong>
             <code class="admin-content-series-band__slug">${band.slug}</code>
           </span>

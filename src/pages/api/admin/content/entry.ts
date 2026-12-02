@@ -7,9 +7,11 @@ import {
   isAdminDryRunRequest,
   persistAdminFileTransaction,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest,
-  withAdminDevOnly
+  validateAdminJsonWriteRequest
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   ADMIN_CONTENT_COLLECTION_KEYS,
   isAdminContentCollectionKey,
@@ -293,5 +295,5 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const GET: APIRoute = requireDevOnly(handleGet);
+export const POST: APIRoute = requireDevOnly(handlePost);

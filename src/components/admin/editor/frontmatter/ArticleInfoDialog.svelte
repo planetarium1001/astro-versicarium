@@ -351,7 +351,7 @@ $effect(() => {
               <fieldset
                 class="admin-dialog-draft-state"
                 data-dialog-draft-state
-                title="草稿状态只在这一处；发布动作在编辑页页头。"
+                title="只有草稿和已发布两种状态；改动不会自动转草稿，保存会记一次更新时间。发布动作在编辑页页头。"
                 disabled={disabled || loading}
               >
                 <legend class="admin-sr-only">状态</legend>

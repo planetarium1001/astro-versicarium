@@ -5,9 +5,11 @@ import {
   createAdminJsonResponse,
   createAdminJsonSuccess,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest,
-  withAdminDevOnly
+  validateAdminJsonWriteRequest
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import { AdminImageRenameError, renameAdminImage } from '../../../../lib/admin-console/image-rename';
 import { isRecord } from '../../../../lib/is-record';
 
@@ -60,4 +62,4 @@ const handlePost: APIRoute = async ({ request, url }) => {
   }
 };
 
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const POST: APIRoute = requireDevOnly(handlePost);

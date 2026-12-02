@@ -2,9 +2,11 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { APIRoute } from 'astro';
 import {
-  createAdminJsonResponse,
-  withAdminDevOnly
+  createAdminJsonResponse
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import { CONTENT_ROOT } from '../../../../../site.config.mjs';
 import { getProjectRoot } from '../../../../lib/project-root';
 
@@ -85,4 +87,4 @@ const handleGet: APIRoute = async ({ url }) => {
   }
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

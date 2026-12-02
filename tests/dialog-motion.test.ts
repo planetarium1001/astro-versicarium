@@ -14,7 +14,12 @@ import { initCardDialogs } from '../src/scripts/dialog-controller';
  */
 
 const PANEL_SELECTOR = '[data-test-panel]';
-/** 桩动画时长：足够长，让「动画进行中」这个时间窗可以被连点命中。 */
+
+/**
+ * 桩动画时长：足够长，让「动画进行中」这个时间窗可以被连点命中。
+ * 这是被模拟的动画本体时长，不是测试里的等待；测试等的是状态变化（vi.waitFor），
+ * 不按这个时长 sleep。
+ */
 const ANIMATION_MS = 60;
 
 type Harness = {
@@ -123,9 +128,9 @@ describe('卡片弹窗：关闭动画期间连点遮罩', () => {
     ).toBe(callsAfterFirstClose);
     expect(callsAfterFirstClose, '第一次点击应启动退出动画').toBeGreaterThan(callsAfterOpen);
 
-    // 等动画结束，弹窗应当真的关掉
-    await new Promise((resolve) => window.setTimeout(resolve, 200));
-    expect(harness.dialog.open, '动画结束后弹窗应关闭').toBe(false);
+    // 等动画结束，弹窗应当真的关掉。用 waitFor 轮询真实状态，不睡固定时长：
+    // worker 被并发用例拖慢时固定 sleep 会假红，动画提前结束时又白等。
+    await vi.waitFor(() => expect(harness.dialog.open, '动画结束后弹窗应关闭').toBe(false));
   });
 
   it('关闭完成后再打开，可以正常打开', async () => {
@@ -133,8 +138,7 @@ describe('卡片弹窗：关闭动画期间连点遮罩', () => {
     openA(harness);
     await nextFrame();
     harness.click(harness.dialog);
-    await new Promise((resolve) => window.setTimeout(resolve, 200));
-    expect(harness.dialog.open).toBe(false);
+    await vi.waitFor(() => expect(harness.dialog.open).toBe(false));
 
     openA(harness);
     await nextFrame();
@@ -158,12 +162,11 @@ describe('卡片弹窗：版本切换的遮罩连续性', () => {
     await nextFrame();
     const dialogB = document.querySelector<HTMLDialogElement>('#dlg-b')!;
 
-    // 打开另一个弹窗 = 版本切换（exclusiveOpen 会先关闭 A）
+    // 打开另一个弹窗 = 版本切换（exclusiveOpen 会先关闭 A）。
+    // 新弹窗要等旧弹窗的退出动画（桩 60ms）结束后才 reveal，轮询等它真的打开。
     harness.click(document.querySelector('[data-test-open][data-test-dialog-id="dlg-b"]')!);
-    await new Promise((resolve) => window.setTimeout(resolve, 200));
-
+    await vi.waitFor(() => expect(dialogB.open, '新弹窗应已打开').toBe(true));
     expect(harness.dialog.open, '旧弹窗应已关闭').toBe(false);
-    expect(dialogB.open, '新弹窗应已打开').toBe(true);
 
     // 关键契约：切换时新弹窗打开的那一帧必须带标记，遮罩才不会从 0 淡入
     expect(

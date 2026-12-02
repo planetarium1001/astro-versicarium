@@ -78,15 +78,17 @@ const asDateText = (value) => {
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?$/u;
+/**
+ * 示例内容仍然不演示「版本组」：旧版留档会把站点的内容量翻倍，且与「一篇一地址」的读法冲突。
+ * 内容系列反过来是 0.2.6 之后补的演示：三篇同一系列的文章正好把系列字段、阅读次序与
+ * 公开端的「系列名 N/M」都走一遍，所以 `series*` 不在禁用清单里。
+ */
 const BANNED_DEMO_FIELDS = [
   'versionGroup',
   'versionLabel',
   'versionName',
   'versionSummary',
-  'versionOrder',
-  'series',
-  'seriesName',
-  'seriesOrder'
+  'versionOrder'
 ];
 
 const collections = ['blog', 'bits', 'projects', 'devlog', 'about'];
@@ -98,6 +100,8 @@ for (const collection of collections) {
 }
 
 const blogIds = new Set(entries.blog.map((entry) => entry.id));
+/** 系列 → 成员，用于成组与次序一致性检查。 */
+const seriesMembers = new Map();
 
 for (const [collection, list] of Object.entries(entries)) {
   if (list.length === 0) {
@@ -138,8 +142,24 @@ for (const [collection, list] of Object.entries(entries)) {
     const banned = collection === 'projects' ? [] : BANNED_DEMO_FIELDS;
     for (const field of banned) {
       if (Object.prototype.hasOwnProperty.call(data, field)) {
-        problems.push(`${label}: 示例内容不再演示 ${field}（字段仍受支持，但示例内容不保留历史版本/系列演示）`);
+        problems.push(`${label}: 示例内容不再演示 ${field}（版本组字段仍受支持，但示例内容不保留版本组）`);
       }
+    }
+
+    // 内容系列：三篇成组才演示得出来，单篇挂 series 只会得到「1/1」。
+    if (data.series != null) {
+      const series = String(data.series).trim();
+      if (!series) problems.push(`${label}: series 为空；不加入系列请整行删掉`);
+      if (data.seriesName != null && !String(data.seriesName).trim()) {
+        problems.push(`${label}: seriesName 为空；缺省回退 series，不必写空串`);
+      }
+      const order = data.seriesOrder;
+      if (order != null && (!Number.isInteger(order) || order < 0)) {
+        problems.push(`${label}: seriesOrder 应为非负整数`);
+      }
+      seriesMembers.set(series, [...(seriesMembers.get(series) ?? []), { label, name: data.seriesName ?? null, order: order ?? null }]);
+    } else if (data.seriesName != null || data.seriesOrder != null) {
+      problems.push(`${label}: seriesName / seriesOrder 只对系列成员有意义，缺少 series`);
     }
 
     if (collection === 'projects') {
@@ -172,6 +192,22 @@ for (const [collection, list] of Object.entries(entries)) {
     for (const flag of ['本文介绍', '我们实现了', 'TODO', '待补充']) {
       if (body.includes(flag)) problems.push(`${label}: 正文出现模板腔或未完成标记「${flag}」`);
     }
+  }
+}
+
+// 系列成组检查：至少三篇才算演示，成员共享同一个 seriesName，seriesOrder 不重复。
+for (const [series, members] of seriesMembers) {
+  if (members.length < 3) {
+    problems.push(`series ${series}: 只有 ${members.length} 篇；示例内容用三篇一组演示系列阅读`);
+    continue;
+  }
+  const names = new Set(members.map((member) => member.name).filter((name) => name != null));
+  if (names.size > 1) {
+    problems.push(`series ${series}: seriesName 不一致（${[...names].join(' / ')}）`);
+  }
+  const orders = members.map((member) => member.order).filter((order) => order != null);
+  if (new Set(orders).size !== orders.length) {
+    problems.push(`series ${series}: seriesOrder 有重复（${orders.join(', ')}）`);
   }
 }
 

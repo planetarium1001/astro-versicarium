@@ -462,3 +462,30 @@
     max-block-size: 320px;
   }
 }
+
+/* 条目时区：紧跟发布条，共用同一块背景，只占一行控件 + 说明，不新起设置卡片。
+   这里只调布局，控件本身复用 shell.css 的 .admin-field__control 与 shell 圆角 / 焦点 token。 */
+.admin-bits-publish--timezone {
+  /* 提示句较长：限宽让它换行，而不是把发布条的网格轨道撑宽后被 overflow 裁掉。 */
+  max-inline-size: 520px;
+  gap: 4px;
+  padding-block: 6px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--admin-editor-shell-divider) 56%, transparent);
+}
+
+.admin-bits-publish-timezone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-bits-publish-timezone-control {
+  inline-size: clamp(176px, 26vw, 248px);
+}
+
+.admin-bits-publish--timezone .admin-frontmatter-group__hint,
+.admin-bits-publish--timezone .admin-content-editor__error {
+  margin: 0;
+}

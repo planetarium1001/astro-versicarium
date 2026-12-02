@@ -413,6 +413,34 @@ describe('admin content chip: 组头同构（ac-25 / ac-27 / ac-13 / ac-15）', 
     expect(ADMIN_CONTENT_SECTION_HINT_COPY.seriesTitle).toContain('seriesOrder');
   });
 
+  it('项目段不再渲染子段头：项目计数与排序依据都收进模块头一次（层级去重）', async () => {
+    const source = await readFile(INDEX_PAGE_PATH, 'utf8');
+
+    // 不再有「项目」子段头：项目组折叠行直接跟在模块头下面，模块头已经写「项目」。
+    expect(source).not.toContain('data-admin-content-subhead="project"');
+    expect(source).not.toContain('admin-content-list-subhead__label">项目<');
+
+    // 模块头计数换口径：项目段显示 N 个项目（projectGroups.length），其它集合仍是条目数。
+    expect(source).toContain('? getAdminContentProjectCountLabel(projectGroups.length)');
+    expect(source).toContain('? getAdminContentProjectCountTitle(projectGroups.length)');
+    expect(source).toContain(': getAdminContentCountLabel(section.totalCount)');
+
+    // 排序依据仍「每段一次」：项目段没有子段头，落点移到模块头；子段头里的旧落点不再存在。
+    expect((source.match(/ADMIN_CONTENT_SECTION_HINT_COPY\.project(?!Title)/gu) ?? [])).toHaveLength(1);
+    expect((source.match(/ADMIN_CONTENT_SECTION_HINT_COPY\.projectTitle/gu) ?? [])).toHaveLength(1);
+    const hintIndex = source.indexOf('ADMIN_CONTENT_SECTION_HINT_COPY.project');
+    const hintBlockStart = source.lastIndexOf('isProjectSection ?', hintIndex);
+    expect(hintBlockStart).toBeGreaterThan(-1);
+    const hintBlock = source.slice(hintBlockStart, hintIndex);
+    expect(hintBlock).toContain('class="admin-content-module__hint"');
+
+    // 项目组组头里继续零次（段级说明不回落成逐组重复）。
+    const projectSummary = sliceSummary(
+      sliceGroupBlock(source, 'data-admin-content-project-group={group.projectSlug}')
+    );
+    expect(projectSummary).not.toContain('ADMIN_CONTENT_SECTION_HINT_COPY');
+  });
+
   it('系列段是可展开的折叠带：索引带退场，组头 / 成员行 / 每组保存条由 AdminSeriesBand 产出（ac-6 / ac-7 / ac-17）', async () => {
     const [source, bandSource] = await Promise.all([
       readFile(INDEX_PAGE_PATH, 'utf8'),

@@ -15,10 +15,17 @@ import { fileURLToPath } from 'node:url';
       比对步骤本身不能被绕过（continue-on-error、|| true、写死路径都要判失败）；
    2. ci.yml：push/pull_request 不再含 demo（部署归 pages.yml）、有 concurrency、
       有 paths-ignore；且 paths-ignore 不能把 content/** 的 markdown 一起跳过；
-   3. pages.yml 仍负责 demo 部署：从 ci.yml 摘掉 demo 不会让 demo 不再发布。
+      每个 job 有 timeout-minutes、env 有 NODE_OPTIONS 堆上限；
+      test:fixtures 生成后必须 `git diff --exit-code -- tests/fixtures` 零 diff；
+      另有独立的 `vitest run --coverage` 步骤；
+   3. coverage 门禁跨文件成立：package.json 装了 @vitest/coverage-v8 且 verify 链先跑
+      test:fixtures，vitest.config.ts 配了 v8 provider 与四项阈值——任一处缺失都会让
+      覆盖率「不跑」或「跑了也恒绿」，这正是只在 CI 里红、本地门禁抓不到的配置漂移；
+   4. pages.yml 仍负责 demo 部署：从 ci.yml 摘掉 demo 不会让 demo 不再发布。
 
-   YAML 用自己的最小解析器（只支持这两类 workflow 用到的子集），不引第三方依赖：
-   package.json 不在本单元的写域内，运行期依赖也不该为检查脚本增加。 */
+   YAML 用自己的最小解析器（只支持这几类 workflow 用到的子集），不引第三方依赖：
+   运行期依赖也不该为检查脚本增加；package.json / vitest.config.ts 只按文本判断，
+   不执行 TypeScript。 */
 
 const ROOT = process.cwd();
 const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
@@ -26,6 +33,11 @@ const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
 const FONT_WORKFLOW = '.github/workflows/font.yml';
 const CI_WORKFLOW = '.github/workflows/ci.yml';
 const PAGES_WORKFLOW = '.github/workflows/pages.yml';
+const PACKAGE_JSON = 'package.json';
+const VITEST_CONFIG = 'vitest.config.ts';
+
+/** coverage 门禁要求的四项全局阈值（缺一项等于该项不设防）。 */
+const COVERAGE_THRESHOLDS = ['statements', 'branches', 'functions', 'lines'];
 
 /** font.yml 必须逐字节比对的产物路径（改了字体管线就必须一起提交）。 */
 const FONT_ARTIFACTS = [
@@ -466,7 +478,54 @@ export const collectCiContractProblems = (doc) => {
   if (!at(concurrency, 'group')) problems.push('缺少 concurrency.group');
   if (at(concurrency, 'cancel-in-progress') !== true) problems.push('concurrency.cancel-in-progress 应为 true');
 
-  const verifySteps = allSteps(doc).filter((step) => String(at(step, 'run') ?? '').includes('npm run ci'));
+  // 卡死时 runner 要能自释放：GitHub 默认 job 上限是 6 小时，对这条十几分钟的流水线太松。
+  for (const [jobId, job] of jobsOf(doc)) {
+    const timeout = Number(at(job, 'timeout-minutes'));
+    if (!Number.isInteger(timeout) || timeout <= 0) {
+      problems.push(`job ${jobId} 缺少正的 timeout-minutes（卡死时 runner 要能自释放）`);
+    }
+  }
+
+  // 构建 + 全量测试 + coverage 同进程链式跑，默认堆上限会偶发 OOM；值必须与本地一致。
+  const nodeOptions = String(at(at(doc, 'env'), 'NODE_OPTIONS') ?? '');
+  if (!nodeOptions.includes('--max-old-space-size=4096')) {
+    problems.push('env.NODE_OPTIONS 必须含 --max-old-space-size=4096（与本地同上限，避免 CI OOM）');
+  }
+
+  // tests/fixtures 是提交进仓库的测试输入：test:fixtures 按 dist 重新生成后必须零 diff。
+  const steps = allSteps(doc);
+  const stepRun = (step) => String(at(step, 'run') ?? '');
+  const fixtureDiffSteps = steps.filter((step) =>
+    /git diff --exit-code\s+--\s+tests\/fixtures/.test(stepRun(step))
+  );
+  if (fixtureDiffSteps.length === 0) {
+    problems.push('缺少 git diff --exit-code -- tests/fixtures 步骤：快照必须与构建产物零 diff');
+  } else {
+    for (const step of fixtureDiffSteps) {
+      const run = stepRun(step);
+      if (at(step, 'continue-on-error') === true) problems.push('fixtures 零 diff 步骤不能 continue-on-error');
+      if (/\|\|\s*(?:true|exit\s+0)\b/.test(run)) problems.push('fixtures 零 diff 步骤不能 || true（会把失败吞掉）');
+    }
+    // 顺序：必须先由 verify/test:fixtures 重新生成，再比对；否则拿旧快照比对会假绿。
+    const diffIndex = steps.indexOf(fixtureDiffSteps[0]);
+    const generateIndex = steps.findIndex((step) => /npm run (?:ci|verify|test:fixtures)\b/.test(stepRun(step)));
+    if (generateIndex === -1) {
+      problems.push('缺少生成 fixtures 的步骤（npm run test:fixtures / npm run ci）：零 diff 会拿旧快照假绿');
+    } else if (generateIndex > diffIndex) {
+      problems.push('fixtures 零 diff 步骤必须在生成步骤之后');
+    }
+  }
+
+  // 覆盖率只在 CI 跑：本地 verify 保持快，但阈值必须真的被这一步踩到。
+  const coverageSteps = steps.filter((step) => /vitest run\b[^\n]*--coverage/.test(stepRun(step)));
+  if (coverageSteps.length === 0) {
+    problems.push('缺少 npx vitest run --coverage 步骤：覆盖率阈值要进 CI 才拦得住倒退');
+  }
+  for (const step of coverageSteps) {
+    if (at(step, 'continue-on-error') === true) problems.push('coverage 步骤不能 continue-on-error');
+  }
+
+  const verifySteps = steps.filter((step) => stepRun(step).includes('npm run ci'));
   if (verifySteps.length === 0) {
     problems.push('ci.yml 的 verify job 应继续跑 npm run ci');
   }
@@ -517,10 +576,64 @@ export const collectPagesContractProblems = (doc) => {
 };
 
 // ---------------------------------------------------------------------------
+// 契约：coverage 门禁（workflow + package.json + vitest.config.ts 三处同源）
+// ---------------------------------------------------------------------------
+
+/**
+ * workflow 里跑 `vitest run --coverage` 只是「有没有跑」，能不能跑起来、跑起来有没有阈值
+ * 分散在另外两个文件里。用文本 + JSON 断言把它们绑在一起，避免出现「CI 绿但覆盖率没生效」。
+ *
+ * @param {Record<string, unknown>} packageJson
+ * @param {string} vitestConfigText
+ * @returns {string[]}
+ */
+export const collectCoverageGateProblems = (packageJson, vitestConfigText) => {
+  const problems = [];
+  const scripts = asObject(at(packageJson, 'scripts'));
+
+  // 依赖只在 devDependencies：CI `npm ci` 装不到 provider 时，coverage 步会直接报错退出。
+  const coverageDependency = at(packageJson, 'devDependencies', '@vitest/coverage-v8');
+  if (!coverageDependency) {
+    problems.push(`${PACKAGE_JSON} 的 devDependencies 缺少 @vitest/coverage-v8：vitest --coverage 会直接报 provider 缺失`);
+  }
+
+  // CI 的 fixtures 零 diff 依赖 verify 链先重新生成快照；这里把「生成过」钉死在脚本链上。
+  if (!String(scripts.verify ?? '').includes('npm run test:fixtures')) {
+    problems.push(`${PACKAGE_JSON} 的 verify 链必须包含 npm run test:fixtures：否则 CI 的 fixtures 零 diff 拿旧快照比对`);
+  }
+
+  // 只认 v8：istanbul 需要额外的插桩依赖，本仓没有也不该在 CI 里临时装。
+  if (!/provider:\s*'v8'/.test(vitestConfigText)) {
+    problems.push(`${VITEST_CONFIG} 的 coverage.provider 应为 v8（ci.yml 用 vitest run --coverage）`);
+  }
+  // 阈值必须四项齐全且为正数：少一项或写成 0，等于那一项不设防。
+  for (const threshold of COVERAGE_THRESHOLDS) {
+    const matched = new RegExp(`\\b${threshold}:\\s*(\\d+)`).exec(vitestConfigText);
+    const value = matched ? Number(matched[1]) : 0;
+    if (!Number.isFinite(value) || value <= 0) {
+      problems.push(`${VITEST_CONFIG} 缺少正的 coverage.thresholds.${threshold}`);
+    }
+  }
+  // 统计范围：判断逻辑集中在 src/lib 与 scripts，缺一边就说明阈值分母被换掉了。
+  // 只看 coverage 段的 include 数组（test.include 在前面，不能整文件取第一个），
+  // 也不用全文 includes：注释里也提到这两个目录，全文匹配会假绿。
+  const coverageSection = vitestConfigText.slice(vitestConfigText.indexOf('coverage:'));
+  const includeBlock = /include:\s*\[([^\]]*)\]/.exec(coverageSection)?.[1] ?? '';
+  for (const scope of ['src/lib', 'scripts']) {
+    if (!includeBlock.includes(scope)) {
+      problems.push(`${VITEST_CONFIG} 的 coverage.include 应覆盖 ${scope}`);
+    }
+  }
+
+  return problems;
+};
+
+// ---------------------------------------------------------------------------
 // 自检：在真实 workflow 文本上做变异，证明断言不是「怎么都绿」
 // ---------------------------------------------------------------------------
 
-const readWorkflowText = (relativePath) => readFileSync(path.join(ROOT, relativePath), 'utf8');
+const readText = (relativePath) => readFileSync(path.join(ROOT, relativePath), 'utf8');
+const readJsonFile = (relativePath) => JSON.parse(readText(relativePath));
 
 /** 把一段 workflow 文本解析后跑对应契约，返回问题列表。 */
 const fontProblems = (text) => collectFontContractProblems(parseYaml(text));
@@ -528,13 +641,20 @@ const ciProblems = (text) => collectCiContractProblems(parseYaml(text));
 const pagesProblems = (text) => collectPagesContractProblems(parseYaml(text));
 
 const SELF_TESTS = () => {
-  const font = readWorkflowText(FONT_WORKFLOW);
-  const ci = readWorkflowText(CI_WORKFLOW);
-  const pages = readWorkflowText(PAGES_WORKFLOW);
+  const font = readText(FONT_WORKFLOW);
+  const ci = readText(CI_WORKFLOW);
+  const pages = readText(PAGES_WORKFLOW);
+  const packageJsonText = readText(PACKAGE_JSON);
+  const packageJson = readJsonFile(PACKAGE_JSON);
+  const vitestConfig = readText(VITEST_CONFIG);
   return [
     {
-      name: '正例：三份真实 workflow 通过（断言不是恒红）',
-      run: () => fontProblems(font).length === 0 && ciProblems(ci).length === 0 && pagesProblems(pages).length === 0
+      name: '正例：真实 workflow / package.json / vitest.config.ts 全部通过（断言不是恒红）',
+      run: () =>
+        fontProblems(font).length === 0
+        && ciProblems(ci).length === 0
+        && pagesProblems(pages).length === 0
+        && collectCoverageGateProblems(packageJson, vitestConfig).length === 0
     },
     {
       name: 'font.yml 变异：paths 数组删掉 public/fonts → 必须报错',
@@ -626,6 +746,85 @@ const SELF_TESTS = () => {
       }
     },
     {
+      name: 'ci.yml 变异：删掉 job 的 timeout-minutes → 必须报错',
+      run: () => {
+        const mutated = ci.replace(/^\s*timeout-minutes: \d+\n/m, '');
+        return ciProblems(mutated).some((problem) => problem.includes('timeout-minutes'));
+      }
+    },
+    {
+      name: 'ci.yml 变异：NODE_OPTIONS 从 4096 降到 2048 → 必须报错',
+      run: () => {
+        const mutated = ci.replace('--max-old-space-size=4096', '--max-old-space-size=2048');
+        return ciProblems(mutated).some((problem) => problem.includes('NODE_OPTIONS'));
+      }
+    },
+    {
+      name: 'ci.yml 变异：fixtures 零 diff 步骤接 || true → 必须报错',
+      run: () => {
+        const mutated = ci.replace(
+          'run: git diff --exit-code -- tests/fixtures',
+          'run: git diff --exit-code -- tests/fixtures || true'
+        );
+        return ciProblems(mutated).some((problem) => problem.includes('|| true'));
+      }
+    },
+    {
+      name: 'ci.yml 变异：删掉 fixtures 零 diff 步骤 → 必须报错',
+      run: () => {
+        const mutated = ci.replace(
+          '        run: git diff --exit-code -- tests/fixtures\n',
+          '        run: echo skipped\n'
+        );
+        return ciProblems(mutated).some((problem) => problem.includes('tests/fixtures'));
+      }
+    },
+    {
+      name: 'ci.yml 变异：删掉 coverage 步骤的 --coverage → 必须报错',
+      run: () => {
+        const mutated = ci.replace('        run: npx vitest run --coverage\n', '        run: npx vitest run\n');
+        return ciProblems(mutated).some((problem) => problem.includes('coverage'));
+      }
+    },
+    {
+      name: 'package.json 变异：删掉 @vitest/coverage-v8 → 必须报错',
+      run: () => {
+        const mutated = JSON.parse(packageJsonText);
+        delete mutated.devDependencies['@vitest/coverage-v8'];
+        return collectCoverageGateProblems(mutated, vitestConfig).some((problem) =>
+          problem.includes('@vitest/coverage-v8')
+        );
+      }
+    },
+    {
+      name: 'package.json 变异：verify 链删掉 test:fixtures → 必须报错',
+      run: () => {
+        const mutated = JSON.parse(packageJsonText);
+        mutated.scripts.verify = mutated.scripts.verify.replace('npm run test:fixtures && ', '');
+        return collectCoverageGateProblems(mutated, vitestConfig).some((problem) =>
+          problem.includes('test:fixtures')
+        );
+      }
+    },
+    {
+      name: 'vitest.config.ts 变异：branches 阈值改成 0 → 必须报错',
+      run: () => {
+        const mutated = vitestConfig.replace('branches: 55', 'branches: 0');
+        return collectCoverageGateProblems(packageJson, mutated).some((problem) =>
+          problem.includes('thresholds.branches')
+        );
+      }
+    },
+    {
+      name: 'vitest.config.ts 变异：coverage.include 去掉 scripts → 必须报错',
+      run: () => {
+        const mutated = vitestConfig.replace("'scripts/**/*.mjs'", "'src/**/*.mjs'");
+        return collectCoverageGateProblems(packageJson, mutated).some((problem) =>
+          problem.includes('coverage.include 应覆盖 scripts')
+        );
+      }
+    },
+    {
       name: 'pages.yml 变异：去掉 demo 触发 → 必须报错',
       run: () => {
         const mutated = pages.replace('branches: [demo]', 'branches: [main]');
@@ -639,7 +838,7 @@ const SELF_TESTS = () => {
 // 主流程
 // ---------------------------------------------------------------------------
 
-const readWorkflow = (relativePath) => parseYaml(readWorkflowText(relativePath));
+const readWorkflow = (relativePath) => parseYaml(readText(relativePath));
 
 const runSelfTests = () => {
   const failures = [];
@@ -668,11 +867,17 @@ const main = () => {
   const font = readWorkflow(FONT_WORKFLOW);
   const ci = readWorkflow(CI_WORKFLOW);
   const pages = readWorkflow(PAGES_WORKFLOW);
+  const packageJson = readJsonFile(PACKAGE_JSON);
+  const vitestConfig = readText(VITEST_CONFIG);
 
   const reports = [
     { file: FONT_WORKFLOW, problems: collectFontContractProblems(font) },
     { file: CI_WORKFLOW, problems: collectCiContractProblems(ci) },
-    { file: PAGES_WORKFLOW, problems: collectPagesContractProblems(pages) }
+    { file: PAGES_WORKFLOW, problems: collectPagesContractProblems(pages) },
+    {
+      file: `${PACKAGE_JSON} + ${VITEST_CONFIG}`,
+      problems: collectCoverageGateProblems(packageJson, vitestConfig)
+    }
   ];
 
   const errors = reports.flatMap(({ file, problems }) => problems.map((problem) => `${file}: ${problem}`));
@@ -688,8 +893,10 @@ const main = () => {
     `[check-ci-contract] OK：${count} 条自检通过；` +
       `${FONT_WORKFLOW}（workflow_dispatch + font-rebuild label，${fontJobCount} job / ${fontSteps} steps，` +
       `${FONT_ARTIFACTS.length} 条产物路径走 paths 数组 + font:check 校验清单）；` +
-      `${CI_WORKFLOW}（仅 main、concurrency、paths-ignore）；` +
-      `${PAGES_WORKFLOW}（demo 部署）`
+      `${CI_WORKFLOW}（仅 main、concurrency、paths-ignore、timeout-minutes、NODE_OPTIONS、` +
+      `fixtures 零 diff、vitest --coverage 步骤）；` +
+      `${PAGES_WORKFLOW}（demo 部署）；` +
+      `coverage 门禁（@vitest/coverage-v8 + v8 provider + 四项阈值）`
   );
 };
 

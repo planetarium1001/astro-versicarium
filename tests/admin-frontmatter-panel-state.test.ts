@@ -27,7 +27,7 @@ const DIALOGS_PATH = 'src/components/admin/editor/blog/EditorDialogs.svelte';
 const ARTICLE_INFO_PATH = 'src/components/admin/editor/frontmatter/ArticleInfoDialog.svelte';
 
 const openState = (overrides: Partial<FrontmatterPanelState> = {}): FrontmatterPanelState => ({
-  ...createFrontmatterPanelState({ groupOpen: { time: true, publish: true, display: true } }),
+  ...createFrontmatterPanelState({ groupOpen: { time: true, display: true } }),
   phase: 'open',
   ...overrides
 });
@@ -150,7 +150,7 @@ describe('分组默认展开与手动开合（缺陷 2：默认展开被压住�
     ...overrides
   });
 
-  const BLOG_GROUP_IDS = ['time', 'publish', 'display', 'ownership', 'seo'] as const;
+  const BLOG_GROUP_IDS = ['time', 'display', 'ownership', 'seo'] as const;
 
   const resolveAll = (
     defaults: Readonly<Record<string, boolean>>,

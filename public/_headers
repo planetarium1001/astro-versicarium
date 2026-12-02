@@ -1,10 +1,16 @@
+# 安全响应头与长缓存配置：只有 Netlify、Cloudflare Pages 等读取 `_headers` 的宿主生效；
+# GitHub Pages 与 nginx 不读（见 docs/deploy.md「GitHub Pages」与「自建服务器」小节）。
+#
+# Content-Security-Policy 不手写在这里：内联脚本/样式的 sha256 必须按 `astro build`
+# 的真实产物计算。`node scripts/check-csp.mjs` 会在构建后把本文件的规则与 CSP 合并写入
+# `dist/_headers`（建议接到 package.json 的 postbuild）；`--check` 只校验不写盘，适合 CI。
+# 手写的 CSP（尤其带 'unsafe-inline'）会被该脚本判失败。
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
 
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable

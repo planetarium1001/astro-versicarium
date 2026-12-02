@@ -6,9 +6,11 @@ import {
   createAdminJsonSuccess,
   isAdminDryRunRequest,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest,
-  withAdminDevOnly
+  validateAdminJsonWriteRequest
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   AdminContentOrderConflictError,
   AdminContentOrderValidationError,
@@ -95,4 +97,4 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const POST: APIRoute = requireDevOnly(handlePost);

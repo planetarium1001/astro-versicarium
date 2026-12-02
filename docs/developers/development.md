@@ -25,7 +25,7 @@
 
 ## 全部命令
 
-`package.json` 当前有 47 个 script。开发与构建：
+`package.json` 当前有 50 个 script。开发与构建：
 
 | 命令 | 用途 |
 | --- | --- |

@@ -20,7 +20,7 @@ draft: false
 
 后台主题页的「站点设置」里，时区是一个可搜索的 IANA 选择器：常用时区排在最前，下面显示当前偏移与站点本地时间。保存写回 `site.json`，没有新增设置键。`SITE_TIMEZONE` 存在时后台会标明来源只读，改环境变量后重启开发服务才生效。
 
-演示站的 `site.json` 写的是 `Asia/Shanghai`。所以别的文章不写 `timezone` 时，日期都按上海时间解释。
+这个站的 `site.json` 写的是 `Asia/Shanghai`，别的文章不写 `timezone` 时，日期就按上海时间解释。
 
 ## 条目时区
 

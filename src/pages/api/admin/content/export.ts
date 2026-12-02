@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
   createAdminEntryResolutionErrorResponse,
-  createAdminJsonErrorResponse,
-  withAdminDevOnly
+  createAdminJsonErrorResponse
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   ADMIN_CONTENT_COLLECTION_KEYS,
   getAdminContentCollectionCapability,
@@ -75,4 +77,4 @@ const handleGet: APIRoute = async ({ url }) => {
   }
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

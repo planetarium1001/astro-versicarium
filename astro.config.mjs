@@ -192,6 +192,9 @@ export default defineConfig({
   output: isProductionBuild ? 'static' : 'server',
   integrations,
   ...(fonts.length ? { fonts } : {}),
+  // 开发/热更新预览默认隐藏 Astro 内置 dev toolbar（底部圆角工具条）；
+  // 需要时用 ASTRO_DEV_TOOLBAR=1 临时打开，构建产不受影响。
+  devToolbar: { enabled: process.env.ASTRO_DEV_TOOLBAR === '1' },
   trailingSlash: 'always',
   redirects: {
     // 重定向目标写部署 base：Astro 只为源路径推导 base，不会改写 redirect 目标。

@@ -8,11 +8,14 @@ import {
   ADMIN_CONTENT_FIELD_COPY,
   ADMIN_CONTENT_ORDER_COPY,
   ADMIN_CONTENT_ORDER_DIRECTION,
+  ADMIN_CONTENT_SERIES_BAND_COPY,
   getAdminContentCountLabel,
   getAdminContentCountTitle,
   getAdminContentEmptyMessage,
   getAdminContentFieldLabel,
   getAdminContentOrderLabel,
+  getAdminContentProjectCountLabel,
+  getAdminContentProjectCountTitle,
   getAdminContentSeriesBadgeTitle
 } from '../src/lib/admin-console/content-copy';
 import { getContentEditorAdapter } from '../src/components/admin/editor/shared/content-editor-adapters';
@@ -144,6 +147,21 @@ describe('admin content copy: 量纲与排序模式字面量', () => {
   it('集合计数带「条目」单位与口径说明', () => {
     expect(getAdminContentCountLabel(12)).toBe('12 条目');
     expect(getAdminContentCountTitle(12)).toBe('共 12 个条目，含历史版本与草稿');
+  });
+
+  it('项目段模块头计数用「N 个项目」：项目数与版本条目数是两套口径', () => {
+    expect(getAdminContentProjectCountLabel(0)).toBe('0 个项目');
+    expect(getAdminContentProjectCountLabel(3)).toBe('3 个项目');
+    expect(getAdminContentProjectCountTitle(3)).toBe('共 3 个项目，含各项目历史版本与草稿');
+    // 「项目」计数不得回落到「条目」口径。
+    expect(getAdminContentProjectCountLabel(3)).not.toContain('条目');
+  });
+
+  it('系列带类型词仍来自字段文案，但只在 sr-only / title 里出现（可见层级名归小节头）', () => {
+    expect(ADMIN_CONTENT_SERIES_BAND_COPY.kind).toBe(ADMIN_CONTENT_FIELD_COPY.series);
+    expect(ADMIN_CONTENT_SERIES_BAND_COPY.kind).toBe('内容系列');
+    expect(ADMIN_CONTENT_SERIES_BAND_COPY.summaryTitle('后台体验演示', 4))
+      .toContain('内容系列「后台体验演示」');
   });
 
   it('空状态文案用「条目」而不是「内容」', () => {

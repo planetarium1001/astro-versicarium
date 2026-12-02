@@ -862,6 +862,18 @@
   gap: 8px;
 }
 
+/* 项目段的排序依据：项目段模块头就是段头（没有子段头），ac-15 的「每段一次」落在这里；
+   字号 / 字重与 `.admin-content-list-subhead__hint` 同档（11px / 400），只补模块头所需的对齐与不换行。 */
+.admin-content-module__hint {
+  align-self: baseline;
+  color: var(--muted);
+  font-size: var(--admin-text-2xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
 .admin-content-module__actions {
   display: inline-flex;
   flex: 0 0 auto;

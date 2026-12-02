@@ -5,9 +5,14 @@ date: 2026-12-01
 publishedAt: 2026-12-01 09:30
 tags: [上手, 本地运行]
 draft: false
+series: theme-basics
+seriesName: 用这个主题做站
+seriesOrder: 2
 ---
 
-演示站的仓库是 `planetarium1001/astro-versicarium`。`main` 放主题代码与默认设置，`demo` 放这套示例内容与示例设置；本地跑起来看效果，两个分支的用法一样。
+上一篇讲这套结构长什么样，这一篇从零跑起来。
+
+主题与默认设置放在 `planetarium1001/astro-versicarium` 的 `main` 分支，文档也在一起；这套内容与示例设置放在 `demo` 分支，跑起来两边的用法一样。
 
 ## 环境
 

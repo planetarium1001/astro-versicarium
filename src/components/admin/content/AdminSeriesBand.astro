@@ -20,7 +20,9 @@ import ContentRow from './ContentRow.astro';
  * - 每组的保存 / 撤销控件紧跟成员 `<ol>`（`data-admin-order-actions-scope="<slug>"`），
  *   `src/scripts/admin-content/order-mode.ts` 按 unit scope 解析，绝不复用页面级单例；
  * - 成员行用 `ContentRow mode="series-list"`：有把手、有位次，**没有复选框**
- *   （`ContentRow` 里把手与批量复选框二选一），因此批量选择不会因为重复行而算重。
+ *   （`ContentRow` 里把手与批量复选框二选一），因此批量选择不会因为重复行而算重；
+ * - 组头类型词只走 sr-only：「内容系列」已由小节头（`data-admin-content-subhead="series"`）
+ *   可见表达，组头再放一枚可见类型标签就是同一层级名重复（版本组组头也是 sr-only 前缀）。
  *
  * 行为全部在 `order-mode.ts`，这里只负责 DOM 与可访问结构；中文文案全部来自
  * `content-copy.ts`（`scripts/font-charset.mjs` 会扫 `.astro`，裸写新字会让字体门禁红）。
@@ -48,8 +50,9 @@ const metaLabel = getAdminContentSeriesIndexMetaLabel({
       title={ADMIN_CONTENT_SERIES_BAND_COPY.summaryTitle(group.name, group.total)}
     >
       <span class="admin-content-series-head__title">
-        {/* 类型标签必须可见：系列带与版本组组头几何相同，肉眼区分只能靠这枚标签。 */}
-        <span class="admin-content-series-band__kind">{ADMIN_CONTENT_SERIES_BAND_COPY.kind}</span>
+        {/* 类型词只给辅助技术：可见类型由上方「内容系列」小节头表达，组头再显示一次就是同一层级名重复。
+            与版本组组头保持同构（那边也是 sr-only 的「版本组：」前缀）。 */}
+        <span class="admin-sr-only">{ADMIN_CONTENT_SERIES_BAND_COPY.kind}</span>
         <strong class="admin-content-series-head__name">{group.name}</strong>
         <code
           class="admin-content-series-band__slug"
@@ -116,20 +119,11 @@ const metaLabel = getAdminContentSeriesIndexMetaLabel({
 </li>
 
 <style>
-  /* 系列折叠带的样式只补「类型标签 / 常显 slug / 组头元信息」的排布与窄屏让位：
+  /* 系列折叠带的样式只补「常显 slug / 组头元信息」的排布与窄屏让位：
      组头的底色、吸顶、圆角、内距、字号与 chevron 旋转都复用
      `src/styles/components/admin/content/console.css` 的 `.admin-content-series-head*`，
-     不在这里复制一份（视觉契约仍由 console.css 的测试守）。 */
-
-  /* 类型标签（「内容系列」）：11px、muted、放宽字距，字号严格小于组名（13px/600），
-     不与版本组头的 `__series`（mono 标识）抢同一视觉位置。 */
-  .admin-content-series-band__kind {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-text-2xs);
-    font-weight: 500;
-    letter-spacing: var(--admin-tracking-wide);
-    white-space: nowrap;
-  }
+     不在这里复制一份（视觉契约仍由 console.css 的测试守）。
+     类型词走 `admin-sr-only`，不占位也不需要带专属样式。 */
 
   /* 系列标识常显（版本组头的 `__series` 折叠时会隐藏）：系列 slug 是进入 `?series=` 视图的
      心智锚点，折叠态也要能看见；窄屏再让位（见下方媒体查询）。 */
@@ -141,7 +135,7 @@ const metaLabel = getAdminContentSeriesIndexMetaLabel({
   }
 
   /* 组头右侧的元信息簇：`margin-inline-start: auto` 把它和后面的 chevron
-     一起推到右端，左侧留给「类型标签 + 名称 + 标识」。 */
+     一起推到右端，左侧留给「名称 + 标识」（类型词 sr-only 不占位）。 */
   .admin-content-series-band__meta {
     display: inline-flex;
     flex: 0 1 auto;
@@ -169,13 +163,13 @@ const metaLabel = getAdminContentSeriesIndexMetaLabel({
   }
 
   @media (max-width: 560px) {
-    /* 窄屏与版本组同一口径：slug 是低频技术标识，让位给「类型标签 + 名称 + 元信息」。 */
+    /* 窄屏与版本组同一口径：slug 是低频技术标识，让位给「名称 + 元信息」（类型词 sr-only 不占位）。 */
     .admin-content-series-band__slug {
       display: none;
     }
 
     /* 组头排两行（ac-11：系列 summary 不超过两行）：
-       第一行 = 类型标签 + 名称 + chevron，第二行 = 元信息整簇。
+       第一行 = 名称 + chevron，第二行 = 元信息整簇。
        390 下内容宽仅 232px，元信息（篇数 · 最新日期 · 草稿数，实测 177.58px）与链接
        挤在同一行会把「N 篇草稿」截成省略号；独占一行后两行都能读全、且不横向溢出。 */
     .admin-content-series-band__meta {
