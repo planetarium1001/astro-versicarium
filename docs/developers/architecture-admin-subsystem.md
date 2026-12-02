@@ -115,7 +115,7 @@
 
 | 阶段 | 内容 | 验收 | 回滚 |
 | --- | --- | --- | --- |
-| 0（本期） | 请求层 + 测试 + 两处示范迁移 + 本方案 + `.env.example` + 文档引用守卫 | `npx vitest run tests/admin-request.test.ts`；`node scripts/check-doc-citations.mjs`；构建服务器 `npm run check` | 撤回新增文件与两处 helper 改动；调用方签名未变 |
+| 0（本期） | 请求层 + 测试 + 两处示范迁移 + 本方案 + `env.example` + 文档引用守卫 | `npx vitest run tests/admin-request.test.ts`；`node scripts/check-doc-citations.mjs`；构建服务器 `npm run check` | 撤回新增文件与两处 helper 改动；调用方签名未变 |
 | 1 | 迁移剩余裸 `fetch`，每文件一次小改动 | 定向 Vitest + 手测页面；不改变错误文案与交互 | 单文件回退 |
 | 2 | 状态通道与错误映射 | 通道单测 + 页面手测 + `aria-live` 断言 | 页面级回退 |
 | 3 | 把「视图层禁 fetch / 传输层禁 node」纳入 `check` 链 | 新守卫脚本自带负向自检；CI 全绿 | 脚本独立，可先 warn 后阻断 |
