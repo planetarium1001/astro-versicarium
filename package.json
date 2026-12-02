@@ -80,7 +80,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/svelte": "^9.1.6",
-    "@codemirror/commands": "^6.10.3",
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/language": "^6.12.3",
     "@codemirror/state": "^6.6.0",
