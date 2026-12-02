@@ -67,7 +67,7 @@ const listFontFiles = async () => {
   const entries = await fs.readdir(PATHS.publicFonts, { recursive: true, withFileTypes: true });
   return entries
     .filter((entry) => entry.isFile())
-    // Node >=22.12 的 Dirent 用 parentPath；不再回退到已废弃的 entry.path（ts6385）。
+    // 当前支持的 Node 上 Dirent 用 parentPath；不再回退到已废弃的 entry.path（ts6385）。
     .map((entry) => path.join(entry.parentPath, entry.name))
     .sort();
 };

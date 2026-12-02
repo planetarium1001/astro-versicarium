@@ -3,10 +3,16 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   createAdminJsonErrorResponse,
-  createAdminJsonResponse,
-  withAdminDevOnly
+  createAdminJsonResponse
 } from '../../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../../lib/admin-console/security/dev-only';
 import { getMimeTypeFromFileName } from '../../../../../lib/admin-console/image-cloud-storage';
+import {
+  isAdminProjectRelativePathSafe,
+  resolveAdminProjectPath
+} from '../../../../../lib/admin-console/security/path-boundary';
 import { getProjectRoot } from '../../../../../lib/project-root';
 
 type FileItem = {
@@ -96,18 +102,29 @@ const listFiles = async (directory: string, files: FileItem[] = []): Promise<Fil
 
 const handleGet: APIRoute = async ({ url }) => {
   const owner = (url.searchParams.get('owner') ?? '').trim().replace(/\/+$/, '');
-  if (owner && !owner.startsWith('content/')) {
-    return createAdminJsonErrorResponse(400, ['owner 必须是 content/ 下的条目路径']);
+  // 前缀只说明「以 content/ 开头」，`content/../../..` 仍能通过；
+  // 真正拼路径前统一按项目根做 containment（审计 SEC-10），同时要求收敛回 content/ 内。
+  const ownerPath = owner ? resolveAdminProjectPath(owner) : null;
+  if (
+    owner
+    && (
+      !owner.startsWith('content/')
+      || !ownerPath?.ok
+      || !ownerPath.relativePath.startsWith('content/')
+    )
+  ) {
+    return createAdminJsonErrorResponse(400, ['owner 必须是项目根内 content/ 下的条目路径']);
   }
 
   const root = path.join(getProjectRoot(), 'content');
-  const files = await listFiles(owner ? path.join(getProjectRoot(), ...owner.split('/')) : root);
-  const filtered = owner
-    ? files.filter((file) => file.owner === owner)
-    : files;
+  const files = await listFiles(ownerPath?.ok ? ownerPath.absolutePath : root);
+  const filtered = files.filter((file) =>
+    (owner ? file.owner === owner : true)
+    && isAdminProjectRelativePathSafe(file.path)
+  );
 
   return createAdminJsonResponse({ ok: true, result: { owner, items: filtered } });
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);
 

@@ -71,6 +71,8 @@
      显式 0 才能让胶囊的 max-width:100% 以容器为参照收缩。 */
   min-width: 0;
   max-width: 100%;
+  /* 宽松档：胶囊盒比单行控件高，便于点选与删除；「展示」组里与 badge 成对时
+     由下方 display 组规则收齐到内容高（36px）。 */
   min-height: 40px;
   padding: 6px 8px;
   cursor: text;
@@ -198,6 +200,18 @@
 .admin-frontmatter-tags-input__input:disabled {
   color: var(--admin-control-text-disabled);
   cursor: not-allowed;
+}
+
+/* 「展示」组 tags / badge 成对字段等高：chips 盒与单行 input 并排（⅔ + ⅓ 落在同一网格行），
+   原高度 40px vs 31px，右列下沿会比左列短 9px。这里把两个控件统一到胶囊盒的内容高
+   36px（22px 胶囊 + 6px×2 内边距 + 1px×2 边框），上下沿对齐；只限定 display 组，
+   版本三件 / 分享图等其它成对字段仍走 31px 的密度口径。胶囊换行变高时单行 input
+   不跟着拉伸（拉成两行高会比下沿不齐更像坏掉的控件），只保证成对时的基准高度一致。 */
+.admin-editor-frontmatter[data-frontmatter-collection='blog'] .admin-frontmatter-group[data-frontmatter-group='display']
+  .admin-frontmatter-group__body > .admin-field--two-thirds > .admin-frontmatter-tags-input,
+.admin-editor-frontmatter[data-frontmatter-collection='blog'] .admin-frontmatter-group[data-frontmatter-group='display']
+  .admin-frontmatter-group__body > .admin-field--third > .admin-field__control {
+  min-height: 36px;
 }
 
 .admin-editor-frontmatter__datetime-grid {

@@ -14,7 +14,7 @@
 
 ## 站点地址与子目录
 
-两个环境变量决定页面里的地址：
+两个环境变量决定页面里的地址（完整清单与默认值见仓库根 `.env.example`）：
 
 | 变量 | 作用 |
 | --- | --- |
@@ -90,6 +90,8 @@ MSYS_NO_PATHCONV=1 ASTRO_VERSICARIUM_BASE_PATH=/blog/ npm run build
 - Pages 未启用：部署步骤直接失败，先在 Settings → Pages 开启再重跑。
 - 自定义域名后子目录仍带仓库名：把 `ASTRO_VERSICARIUM_BASE_PATH` 改成 `/`。
 
+GitHub Pages 不读取 `dist/_headers`：CSP、HSTS、X-Frame-Options 等只写在 `_headers` 里的响应头在该宿主上不生效。需要这些响应头的站点，用 Cloudflare 前置或自建服务器按后文「其他静态托管 / 自建服务器」小节单独配置。
+
 `ci.yml` 只负责推送与 PR 的完整校验，不部署；`release-please.yml` 与 `release.yml` 只服务主题发版，自己的站点不需要保留。工作流与分支模型见[开发文档 · 部署](developers/deploy.md)。
 
 ## 其他静态托管
@@ -98,6 +100,9 @@ MSYS_NO_PATHCONV=1 ASTRO_VERSICARIUM_BASE_PATH=/blog/ npm run build
 - Cloudflare Pages：手动填构建命令与输出目录，构建环境里设置 `SITE_URL`，子目录部署时再设 `ASTRO_VERSICARIUM_BASE_PATH`。
 - 通用配置：Node.js 22.23.4+，构建命令与输出目录同上。
 - `public/_headers` 是安全响应头与长缓存配置，只有 Netlify、Cloudflare Pages 等读取该文件的平台生效；GitHub Pages 与 nginx 不读取。
+- CSP 由构建期脚本生成：`npm run build && node ./scripts/check-csp.mjs` 会把 `public/_headers` 的规则与按产物计算的内联脚本/样式 sha256 合并进 `dist/_headers`。已接到 `package.json` 的 `postbuild`：`npm run build` 后自动生成 `dist/_headers`；托管商直接用 `npm run build` 即可，只构建不生成时产物里没有 CSP。
+- `public/_headers` 里不再手写 `Content-Security-Policy`：手写（尤其带 `'unsafe-inline'`）会被 `scripts/check-csp.mjs` 判失败。生成策略里 `script-src` 只放行 `'self'` 与内联脚本哈希；`style-src` 因正文内联样式与 Shiki 高亮保留 `'unsafe-inline'`，`<style>` 元素层由 `style-src-elem` 的哈希收紧（取舍见脚本头注释）。
+- `node ./scripts/check-csp.mjs --check` 只校验不写盘，适合 CI 拦住「改了内联脚本但没重新生成 `dist/_headers`」的漂移。
 
 ## 自建服务器
 

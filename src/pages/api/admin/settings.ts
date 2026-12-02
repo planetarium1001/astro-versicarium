@@ -8,10 +8,12 @@ import {
   persistAdminFileTransaction,
   readAdminJsonRequestBody,
   validateAdminJsonWriteRequest,
-  withAdminDevOnly,
   withAdminSettingsWriteLock,
   type AdminFileTransactionEntry
 } from '../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../lib/admin-console/security/dev-only';
 import {
   getEditableThemeSettingsState,
   getThemeSettings,
@@ -384,5 +386,5 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const GET: APIRoute = requireDevOnly(handleGet);
+export const POST: APIRoute = requireDevOnly(handlePost);

@@ -206,19 +206,18 @@ const readFieldWrapperTag = (block: string, fieldName: string): string => {
 };
 
 describe('frontmatter layout groups (ac-1)', () => {
-  it('首屏只展开「时间 / 发布 / 展示」，归属与 SEO 收起', () => {
+  it('首屏只展开「时间 / 展示」，归属与 SEO 收起；发布不再是独立分组', () => {
     const resolved = resolveFrontmatterGroups({ collection: 'blog', values: baseBlogValues() });
 
+    // 发布状态只在页脚 radio 与时间组摘要里表达：组头不再单列一行「发布 / 已发布」。
     expect(resolved.groups.map((group) => group.id)).toEqual([
       'time',
-      'publish',
       'display',
       'ownership',
       'seo'
     ]);
     expect(resolved.groups.filter((group) => group.open).map((group) => group.id)).toEqual([
       'time',
-      'publish',
       'display'
     ]);
   });
@@ -244,11 +243,11 @@ describe('frontmatter layout groups (ac-1)', () => {
   });
 
   it('默认展开区域内的字段数在「一屏可读完」预算内', () => {
-    // 标题 + 时间 4（发布日期 / 详细时间 / 更新日期 / 条目时区）+ 发布 1 + 展示 3 = 9；
-    // 0.2.6 新增「条目时区」（ac-3），预算从 8 调整到 9，其余口径不变。
+    // 标题 + 时间 4（发布日期 / 详细时间 / 更新日期 / 条目时区）+ 展示 3 = 8；
+    // 发布组退场后默认区少一行（发布状态在页脚 radio，不占正文预算）。
     // 有系列时归属自动展开（+8），这是「改版 / 换系列是高频动作」的显式代价，不是回归。
-    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues())).toBe(9);
-    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues({ series: 'pc-build' }))).toBe(17);
+    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues())).toBe(8);
+    expect(countDefaultVisibleFrontmatterFields('blog', baseBlogValues({ series: 'pc-build' }))).toBe(16);
   });
 
   it('折叠态摘要给出作者需要的那一行结论', () => {
@@ -263,7 +262,6 @@ describe('frontmatter layout groups (ac-1)', () => {
 
     expect(summarizeFrontmatterGroup({ collection: 'blog', groupId: 'ownership', values }))
       .toContain('内容系列 折腾主机（系列次序 3）');
-    expect(summarizeFrontmatterGroup({ collection: 'blog', groupId: 'publish', values })).toBe('已发布');
     expect(summarizeFrontmatterGroup({ collection: 'blog', groupId: 'display', values }))
       .toContain('2 个标签');
     expect(summarizeFrontmatterGroup({ collection: 'blog', groupId: 'display', values }))
@@ -336,12 +334,17 @@ describe('frontmatter layout groups (ac-1)', () => {
         ...(layout?.groups.flatMap((group) => group.fields) ?? [])
       ]);
 
+      // `draft` 是弹窗页脚 radio 的专属字段：发布组退场后，它既不该进分组字段，
+      // 也不该出现在 issue 路径里，所以两侧检查都把它排除在外。
+      const FOOTER_OWNED_FIELDS = new Set(['draft']);
       for (const issuePath of adapter.frontmatterIssuePaths) {
+        if (FOOTER_OWNED_FIELDS.has(issuePath)) continue;
         expect(mapped.has(issuePath), `${collection}:${issuePath}`).toBe(true);
       }
-      const notInAdapter = [...mapped].filter((field) => !adapter.frontmatterIssuePaths.has(field));
-      // blog 的 draft 只在页脚出现，不进 issue 路径；projects / devlog 的 draft 仍在字段矩阵里。
-      expect(notInAdapter, collection).toEqual(collection === 'blog' ? ['draft'] : []);
+      const notInAdapter = [...mapped].filter(
+        (field) => !FOOTER_OWNED_FIELDS.has(field) && !adapter.frontmatterIssuePaths.has(field)
+      );
+      expect(notInAdapter, collection).toEqual([]);
     }
   });
 
@@ -374,12 +377,12 @@ describe('frontmatter layout groups (ac-1)', () => {
     expect(resolveFrontmatterGroups({
       collection: 'projects',
       values: { title: 'P', date: '2026-11-27', draft: true, slug: 'p' }
-    }).groups.map((group) => group.id)).toEqual(['time', 'publish', 'display', 'seo']);
+    }).groups.map((group) => group.id)).toEqual(['time', 'display', 'seo']);
 
     expect(resolveFrontmatterGroups({
       collection: 'devlog',
       values: { title: 'D', date: '2026-11-27', draft: true, project: '博客', projectSlug: 'blog' }
-    }).groups.map((group) => group.id)).toEqual(['time', 'publish', 'display', 'ownership']);
+    }).groups.map((group) => group.id)).toEqual(['time', 'display', 'ownership']);
   });
 });
 

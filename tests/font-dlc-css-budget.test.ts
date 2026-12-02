@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -8,24 +8,39 @@ import {
   parseCssFaces
 } from '../scripts/check-font-surface.mjs';
 import { FONT_FAMILIES } from '../scripts/font/config.mjs';
+import { loadFontPayloadFacts } from '../scripts/font/font-payload-facts.mjs';
+import {
+  PAGE_CHARSET_ROLE_KEYS,
+  charsetNeedsDlcFaces,
+  normalizePageRoute,
+  pageNeedsDlcFaces,
+  selectPreloadFaces
+} from '../scripts/font/font-payload.mjs';
+import {
+  collectPageCharsets,
+  pageCharsetsFromDistPages,
+  withPageCharsets
+} from '../scripts/font/page-charsets.mjs';
 
 /**
- * PERF-02：DLC 字体 CSS 的首屏税（138KB 原文件 / gzip 41KB，占每页首屏 CSS 传输的一半以上）。
+ * PERF-02：DLC 字体 CSS 的首屏税 + 字体 preload 的仓库契约。
  *
  * 审计实测 23 个页面 **0 次** `/fonts/dlc/` 请求：所有渲染出来的字都被基础分片覆盖，
  * DLC 分片一次都不会命中。`ui.fontCoverage = 'full'` 只是「允许用 DLC」的策略开关，
- * 不是「这批内容需要 DLC」的事实 —— 旧实现拿策略当事实，无条件下发 `<link rel=preload>`，
- * 把真正阻塞首绘的 `global.css` 挤到后面（首页/文章页都没有 global 的 preload）。
+ * 不是「这一页需要 DLC」的事实 —— 旧实现拿全站字符集当事实，虽然多数页面不输出 DLC link，
+ * 但对「哪一页命中」没有粒度：新增/草稿页一律判不出来。
  *
- * 现行契约（0.2.5 修正字重段口径）：
- * 1. 事实：每个 family×weight 段实际会渲染的角色字符 ∩（该段 DLC 覆盖 − 该段 base 覆盖）= 空；
- *    只看同 family 并集会把「600 段缺字、但同 family 的 400 面有」误判成已覆盖，
- *    dev 预览的 draft 标题因此漏判（见 tests/font-surface.test.ts）；
- * 2. 事实为空的构建不输出 DLC link；判不出事实（生成物缺失）时保守输出；
- * 3. 确实需要时也不再 preload，只以 `media="print"` 交换 + `noscript` 兜底的低优先级方式加载；
- * 4. DLC CSS 只能由 BaseLayout 这一个 link 引入（没有别的 `@import` 把它拉回首屏）。
+ * 现行契约（0.2.6 后续修）：
+ * 1. 事实：`font:build` 从 dist 生成逐页角色字符集（`tools/font-manifest.json.pageCharsets`），
+ *    `BaseLayout` 构建期按当前路由取本页事实，逐 family×weight 段判定是否命中 DLC；
+ * 2. 0 命中页不输出 DLC link；未知路由（新增页面 / dev 草稿 / SSR）保守输出；
+ * 3. 清单还没有 `pageCharsets`（旧产物 / 只跑过 font:subset）或后台页时，退回全站字符集口径；
+ * 4. 确实需要 DLC 时也不 preload，只以 `media="print"` 低优先级加载 + `noscript` 兜底；
+ * 5. 正文 text-core 与标题 display 各 preload 1 个面（用清单里的真实分片名）；
+ * 6. 异步样式表切回 `all` 用 `is:inline` 小脚本，不再写 `onload` 内联事件（严格 CSP 会拦掉）；
+ * 7. DLC CSS 只能由 BaseLayout 这一个 link 引入（没有别的 `@import` 把它拉回首屏）。
  *
- * 第 1 条在内容真出现生僻字时会失败：那是提醒先跑 `npm run font:build` 重建字体，
+ * 第 1 条在内容真出现生僻字时会失败：那是提醒先跑 `npm run font:build` 重建字体与逐页事实，
  * 再确认构建产物里的 DLC link 按事实出现了（而不是把这条断言删掉了当没事）。
  */
 
@@ -34,7 +49,9 @@ const BASE_LAYOUT = 'src/layouts/BaseLayout.astro';
 const CONTENT_CHARSET = 'tools/charset-common.txt';
 const BASE_FONTS_CSS = 'src/styles/fonts.generated.css';
 const DLC_FONTS_CSS = 'src/styles/fonts.dlc.generated.css';
+const FONT_MANIFEST = 'tools/font-manifest.json';
 const DLC_FONTS_DIR = 'public/fonts/dlc';
+const DIST_DIR = path.join(ROOT, 'dist');
 
 const read = (relative: string) => readFileSync(path.join(ROOT, ...relative.split('/')), 'utf8');
 
@@ -54,6 +71,13 @@ const readRoleCharsets = (): { charsets: Record<string, string>; contentDisplay:
     contentDisplay?: string;
   };
   return { charsets: parsed.charsets ?? {}, contentDisplay: parsed.contentDisplay ?? '' };
+};
+
+const readTypography = (): Record<string, string> => {
+  const parsed = JSON.parse(read('src/data/settings/ui.json')) as {
+    typography?: Record<string, string>;
+  };
+  return parsed.typography ?? {};
 };
 
 /**
@@ -87,18 +111,9 @@ const collectDlcOnlyChars = (): Array<{ segment: string; chars: string }> => {
   return needed;
 };
 
-const splitAstroSource = (source: string): { frontmatter: string; template: string } => {
-  const marker = '\n---\n';
-  const end = source.indexOf(marker);
-  expect(end, 'BaseLayout.astro 必须有前言结束标记').toBeGreaterThan(0);
-  return { frontmatter: source.slice(0, end), template: source.slice(end + marker.length) };
-};
-
 const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
 
-const readBaseLayout = () => splitAstroSource(read(BASE_LAYOUT));
-
-describe('PERF-02：DLC CSS 的构建期事实', () => {
+describe('PERF-02：当前内容的 DLC 事实', () => {
   it('按 family×weight 段复算：当前内容不需要 DLC CSS', () => {
     const contentChars = Array.from(read(CONTENT_CHARSET));
     expect(contentChars.length, 'tools/charset-common.txt 不能是空文件').toBeGreaterThan(0);
@@ -122,25 +137,173 @@ describe('PERF-02：DLC CSS 的构建期事实', () => {
     ).toEqual([]);
   });
 
-  it('BaseLayout 用「full 策略 + 内容事实」决定是否引入，而不是配置常量直通', () => {
-    const { frontmatter } = readBaseLayout();
-    const code = stripComments(frontmatter);
+  it('清单记录了逐页角色字符集，且本页事实可复算', () => {
+    const manifest = JSON.parse(read(FONT_MANIFEST)) as {
+      faces?: unknown[];
+      pageCharsets?: Record<string, Record<string, string>>;
+    };
+    expect(Array.isArray(manifest.faces) && manifest.faces.length > 0, 'manifest 缺 faces').toBe(true);
+    expect(manifest.pageCharsets, 'manifest 缺 pageCharsets：运行 npm run font:build 生成逐页事实').toBeTruthy();
 
-    expect(code).toMatch(/const loadDlcFontCss = fontCoverage === 'full' && contentNeedsDlcFaces\(\);/);
-    expect(code, '事实输入：内容字符集').toContain("tools/charset-common.txt");
-    expect(code, '事实输入：base face 的 unicode-range').toContain('src/styles/fonts.generated.css');
-    expect(code, '事实输入：DLC face 的 unicode-range').toContain('src/styles/fonts.dlc.generated.css');
+    const routes = Object.keys(manifest.pageCharsets ?? {});
+    expect(routes.length, 'pageCharsets 不能为空').toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(normalizePageRoute(route), `路由键必须已归一：${route}`).toBe(route);
+      expect(route.startsWith('/admin/'), `后台路由不收录（后台沿用全站兜底）：${route}`).toBe(false);
+      expect(Object.keys(manifest.pageCharsets?.[route] ?? {}).sort()).toEqual([...PAGE_CHARSET_ROLE_KEYS].sort());
+      for (const role of PAGE_CHARSET_ROLE_KEYS) {
+        const chars = manifest.pageCharsets?.[route]?.[role] ?? '';
+        const sorted = [...new Set(chars)].sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0)).join('');
+        expect(chars, `${route} 的 ${role} 字符集必须是码位升序去重`).toBe(sorted);
+      }
+    }
   });
 
-  it('判不出事实时保守引入（宁可多下一次 CSS，也不静默丢字形）', () => {
-    const code = stripComments(readBaseLayout().frontmatter);
-    expect(code).toMatch(/catch \{\s*return null;\s*\}/);
-    expect(code).toMatch(/if \(!contentCharset \|\| !baseFontsCss \|\| !dlcFontsCss\) return true;/);
-    expect(code).toMatch(/if \(contentCodePoints\.size === 0\) return true;/);
+  it('0 命中页不加载：当前所有页都判为不需要 DLC', () => {
+    const manifest = JSON.parse(read(FONT_MANIFEST)) as {
+      faces: Array<{ fontId: string; weight: number; dlc: boolean; ranges: number[][] }>;
+      pageCharsets: Record<string, Record<string, string>>;
+    };
+    const { coverageIndex } = loadFontPayloadFacts();
+    const typography = readTypography();
+    const needing = Object.keys(manifest.pageCharsets).filter((route) =>
+      pageNeedsDlcFaces({
+        page: manifest.pageCharsets[route] ?? null,
+        index: coverageIndex,
+        typography
+      })
+    );
+    expect(
+      needing,
+      `以下页面出现了只有 DLC face 覆盖的字符：${needing.join(', ')}。先跑 npm run font:build 重建字体与逐页事实。`
+    ).toEqual([]);
+  });
+
+  it('旧清单/后台页的全站兜底口径同样判为不需要 DLC', () => {
+    const facts = loadFontPayloadFacts();
+    expect(facts.manifest, `缺少 ${FONT_MANIFEST}`).toBeTruthy();
+    expect(charsetNeedsDlcFaces(facts)).toBe(false);
+  });
+
+  it.skipIf(!existsSync(DIST_DIR))(
+    '逐页事实与当前 dist 一致（内容改了却没重跑 font:build 时失败）',
+    async () => {
+      const manifest = JSON.parse(read(FONT_MANIFEST)) as {
+        pageCharsets?: Record<string, Record<string, string>>;
+      };
+      const expected = await collectPageCharsets({ distDir: DIST_DIR });
+      expect(
+        manifest.pageCharsets,
+        'tools/font-manifest.json 的 pageCharsets 与当前 dist 的角色字符集不一致：先跑 npm run font:build 重新生成并提交。'
+      ).toEqual(expected);
+    }
+  );
+});
+
+describe('PERF-02：font:build 把逐页事实写回清单', () => {
+  it('pageCharsetsFromDistPages：过滤后台路由、路由排序、角色键固定', () => {
+    const pageCharsets = pageCharsetsFromDistPages([
+      {
+        url: '/blog/z/',
+        roles: { textOnly: '丁一', display: '二', meta: '', brand: '品' }
+      },
+      { url: '/about/', roles: { textOnly: '丙', display: '', meta: '', brand: '' } },
+      { url: '/admin/content/', roles: { textOnly: '后', display: '', meta: '', brand: '' } }
+    ]);
+    expect(Object.keys(pageCharsets)).toEqual(['/about/', '/blog/z/']);
+    expect(Object.keys(pageCharsets['/blog/z/'] ?? {}).sort()).toEqual([...PAGE_CHARSET_ROLE_KEYS].sort());
+    // 角色字符集按码位升序去重，保证清单可复现
+    expect(pageCharsets['/blog/z/']?.textOnly).toBe('一丁');
+  });
+
+  it('withPageCharsets：替换已有 pageCharsets、保留清单其它字段与字段顺序', () => {
+    const manifest = { schemaVersion: 2, faces: [{ id: 'f' }], pageCharsets: { '/old/': {} } };
+    const next = withPageCharsets(manifest, { '/new/': { textOnly: '一' } });
+    expect(next.schemaVersion).toBe(2);
+    expect(next.faces).toEqual([{ id: 'f' }]);
+    expect(next.pageCharsets).toEqual({ '/new/': { textOnly: '一' } });
+    expect(Object.keys(next)).toEqual(['schemaVersion', 'faces', 'pageCharsets']);
   });
 });
 
-describe('PERF-02：head 里的接线', () => {
+describe('PERF-02：字体 preload 选面', () => {
+  const manifest = JSON.parse(read(FONT_MANIFEST)) as {
+    faces: Array<{
+      id: string;
+      fontId: string;
+      weight: number;
+      role: string;
+      tier: string;
+      dlc: boolean;
+      file: string;
+      bytes: number;
+    }>;
+  };
+
+  it('正文 text-core 与标题 display 各 1 个面，且都来自清单里的 base 分片', () => {
+    const typography = readTypography();
+    const readable = typography.readable;
+    expect(readable, 'ui.typography.readable 必须存在').toBeTruthy();
+
+    const familyFaces = manifest.faces.filter((face) => face.fontId === readable && !face.dlc);
+    const preloads = selectPreloadFaces({ faces: manifest.faces, typography });
+    if (familyFaces.length === 0) {
+      // 选中系统字体 / Astro Fonts API 字体时没有子集分片可 preload。
+      expect(preloads).toEqual([]);
+      return;
+    }
+
+    expect(preloads.length, '子集字族至少要 preload 正文 core 面').toBeGreaterThanOrEqual(1);
+    expect(preloads[0]?.kind).toBe('text');
+    expect(preloads[0]?.tier).toBe('core');
+    expect(preloads[0]?.weight).toBe(400);
+    const hasDisplayFace = familyFaces.some((face) => Number(face.weight) === 600 && face.role === 'display');
+    if (hasDisplayFace) {
+      expect(preloads.map((face) => face.kind)).toEqual(['text', 'display']);
+    } else {
+      expect(preloads.map((face) => face.kind)).toEqual(['text']);
+    }
+
+    for (const preload of preloads) {
+      expect(preload.file.startsWith('/fonts/base/'), `preload 只能选 base 分片：${preload.file}`).toBe(true);
+      expect(preload.file.includes('/fonts/dlc/'), 'DLC 分片不 preload').toBe(false);
+      expect(preload.bytes, `preload 缺失字节数：${preload.file}`).toBeGreaterThan(0);
+      expect(
+        manifest.faces.some((face) => face.file === preload.file && !face.dlc),
+        `preload 的 face 不在清单里：${preload.file}`
+      ).toBe(true);
+      expect(existsSync(path.join(ROOT, 'public', preload.file)), `preload 产物不存在：${preload.file}`).toBe(true);
+    }
+  });
+
+  it('单个 preload 分片不超出字体分片预算（400KB）', () => {
+    for (const preload of selectPreloadFaces({ faces: manifest.faces, typography: readTypography() })) {
+      expect(preload.bytes ?? 0).toBeLessThanOrEqual(400 * 1024);
+    }
+  });
+});
+
+describe('PERF-02：BaseLayout 的接线', () => {
+  const readBaseLayout = () => {
+    const source = read(BASE_LAYOUT);
+    const marker = '\n---\n';
+    const end = source.indexOf(marker);
+    expect(end, 'BaseLayout.astro 必须有前言结束标记').toBeGreaterThan(0);
+    return { frontmatter: source.slice(0, end), template: source.slice(end + marker.length) };
+  };
+
+  it('用「full 策略 + 本页事实」决定是否引入，事实缺失/未知路由时保守加载', () => {
+    const code = stripComments(readBaseLayout().frontmatter);
+
+    expect(code).toMatch(/const loadDlcFontCss = fontCoverage === 'full' && \(/);
+    expect(code, '事实输入：逐页角色字符集').toContain('fontPayload.pageCharsets');
+    expect(code, '路由归一与 dist 口径一致').toContain('normalizePageRoute(routePath)');
+    expect(code, '按页判定').toContain('pageNeedsDlcFaces({');
+    expect(code, '未知路由保守加载').toContain(': true');
+    expect(code, '旧清单/后台页退回全站口径').toContain('charsetNeedsDlcFaces(fontPayload)');
+    expect(code, '后台页不参与公开首屏优化').toMatch(/isAdminPage\s*\?\s*charsetNeedsDlcFaces/);
+  });
+
   it('DLC link 只在 loadDlcFontCss 为真时输出，模板里不再判断覆盖策略', () => {
     const { template } = readBaseLayout();
     const code = stripComments(template);
@@ -159,6 +322,53 @@ describe('PERF-02：head 里的接线', () => {
     }
   });
 
+  it('需要 DLC 时也非阻塞：media="print" + 加载后切回 all + noscript 兜底', () => {
+    const { template } = readBaseLayout();
+
+    expect(template).toMatch(
+      /href=\{fontsDlcHref\}\s*media="print"\s*data-async-stylesheet/
+    );
+    expect(template).toMatch(/<noscript><link rel="stylesheet" href=\{fontsDlcHref\} \/><\/noscript>/);
+    expect(template, '延迟加载的 global.css 用同一套异步样式契约').toMatch(
+      /href=\{globalStylesHref\}\s*media="print"\s*data-async-stylesheet/
+    );
+  });
+
+  it('异步样式表切回 all 用 is:inline 小脚本，不再写 onload 内联事件（CSP-safe）', () => {
+    const { frontmatter, template } = readBaseLayout();
+    const code = stripComments(template);
+
+    expect(code, 'onload 内联事件会被严格 script-src 拦掉').not.toMatch(/\bonload\s*=/i);
+    expect(frontmatter).toContain('const hasAsyncStylesheet = deferGlobalStyles || loadDlcFontCss;');
+
+    const scriptIndex = code.indexOf('hasAsyncStylesheet ? (');
+    expect(scriptIndex, '异步样式表切回 all 的脚本必须在模板里').toBeGreaterThan(-1);
+    const script = code.slice(scriptIndex, scriptIndex + 1600);
+    expect(script, '脚本必须 is:inline，才能被构建期 CSP 哈希覆盖').toContain('<script is:inline>');
+    expect(script).toContain("document.querySelectorAll('link[data-async-stylesheet]')");
+    expect(script).toContain("link.media = 'all'");
+    expect(script).toContain("addEventListener('load'");
+  });
+
+  it('正文 text-core 与标题 display 的 preload 语义正确（as/type/crossorigin）', () => {
+    const { frontmatter, template } = readBaseLayout();
+    const code = stripComments(template);
+
+    expect(frontmatter).toContain('selectPreloadFaces({');
+    expect(frontmatter, '后台页不 preload 公开字体').toContain('isAdminPage || !fontPayload.manifest');
+
+    const preloadIndex = code.indexOf('fontPreloads.map((face)');
+    expect(preloadIndex, '模板里必须有字体 preload 输出').toBeGreaterThan(-1);
+    const preloadBlock = code.slice(preloadIndex, code.indexOf('deferGlobalStyles ? ('));
+    expect(preloadBlock).toContain('rel="preload"');
+    expect(preloadBlock).toContain('href={withBase(face.file)}');
+    expect(preloadBlock).toContain('as="font"');
+    expect(preloadBlock).toContain('type="font/woff2"');
+    expect(preloadBlock, '字体 preload 必须带 crossorigin，否则与 CSS 的请求不能复用').toContain(
+      'crossorigin="anonymous"'
+    );
+  });
+
   it('不再 preload DLC CSS（旧实现把非关键的 DLC 排在真正阻塞的 global.css 前面）', () => {
     const code = stripComments(readBaseLayout().template);
 
@@ -166,15 +376,6 @@ describe('PERF-02：head 里的接线', () => {
     expect(code).not.toMatch(/fontsDlcHref[^>]*rel="preload"/);
     // 首页/列表页的 global.css 仍是唯一的 style preload（延迟首绘样式的页面才发）
     expect(code).toMatch(/<link rel="preload" href=\{globalStylesHref\} as="style" \/>/);
-  });
-
-  it('需要 DLC 时也非阻塞：media="print" 交换 + noscript 兜底', () => {
-    const { template } = readBaseLayout();
-
-    expect(template).toMatch(
-      /href=\{fontsDlcHref\}\s*media="print"\s*onload="this\.onload=null;this\.media='all'"/
-    );
-    expect(template).toMatch(/<noscript><link rel="stylesheet" href=\{fontsDlcHref\} \/><\/noscript>/);
   });
 
   it('DLC CSS 只能经 BaseLayout 的 link 引入：没有别的 @import 把它拉回首屏', () => {

@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
   createAdminJsonResponse,
-  createAdminJsonSuccess,
-  withAdminDevOnly
+  createAdminJsonSuccess
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   getAdminMediaListRequest,
   listAdminMediaItems
@@ -19,4 +21,4 @@ const handleGet: APIRoute = async ({ url }) => {
   }
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

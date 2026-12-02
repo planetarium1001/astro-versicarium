@@ -25,7 +25,7 @@
 
 ## 全部命令
 
-`package.json` 当前有 47 个 script。开发与构建：
+`package.json` 当前有 50 个 script。开发与构建：
 
 | 命令 | 用途 |
 | --- | --- |
@@ -67,6 +67,7 @@
 | `npm run check:font-surface` | 按 family+weight 段断言 display/meta/text 角色被各自 base 面覆盖（含 content 标题/小标题/粗体） |
 | `npm run check:doc-contracts` | 检查 `docs/admin.md` 的 9 条行为契约与 `CHANGELOG.md` 最新一段的 5 个 needle（合计 10 条契约）；0.2.6 的 needle 是 `站点时区`、`条目时区`、`:::center`、`摘要实体`、`内容重写`，换批时同步替换 |
 | `npm run check:import-boundary` | 用 import 图断言公开端不依赖后台主题控制台（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:doc-citations` | 扫描 README 与 docs，禁止 `文件:行号` 这类易漂移引用 |
 | `npm run check:admin-console-style` | 检查后台控制台样式 token 化（字号/圆角/焦点环/线档/断点/触摸端）与坏样例负向自检 |
 | `npm run check:ci-contract` | 离线断言 `font.yml` / `ci.yml` / `pages.yml` 的触发、产物与权限契约（13 条自检） |
 | `npm run check:font-incremental` | 断言字体增量短路命中、117 面不变且不启动 `font_ops.py` 子集管线 |
@@ -77,6 +78,7 @@
 | 命令 | 用途 |
 | --- | --- |
 | `npm run check:prod-artifacts` | 检查构建产物的必需文件、只读后台与链接 |
+| `npm run check:csp` | 扫描 `dist/` 内联脚本生成 CSP sha256，合并进 `dist/_headers` 并校验；`--check` 只校验不写盘 |
 | `npm run check:layout-geometry` | 检查产物中的布局尺寸关系 |
 | `npm run check:touch-targets` | 检查产物中交互元素最终热区不小于 44px；另按真实加载顺序解析后台源样式里的 `.admin-content-*` 目标（后台样式只在 DEV 加载、不进产物） |
 | `npm run check:viewport-overflow` | 检查窄屏横向溢出相关约束 |
@@ -148,6 +150,7 @@
 | 17 | `check:content-corpus` | 校验五个集合的 frontmatter、日期写法、站内链接、图片引用与写作约束；`--date-range=FROM..TO` 可限定发布窗口 |
 
 - 脚本都在 `scripts/` 下，多数命令与文件同名，少数不同：`check:prod-artifacts` 对应 `check-production-artifacts.mjs`，`check:svelte` 对应 `check-svelte-components.mjs`，`check:font-charset` 对应 `font-charset.mjs`。
+- `check:csp` 与 `check:doc-citations` 不在 `npm run check` 链内：前者依赖构建产物，后者在文档收口时单独跑。
 - 改了 `content/**` 必须重跑 `npm run font:build`，否则 `check:font-charset` 会红。
 - `check:doc-contracts` 的契约清单在 `scripts/check-doc-contracts.mjs` 的 `CONTRACTS`；换批时替换 CHANGELOG 的 needle，并同步本节。
 

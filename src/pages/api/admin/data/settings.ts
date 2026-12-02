@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { createAdminJsonResponse, withAdminDevOnly } from '../../../../lib/admin-console/admin-api';
+import { createAdminJsonResponse } from '../../../../lib/admin-console/admin-api';
+import { requireDevOnly } from '../../../../lib/admin-console/security/dev-only';
 import { createAdminSettingsExportBundle, getAdminSettingsExportFileName } from '../../../../lib/admin-console/settings-data';
 import { getEditableThemeSettingsState } from '../../../../lib/theme-settings';
 
@@ -17,4 +18,4 @@ const handleGet: APIRoute = async () => {
   });
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

@@ -106,7 +106,7 @@
   - 非法值 → 字段级 issue，文案与内容 schema 逐字一致：`timezone 必须是 IANA 时区（示例：Asia/Shanghai）`。
 - `updatedAt` / `updateCount` 仍按既有规则自动维护：任何确有 diff 的保存（包括改时区）都会刷新它们；作者手改 `updatedAt` / `updateCount` 时不覆盖、不计数。自动时间字段由写盘计划按站点时区写成 `YYYY-MM-DD HH:mm:ss`，`createdAt` 仅新建时写一次。
 - 回显：磁盘上的原始 `timezone`（含非法历史值）原样进编辑器，方便作者修正；非法值不参与日期解释，回退站点时区，由写盘计划给 `path: 'timezone'` 的 issue。`blog` 的 `date` 按生效条目时区归一成日历日；`projects` / `devlog` / `bits` 的日期是纯文本字段，读入不改写。
-- `bits` 的时区在读取侧使用：弹窗头部徽标与发布条的时间解析/「此刻」都按手写的 `timezone`（缺省站点时区），但 bits 编辑器没有时区控件，bits 写盘计划不登记该键，保存不会删掉手写值。
+- `bits` 的时区在读取侧使用：弹窗头部徽标与发布条的时间解析/「此刻」都按 frontmatter `timezone`（缺省站点时区）。0.2.6 修复批次起 bits 发布条下方也有可编辑选择器，写回规则与 blog 共用 `src/lib/admin-console/bits/entry-timezone.ts` 的 `resolveBitsTimeZoneWrite`：合法覆盖且不等于站点时区才写，切回跟随站点删除该键，非法值给 `path: 'timezone'` 的字段级 issue；未改动保存不产生 diff。
 - 日期类说明与错误句在 `src/lib/admin-console/datetime-field.ts`（`getDateTimeFieldHint` / `getDateTimeTimeZoneRule` / `formatContentDateFieldError`），条目时区说明与错误句在 `date-field.ts`；sidebar 的悬停提示、`aria-describedby`、字段错误与写盘错误都引用这些函数，不写第二份规则。
 
 ### 字段文案

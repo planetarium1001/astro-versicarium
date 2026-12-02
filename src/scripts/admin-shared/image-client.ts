@@ -2,6 +2,7 @@ import {
   isAdminImageOrigin,
   type AdminImageOrigin
 } from '../../lib/admin-console/image-contract';
+import { adminRequest } from '../../lib/client/admin-request';
 import { isRecord } from '../../lib/is-record';
 
 export type AdminImageClientItem = {
@@ -74,11 +75,6 @@ export const formatAdminImageMetaSummary = (
   return `${originLabel} · 尺寸未知 · ${sizeLabel}`;
 };
 
-const getAdminImageResponseErrors = (payload: unknown): string[] =>
-  isRecord(payload) && Array.isArray(payload.errors)
-    ? payload.errors.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-    : [];
-
 const isAdminImageClientItem = (item: unknown): item is AdminImageClientItem =>
   isRecord(item)
   && typeof item.path === 'string'
@@ -141,20 +137,14 @@ export const parseAdminImageMetaResponse = (payload: unknown): AdminImageClientM
 };
 
 export const fetchAdminImageJson = async (url: string, fallbackMessage = '图片接口请求失败'): Promise<unknown> => {
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    cache: 'no-store'
-  });
-  const payload = (await response.json().catch(() => null)) as unknown;
+  const { httpOk, status, payload, errors } = await adminRequest(url);
 
-  if (response.ok && isRecord(payload) && payload.ok === true) {
+  if (httpOk && isRecord(payload) && payload.ok === true) {
     return payload;
   }
 
-  const errors = getAdminImageResponseErrors(payload);
-  if (!response.ok) {
-    throw new Error(errors[0] ?? `${fallbackMessage}（HTTP ${response.status}）`);
+  if (!httpOk) {
+    throw new Error(errors[0] ?? `${fallbackMessage}（HTTP ${status}）`);
   }
 
   throw new Error(errors[0] ?? fallbackMessage);

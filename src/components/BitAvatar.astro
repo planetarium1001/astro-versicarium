@@ -4,6 +4,13 @@ const { avatar = '', letter = 'W' } = Astro.props as {
   avatar?: string;
   letter?: string;
 };
+
+// 兜底脚本每页只输出一份。`onerror` 属性处理器没有哈希可挂，strict script-src 会直接挡掉，
+// 所以改成可被构建期哈希覆盖的 is:inline 脚本；同页 16 个头像各输出一份会把产物撑大，
+// 用 Astro.locals 记「本页已渲染」（静态构建时每个页面渲染的 locals 都是新对象）。
+const locals = Astro.locals as { avatarFallbackScriptRendered?: boolean };
+const shouldRenderFallbackScript = Boolean(avatar) && !locals.avatarFallbackScriptRendered;
+if (shouldRenderFallbackScript) locals.avatarFallbackScriptRendered = true;
 ---
 
 <div class={`avatar${avatar ? ' avatar--image' : ' is-fallback'}`} aria-hidden="true">
@@ -15,8 +22,19 @@ const { avatar = '', letter = 'W' } = Astro.props as {
       height="32"
       loading="lazy"
       decoding="async"
-      onerror="this.parentElement?.classList.add('is-fallback'); this.remove();"
     />
   ) : null}
   <span class="avatar-fallback">{letter}</span>
 </div>
+{shouldRenderFallbackScript ? (
+  <script is:inline>
+    // 图片 error 事件不冒泡，但会在捕获阶段到达 window；监听一次即可覆盖本页所有
+    // 懒加载后才失败的头像（脚本紧跟首个头像输出，早于任何资源的 error 事件派发）。
+    addEventListener('error', (event) => {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement) || !image.closest('.avatar--image')) return;
+      image.parentElement?.classList.add('is-fallback');
+      image.remove();
+    }, true);
+  </script>
+) : null}

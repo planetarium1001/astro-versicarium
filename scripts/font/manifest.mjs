@@ -3,7 +3,10 @@ import { FONT_FAMILIES, PATHS, TARGETS } from './config.mjs';
 import { formatRanges, toCodePoints } from './unicode-ranges.mjs';
 
 /* 字体清单：由 font:subset 生成，供 CSS 生成、font:check、font:coverage、font:report
-   与管理台预算共用。所有字节数/范围都来自实际构建产物，不手写。 */
+   与管理台预算共用。所有字节数/范围都来自实际构建产物，不手写。
+   例外：顶层 `pageCharsets`（逐页角色字符集）由 font:build 在 subset 之后从 dist 追加，
+   用于 BaseLayout 按页判断 DLC CSS 是否命中（见 scripts/font/page-charsets.mjs）；
+   font:subset 单独运行时清单没有这一项，BaseLayout 会退回全站兜底口径。 */
 
 export const MANIFEST_SCHEMA_VERSION = 2;
 

@@ -23,7 +23,7 @@
 
 ## 命令全表
 
-`package.json` 共 47 个 script。
+`package.json` 共 50 个 script。
 
 开发与构建：
 
@@ -66,6 +66,7 @@
 | `npm run check:font-surface` | 角色字符集 × family/weight 段覆盖断言 |
 | `npm run check:doc-contracts` | 文档行为契约 |
 | `npm run check:import-boundary` | 公开/后台 import 边界（Layer 1 ≤300 行 + 完整闭包 ≤2,600） |
+| `npm run check:doc-citations` | 文档引用守卫：禁止 README/docs 里易漂移的 `文件:行号` 引用 |
 | `npm run check:admin-console-style` | 后台控制台样式 token 化与负向自检 |
 | `npm run check:ci-contract` | 字体/安全 CI 工作流契约（离线断言，13 条自检） |
 | `npm run check:font-incremental` | 字体增量短路（热跑 <10s、117 面不变、不启动 font_ops） |
@@ -76,6 +77,7 @@
 | 命令 | 作用 |
 |---|---|
 | `npm run check:prod-artifacts` | 生产产物不泄漏后台与接口数据 |
+| `npm run check:csp` | 构建产物的 CSP：为内联脚本生成 sha256 并校验 `_headers`（`--check` 只读） |
 | `npm run check:layout-geometry` | 产物布局间距与热区净空 |
 | `npm run check:touch-targets` | 触控目标不小于 44px |
 | `npm run check:viewport-overflow` | 窄屏溢出与滚动条槽 |
@@ -97,6 +99,7 @@
 | `npm run font:report` | 字体体积报告，调试用 |
 
 - `npm run check` 链：`astro check`、`check:svelte`、`check:svelte-bindings`、`check:admin-content-source-boundary`、`check:admin-editor-emoji-boundary`、`check:home-critical-css`、`check:image-references`、`check:font-charset`、`font:check`、`check:font-surface`、`check:doc-contracts`、`check:import-boundary`、`check:admin-console-style`、`check:ci-contract`、`check:font-incremental`、`check:release-version`、`check:content-corpus`。
+- `check:csp` 与 `check:doc-citations` 不在 `npm run check` 链内：前者依赖构建产物，后者在文档收口时单独跑。
 - `theme:update` 支持 `--check` 与 `--include-fonts`；`font:coverage` 支持 `--strict`。
 - `font:build` 支持 `--skip-fetch`、`--skip-build`、`--skip-final-build`；`font:subset` 支持 `--plan-only`、`--from-result`、`--force`、`--preflight-only`（只读诊断，不删不写）。
 - `npm run check:perf-budget` 只读 `dist/` 做体积与资源预算断言，需先 `SITE_URL=<SITE-URL> npm run build`，不在 `verify` 链内。
@@ -247,14 +250,14 @@
 
 | 项 | 值 |
 |---|---|
-| base 分片 | 35 个 WOFF2，2,359,612 字节 |
-| DLC 分片 | 82 个 WOFF2，21,084,776 字节 |
-| 合计 | 117 个 WOFF2，23,444,388 字节 |
-| base 档位 | core 3 面 446,912 字节、mid 23 面 1,639,200 字节、display 2 面 73,644 字节、meta 3 面 147,300 字节、latin 4 面 52,556 字节 |
+| base 分片 | 35 个 WOFF2，2,363,108 字节 |
+| DLC 分片 | 82 个 WOFF2，21,081,360 字节 |
+| 合计 | 117 个 WOFF2，23,444,468 字节 |
+| base 档位 | core 3 面 447,200 字节、mid 23 面 1,623,608 字节、display 2 面 78,216 字节、meta 3 面 161,528 字节、latin 4 面 52,556 字节 |
 | 源字体家族 | `noto-serif-sc`、`lxgw-wenkai-lite`、`noto-sans-sc` |
-| 常用页估算 | 329.6 KB（337,532 字节，`font:check` 输出） |
+| 常用页估算 | 333.7 KB（341,716 字节，`font:check` 输出） |
 | 单个 DLC 分片上限 | 319,716 字节 |
-| 生成时间 | 2026-12-01T13:40:00.836Z |
+| 生成时间 | 2026-12-02T08:03:50.774Z |
 
 - 字体 CSS 为 `src/styles/fonts.generated.css` 与 `src/styles/fonts.dlc.generated.css`。
 - 字体文件在 `public/fonts/base/` 与 `public/fonts/dlc/`。

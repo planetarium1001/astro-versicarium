@@ -4,13 +4,15 @@ import {
   createAdminEntryResolutionErrorResponse,
   createAdminJsonErrorResponse,
   createAdminJsonSuccess,
-  createAdminMethodNotAllowedRoute,
   isAdminDryRunRequest,
   persistAdminFileTransaction,
   readAdminJsonRequestBody,
-  validateAdminJsonWriteRequest,
-  withAdminDevOnly
+  validateAdminJsonWriteRequest
 } from '../../../../lib/admin-console/admin-api';
+import {
+  createAdminMethodNotAllowedRoute,
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   ADMIN_CONTENT_COLLECTION_KEYS,
   isAdminContentCollectionKey,
@@ -216,4 +218,4 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const POST: APIRoute = requireDevOnly(handlePost);

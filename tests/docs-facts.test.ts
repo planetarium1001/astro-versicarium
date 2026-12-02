@@ -9,7 +9,7 @@
  * - DOCS-05：`check:touch-targets` 另读后台源样式，文档不能再说「只读 dist/」；
  * - DOCS-06：`check-deployment-base` 的第三类检测（缺部署 base）写进了四处文档；
  * - DOCS-07：`docs/agents/facts.md` 的字体清单对着 `tools/font-manifest.json` 校验；
- * - DOCS-08：Node 版本门槛的实际失败点（EBADENGINE 只是警告）；
+ * - DOCS-08：Node 版本门槛的实际失败点（EBADENGINE 只是警告）与文档字面版本；
  * - DOCS-09：项目 frontmatter 的 `versions[]` / `versionOrder` 在使用文档里有说明；
  * - DOCS-10：facts.md 的版本事实与 `package.json` / `.release-please-manifest.json` 一致；
  * - DOCS-11：facts.md 的命令数量、`check` 链与 `verify` 步数与 `package.json` 一致；
@@ -122,6 +122,35 @@ const collectRelativeLinks = (markdown: string): string[] =>
     .filter((target) => !/^(?:https?:|mailto:)/i.test(target))
     .filter((target) => !target.includes('<'))
     .filter((target) => !target.startsWith('#'));
+
+/** 递归收集目录下的 Markdown 文件，返回相对仓库根的 POSIX 路径。 */
+const collectMarkdownFiles = async (relativeDirectory: string): Promise<string[]> => {
+  const entries = await readdir(path.join(ROOT, relativeDirectory), { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const relativePath = path.posix.join(relativeDirectory, entry.name);
+    if (entry.isDirectory()) files.push(...(await collectMarkdownFiles(relativePath)));
+    else if (entry.name.endsWith('.md')) files.push(relativePath);
+  }
+  return files;
+};
+
+/**
+ * 文档里以「Node 要求」身份出现的版本字面量。
+ * 只取 Node.js / Node / engines.node / facts 表「Node 要求」这类上下文，
+ * 不把 `.nvmrc` 的建议版本（24.22.1）或工作流回退的 `24` 当成版本门槛。
+ */
+const NODE_REQUIREMENT_PATTERNS = [
+  /Node\.js\s+v?`?(\d+\.\d+\.\d+)/gu,
+  /Node\s+v?`?(\d+\.\d+\.\d+)\+?/gu,
+  /engines\.node[^\n]*?>=?\s*`?(\d+\.\d+\.\d+)/gu,
+  /Node 要求[^\n]*?>=?\s*`?(\d+\.\d+\.\d+)/gu
+];
+
+const collectNodeRequirementVersions = (markdown: string): string[] =>
+  NODE_REQUIREMENT_PATTERNS.flatMap((pattern) =>
+    [...markdown.matchAll(pattern)].map((matched) => matched[1] as string)
+  );
 
 describe('DOCS-01 快照站点地址与 CI 同源', () => {
   it('ci.yml 的站点地址是 github.io（文档与快照都按它对齐）', async () => {
@@ -297,6 +326,41 @@ describe('DOCS-08 Node 版本门槛的实际失败点', () => {
     expect(packageJson).not.toContain('engine-strict');
     const parsed = JSON.parse(packageJson) as { engines: Record<string, string> };
     expect(parsed.engines.node).toBe('>=22.23.4');
+  });
+
+  it('README 与 docs 的 Node 版本字面量都等于 engines.node 的下限', async () => {
+    const packageJson = await readJson<{ engines: { node: string } }>('package.json');
+    const lowerBound = /^>=\s*(\d+\.\d+\.\d+)$/u.exec(packageJson.engines.node)?.[1];
+    if (!lowerBound) {
+      throw new Error(`package.json 的 engines.node 应为 >=x.y.z，实际是 ${packageJson.engines.node}`);
+    }
+
+    // 至少覆盖使用入口与事实台账；删除门槛句会先让「必须有字面量」的断言变红。
+    const requiredDocs = [
+      'README.md',
+      'docs/install.md',
+      'docs/agents/facts.md',
+      'docs/developers/development.md'
+    ];
+    const files = ['README.md', ...(await collectMarkdownFiles('docs'))];
+    const found = new Map<string, string[]>();
+    for (const file of files) {
+      const versions = collectNodeRequirementVersions(await read(file));
+      if (versions.length > 0) found.set(file, versions);
+    }
+
+    for (const file of requiredDocs) {
+      expect(found.has(file), `${file} 应写出 Node.js ${lowerBound} 门槛`).toBe(true);
+    }
+
+    let checked = 0;
+    for (const [file, versions] of found) {
+      for (const version of versions) {
+        checked += 1;
+        expect(version, `${file} 的 Node 版本字面量应等于 engines.node 下限 ${lowerBound}`).toBe(lowerBound);
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(requiredDocs.length);
   });
 });
 

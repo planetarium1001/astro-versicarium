@@ -53,7 +53,7 @@ export type AdminBitsEditorValues = {
   title: string;
   description: string;
   date: string;
-  /** 条目时区（frontmatter `timezone`，IANA）；bits 编辑器只读展示，保存时不改该键。 */
+  /** 条目时区（frontmatter `timezone`，IANA）；空串 = 跟随站点时区。 */
   timezone?: string;
   tagsText: string;
   draft: boolean;

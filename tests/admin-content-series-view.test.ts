@@ -9,6 +9,7 @@ import {
 import { buildBlogSeriesIndexFromGroups, type BlogSeriesEntry } from '../src/lib/blog-series';
 import {
   ADMIN_CONTENT_SECTION_HINT_COPY,
+  ADMIN_CONTENT_SERIES_BAND_COPY,
   getAdminContentSeriesBadgeTitle,
   getAdminContentSeriesIndexMetaLabel
 } from '../src/lib/admin-console/content-copy';
@@ -274,7 +275,7 @@ describe('admin content series view: 视图与组件契约（ac-12 / ac-16）', 
 describe('admin content series layer in list（列表里的「内容系列」小节）', () => {
   const readIndexSource = (): Promise<string> => readFile(INDEX_PAGE_PATH, 'utf8');
 
-  it('blog 段每个系列渲染一个可展开的折叠带（AdminSeriesBand）：组头含类型标签 / 名称 / 标识 / 元信息 / 进入视图的链接，默认折叠（ac-6 / ac-7 / ac-9）', async () => {
+  it('blog 段每个系列渲染一个可展开的折叠带（AdminSeriesBand）：组头含 sr-only 类型词 / 名称 / 标识 / 元信息，默认折叠（ac-6 / ac-7 / ac-9）', async () => {
     const [source, bandSource] = await Promise.all([
       readIndexSource(),
       readFile(SERIES_BAND_PATH, 'utf8')
@@ -304,10 +305,12 @@ describe('admin content series layer in list（列表里的「内容系列」小
     expect(bandSource).not.toMatch(/<details[^>]*\sopen[\s>]/u);
     expect(bandSource).toContain('class="admin-content-series-head admin-content-series-head--band"');
 
-    // 组头：可见类型标签「内容系列」+ 名称 + 常显 mono slug + 元信息 + chevron。
+    // 组头：sr-only 类型词（可见类型由「内容系列」小节头承担，组头不再重复一枚可见标签）
+    // + 名称 + 常显 mono slug + 元信息 + chevron，与版本组组头同构。
     // 0.2.1：组头不再有「调整阅读次序」链接；系列视图入口由成员行/列表行的系列胶囊承担
     // （ContentRow 的 getAdminContentSeriesViewHref(item.series)）。
-    expect(bandSource).toContain('{ADMIN_CONTENT_SERIES_BAND_COPY.kind}');
+    expect(bandSource).toContain('<span class="admin-sr-only">{ADMIN_CONTENT_SERIES_BAND_COPY.kind}</span>');
+    expect(bandSource).not.toContain('admin-content-series-band__kind');
     expect(bandSource).toContain('<strong class="admin-content-series-head__name">{group.name}</strong>');
     expect(bandSource).toContain('admin-content-series-band__slug');
     expect(bandSource).toContain('getAdminContentSeriesIndexMetaLabel(');
@@ -321,6 +324,23 @@ describe('admin content series layer in list（列表里的「内容系列」小
     // 链接已从组头移到行内系列胶囊：ContentRow 用它渲染 href。
     expect(getAdminContentSeriesViewHref('admin-ux-demo'))
       .toBe('/admin/content/?collection=blog&series=admin-ux-demo');
+  });
+
+  it('层级去重：可见「内容系列」只由小节头表达，组头类型词只在 sr-only / title 里出现', async () => {
+    const [source, bandSource] = await Promise.all([
+      readIndexSource(),
+      readFile(SERIES_BAND_PATH, 'utf8')
+    ]);
+
+    // 小节头保留：可见层级名恰好一处。
+    expect(source).toContain('data-admin-content-subhead="series"');
+    expect(source).toContain('<span class="admin-content-list-subhead__label">{ADMIN_CONTENT_FIELD_COPY.series}</span>');
+    // 组头不再有可见类型标签：只剩下 sr-only 类型词与 title 里的类型前缀。
+    expect(bandSource).not.toContain('admin-content-series-band__kind');
+    expect(bandSource).not.toMatch(/>内容系列</u);
+    expect(bandSource).toContain('<span class="admin-sr-only">{ADMIN_CONTENT_SERIES_BAND_COPY.kind}</span>');
+    expect(ADMIN_CONTENT_SERIES_BAND_COPY.kind).toBe('内容系列');
+    expect(ADMIN_CONTENT_SERIES_BAND_COPY.summaryTitle('后台体验演示', 4)).toContain('内容系列「后台体验演示」');
   });
 
   it('「内容系列」段头只保留 label → hint → count：没有系列间排序控件（ac-2）', async () => {

@@ -316,10 +316,25 @@ export const getAdminContentOrderUnitChipTitle = (input: {
 export const getAdminContentCountLabel = (count: number): string => `${count} 条目`;
 
 /**
+ * `1 个项目`：项目段模块头的计数单位是「项目」，不是「条目」。
+ *
+ * 项目段的列表行是「一个项目一个折叠组」，所以计数口径与 blog / bits 的条目数不同；
+ * 项目数由 `projectGroups.length` 给出，版本条目数在各组头的「N 个版本」里。
+ */
+export const getAdminContentProjectCountLabel = (count: number): string => `${count} 个项目`;
+
+/** `共 1 个项目，含各项目历史版本与草稿`：项目段计数的口径说明。 */
+export const getAdminContentProjectCountTitle = (count: number): string =>
+  `共 ${count} 个项目，含各项目历史版本与草稿`;
+
+/**
  * 段级排序依据（ac-15）：同一句说明从「每组头重复一次」上提为「每段一次」。
  *
  * 可见文案里**不出现字段名**（`seriesOrder` / `versionOrder` 作者看不懂），
  * 字段名与比较方向放进 `title`，给需要精确口径的人。
+ *
+ * 项目段没有子段头（模块头即段头），所以 `project` 这条挂在模块头计数之后；
+ * 版本组 / 内容系列仍各自保留段头，`versionGroup` / `series` 落在段头里。
  */
 export const ADMIN_CONTENT_SECTION_HINT_COPY = {
   series: '按阅读次序',
@@ -396,20 +411,23 @@ export const ADMIN_CONTENT_SERIES_INDEX_COPY = {
 /**
  * 列表内「内容系列」折叠带（ac-6 / ac-7 / ac-9）。
  *
- * 系列带与版本组组头共用几何（`.admin-content-series-head`），两者的区别只靠这里的三句话
- * 表达：类型标签（内容系列 / 版本组）、成员列表可访问名、「展开后能做什么」的 title。
+ * 系列带与版本组组头共用几何（`.admin-content-series-head`），但**可见的层级类型由段头表达**
+ * （小节头「内容系列」）；组头里的类型词只走 sr-only，与版本组组头的 sr-only「版本组：」同构，
+ * 避免「内容系列」在同一层级可见两次。鼠标用户仍能从 `summaryTitle` 的类型前缀与展开后的
+ * `seriesOrder` 说明识别这条折叠带。
  *
  * 文案全部留在 `.ts`：`scripts/font-charset.mjs` 只扫 `.astro` / `content/**&#47;*.md`，
  * 新中文直接写进模板会让字体字符集门禁红（详见 `docs/developers/`）。`.astro` 只引用常量。
  */
 export const ADMIN_CONTENT_SERIES_BAND_COPY = {
-  /** 组头左侧类型标签：系列带必须可见（版本组头的类型词走 sr-only，这里是可见的两档之一）。 */
+  /** 组头类型词：只给辅助技术；可见类型由「内容系列」小节头承担，组头不再重复一枚可见标签。 */
   kind: ADMIN_CONTENT_FIELD_COPY.series,
   /** 成员列表的可访问名：`后台体验演示系列成员`。 */
   membersLabel: (name: string) => `${name}系列成员`,
   /**
-   * 组头 title：说明「点它会展开」「展开后能就地调次序」。
-   * 折叠态是默认态，组头必须自己承担可发现性（不能只靠悬浮 chevron）。
+   * 组头 title：说明「这是内容系列」「点它会展开」「展开后能就地调次序」。
+   * 可见类型标签退场后，title 是鼠标用户仍能读到类型词的地方；折叠态是默认态，
+   * 组头必须自己承担可发现性（不能只靠悬浮 chevron）。
    */
   summaryTitle: (name: string, total: number) =>
     `内容系列「${name}」共 ${total} 篇：展开看成员，拖动把手调整阅读次序，点保存次序写入 seriesOrder`

@@ -2,11 +2,13 @@ import type { APIRoute } from 'astro';
 import {
   createAdminJsonResponse,
   createAdminJsonSuccess,
-  createAdminMethodNotAllowedRoute,
   validateAdminFormDataWriteRequest,
-  withAdminDevOnly,
   withAdminSettingsWriteLock
 } from '../../../../lib/admin-console/admin-api';
+import {
+  createAdminMethodNotAllowedRoute,
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 import {
   AdminSiteAssetUploadError,
   isAdminSiteFaviconUploadSlot,
@@ -96,4 +98,4 @@ const handlePost: APIRoute = async ({ request, url }) => {
   });
 };
 
-export const POST: APIRoute = withAdminDevOnly(handlePost);
+export const POST: APIRoute = requireDevOnly(handlePost);

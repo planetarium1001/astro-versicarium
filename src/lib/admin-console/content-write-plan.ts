@@ -19,6 +19,7 @@ import {
 } from '../frontmatter';
 import { findMissingMarkdownBodyLocalImageReferences } from './blog-image-references';
 import { buildAdminAboutWritePlan } from './content-about-contract';
+import { resolveBitsTimeZoneWrite } from './bits/entry-timezone';
 import {
   buildBlogFrontmatterFromValues,
   parseAdminBlogEditorInput,
@@ -56,6 +57,8 @@ type AdminBitsFrontmatter = {
   title?: string;
   description?: string;
   date: string;
+  /** 条目时区覆盖（IANA）；缺省 / 等于站点时区时都不写该键。 */
+  timezone?: string;
   tags: string[];
   draft: boolean;
   author?: {
@@ -279,6 +282,8 @@ const parseAdminBitsEditorInput = (
     title: getRequiredStringField(input, 'title', issues),
     description: getRequiredStringField(input, 'description', issues),
     date: getRequiredStringField(input, 'date', issues),
+    // 旧客户端 / 手工请求可能不带 timezone：缺省按「跟随站点」处理，非法值交给写盘计划报字段级 issue。
+    timezone: typeof input.timezone === 'string' ? input.timezone : '',
     tagsText: getRequiredStringField(input, 'tagsText', issues),
     draft: getRequiredBooleanField(input, 'draft', issues),
     authorName: getRequiredStringField(input, 'authorName', issues),
@@ -363,6 +368,12 @@ export const buildBitsFrontmatterFromValues = (
   const issues: AdminContentValidationIssue[] = [];
   const date = values.date.trim();
 
+  // 条目时区先解析：与站点时区相同的覆盖值不落键，非法值在这里给字段级 issue。
+  const timezoneField = resolveBitsTimeZoneWrite(values.timezone);
+  if (timezoneField.issue) {
+    issues.push(timezoneField.issue);
+  }
+
   if (!date) {
     issues.push(createIssue('date', 'bits.date 不能为空'));
   } else if (Number.isNaN(new Date(date).valueOf())) {
@@ -397,6 +408,7 @@ export const buildBitsFrontmatterFromValues = (
       ...(values.title.trim() ? { title: values.title.trim() } : {}),
       ...(values.description.trim() ? { description: values.description.trim() } : {}),
       date,
+      ...(timezoneField.written ? { timezone: timezoneField.written } : {}),
       tags,
       draft: values.draft === true,
       ...((authorName || authorAvatar)
@@ -483,6 +495,7 @@ type AdminBitsCurrentFrontmatter = {
   title: unknown;
   description: unknown;
   date: unknown;
+  timezone: unknown;
   tags: unknown;
   draft: unknown;
   author: unknown;
@@ -572,6 +585,7 @@ const buildBitsCurrentFrontmatter = (state: AdminContentSourceState): AdminBitsC
     title: getCurrentOptionalTextValue(frontmatter, 'title'),
     description: getCurrentOptionalTextValue(frontmatter, 'description'),
     date: getCurrentTextValue(frontmatter, 'date', ''),
+    timezone: getCurrentOptionalTextValue(frontmatter, 'timezone'),
     tags: getCurrentStringArrayValue(frontmatter, 'tags', []),
     draft: getCurrentBooleanValue(frontmatter, 'draft', false),
     author: getCurrentBitsAuthorValue(frontmatter),
@@ -845,6 +859,8 @@ const buildBitsWritePlan = (
     { field: 'title', path: ['title'], currentValue: current.title, nextValue: next.frontmatter.title },
     { field: 'description', path: ['description'], currentValue: current.description, nextValue: next.frontmatter.description },
     { field: 'date', path: ['date'], currentValue: current.date, nextValue: next.frontmatter.date },
+    // 只有「合法覆盖且不等于站点时区」才给 next 值；等于站点 / 留空都是 undefined → 删除该键。
+    { field: 'timezone', path: ['timezone'], currentValue: current.timezone, nextValue: next.frontmatter.timezone },
     { field: 'tags', path: ['tags'], currentValue: current.tags, nextValue: next.frontmatter.tags },
     { field: 'draft', path: ['draft'], currentValue: current.draft, nextValue: next.frontmatter.draft },
     { field: 'author', path: ['author'], currentValue: current.author, nextValue: next.frontmatter.author },

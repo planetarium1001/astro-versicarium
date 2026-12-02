@@ -12,15 +12,32 @@ import {
 } from '../../../../lib/admin-console/image-upload-error';
 import { isAdminImageCloudStorageEnabled } from '../../../../lib/admin-console/image-cloud-storage';
 import {
+  createAdminJsonErrorResponse,
   createAdminJsonResponse,
-  createAdminJsonSuccess,
-  withAdminDevOnly
+  createAdminJsonSuccess
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
+import {
+  isAdminProjectRelativePathSafe,
+  resolveAdminProjectPath
+} from '../../../../lib/admin-console/security/path-boundary';
 
 const handleGet: APIRoute = async ({ url }) => {
   try {
     const request = getAdminImageListRequest(url.searchParams);
-    const result = await listAdminImageItems(request);
+    // `dir` 只做前缀收敛（如 public/images/bits），`public/../..` 仍会保留下来；
+    // 前缀不是边界，这里统一按项目根做 containment（审计 Q04）。
+    if (request.directory && !resolveAdminProjectPath(request.directory).ok) {
+      return createAdminJsonErrorResponse(400, ['dir 必须是项目根内的相对路径']);
+    }
+    const listed = await listAdminImageItems(request);
+    // 兜底：即使扫描侧回归，也不把项目根之外的相对路径回显给浏览器。
+    const items = listed.items.filter((item) => isAdminProjectRelativePathSafe(item.path));
+    const result = items.length === listed.items.length
+      ? listed
+      : { ...listed, items, totalCount: Math.max(0, listed.totalCount - (listed.items.length - items.length)) };
     return createAdminJsonSuccess(result);
   } catch (error) {
     if (error instanceof AdminImageUploadError) {
@@ -40,4 +57,4 @@ const handleGet: APIRoute = async ({ url }) => {
   }
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

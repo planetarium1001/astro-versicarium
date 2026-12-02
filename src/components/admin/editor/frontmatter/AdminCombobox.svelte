@@ -1,6 +1,6 @@
 <script lang="ts">
-import ChevronRight from '@lucide/svelte/icons/chevron-right';
-import AdminEditorIcon from '../shared/AdminEditorIcon.svelte';
+import ChevronDown from '@lucide/svelte/icons/chevron-down';
+import ChevronUp from '@lucide/svelte/icons/chevron-up';
 import {
   filterComboboxItems,
   getComboboxItemLabel,
@@ -249,10 +249,12 @@ $effect(() => {
       onpointerdown={(event) => event.preventDefault()}
       onclick={() => { if (open) closeList(); else { openList(); inputEl?.focus(); } }}
     >
+      <!-- 关闭态向下 / 展开态向上：右箭头（ChevronRight）读起来像「进入」，与下拉语义相反。
+           共享图标表没有 chevron-up/down 条目，所以直引 lucide 图标组件。 -->
       {#if open}
-        <AdminEditorIcon name="chevron-down" size={13} strokeWidth={2} />
+        <ChevronUp size={13} strokeWidth={2} />
       {:else}
-        <ChevronRight size={13} strokeWidth={2} />
+        <ChevronDown size={13} strokeWidth={2} />
       {/if}
     </button>
   </div>

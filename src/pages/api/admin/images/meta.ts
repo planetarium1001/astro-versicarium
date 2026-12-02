@@ -6,9 +6,11 @@ import {
 import { getAdminImageMeta } from '../../../../lib/admin-console/image-shared';
 import {
   createAdminJsonResponse,
-  createAdminJsonSuccess,
-  withAdminDevOnly
+  createAdminJsonSuccess
 } from '../../../../lib/admin-console/admin-api';
+import {
+  requireDevOnly
+} from '../../../../lib/admin-console/security/dev-only';
 
 const handleGet: APIRoute = async ({ url }) => {
   try {
@@ -23,4 +25,4 @@ const handleGet: APIRoute = async ({ url }) => {
   }
 };
 
-export const GET: APIRoute = withAdminDevOnly(handleGet);
+export const GET: APIRoute = requireDevOnly(handleGet);

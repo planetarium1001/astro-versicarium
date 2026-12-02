@@ -606,8 +606,6 @@ const bitsAuthorAvatarFallback = $derived(
                   </p>
                 </div>
               </details>
-            {:else if group.id === 'publish'}
-              <!-- 发布组没有控件：状态由组头摘要与页脚 radio 表达，组体留空触发 `:empty` 过渡（ac-27）。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('description'))}>
                 <span class="admin-field__label">{getLabel('description').text}</span>
@@ -1017,8 +1015,6 @@ const bitsAuthorAvatarFallback = $derived(
               </div>
 
               {@render entryTimezoneField()}
-            {:else if group.id === 'publish'}
-              <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('title'))}>
                 <span class="admin-field__label">{getLabel('title').text}</span>
@@ -1115,8 +1111,6 @@ const bitsAuthorAvatarFallback = $derived(
               </div>
 
               {@render entryTimezoneField()}
-            {:else if group.id === 'publish'}
-              <!-- 同上：组体为空，`publish` 组只保留一行组头。 -->
             {:else if group.id === 'display'}
               <label class="admin-field admin-content-editor__field admin-field--span-2" class:is-invalid={Boolean(getIssue('title'))}>
                 <span class="admin-field__label">{getLabel('title').text}</span>

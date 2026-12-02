@@ -69,7 +69,9 @@ import ArticleInfoDialog from '../frontmatter/ArticleInfoDialog.svelte';
 import EditorFooterActions from '../shared/EditorFooterActions.svelte';
 import EditorTopControls from '../shared/EditorTopControls.svelte';
 import EditorWorkspace from '../shared/EditorWorkspace.svelte';
-import { getSiteTimezone } from '../../../../utils/site-timezone';
+import { resolveBitsTimeZone } from '../../../../lib/admin-console/bits/entry-timezone';
+import { parseContentDateInput } from '../../../../utils/date-only';
+import BitsEntryTimezoneField from './BitsEntryTimezoneField.svelte';
 import BitsImageRowsEditor from './BitsImageRowsEditor.svelte';
 import BitsPublishStrip from './BitsPublishStrip.svelte';
 import BitsPreviewPane from './BitsPreviewPane.svelte';
@@ -232,6 +234,10 @@ const currentFrontmatter = $derived({
   ...frontmatter,
   imagesText: imageRowsText
 });
+// 时间条与条目时区控件共用生效时区：历史非法值回退站点时区，不把非法 IANA 交给日期解析。
+const entryTimeZone = $derived(resolveBitsTimeZone(frontmatter.timezone));
+// 卡片预览与发布条同一口径：日期按条目生效时区解析，改时区后预览里的时刻立即跟着变。
+const previewDate = $derived(parseContentDateInput(frontmatter.date, { timeZone: entryTimeZone }));
 const frontmatterDirty = $derived(!editorAdapter.isEqualValues(currentFrontmatter, baselineFrontmatter));
 const bitsInfoDirty = $derived(
   BITS_INFO_FIELD_PATHS.some((field) => frontmatter[field] !== baselineFrontmatter[field])
@@ -248,11 +254,14 @@ const previewViewModel = $derived(buildBitsCardViewModel({
   slug: defaultPublicSlug,
   bodyText: body,
   tags: getBitsEditorTags(frontmatter.tagsText),
-  date: frontmatter.date,
+  date: previewDate?.date ?? frontmatter.date,
+  dateText: previewDate?.dateText,
+  dateHasTime: previewDate?.hasTime,
   images: getBitsEditorImages(imageRows),
   author: getBitsEditorAuthor(frontmatter),
   defaultAuthor,
   base: import.meta.env.BASE_URL ?? '/',
+  timeZone: entryTimeZone,
   draft: frontmatter.draft
 }));
 const bodyLineCount = $derived(body.length === 0 ? 1 : body.split(/\r\n|\r|\n/).length);
@@ -630,7 +639,14 @@ onMount(() => {
         bind:value={frontmatter}
         issues={state.issues}
         disabled={editorBusy}
-        timeZone={frontmatter.timezone?.trim() || getSiteTimezone()}
+        timeZone={entryTimeZone}
+        onDirty={markDirty}
+      />
+
+      <BitsEntryTimezoneField
+        bind:value={frontmatter}
+        issues={state.issues}
+        disabled={editorBusy}
         onDirty={markDirty}
       />
 
