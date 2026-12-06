@@ -69,11 +69,11 @@
     "postbuild": "node ./scripts/check-csp.mjs"
   },
   "dependencies": {
-    "@astrojs/rss": "^4.0.19",
-    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.7",
     "@aws-sdk/client-s3": "^3.1106.0",
-    "@lucide/astro": "^1.84.0",
-    "astro": "^7.4.13",
+    "@lucide/astro": "^1.87.0",
+    "astro": "^7.4.14",
     "github-slugger": "^2.0.0"
   },
   "devDependencies": {
@@ -88,7 +88,7 @@
     "@iconify-json/logos": "^1.2.0",
     "@iconify-json/simple-icons": "^1.2.0",
     "@lezer/highlight": "^1.2.3",
-    "@lucide/svelte": "^1.8.0",
+    "@lucide/svelte": "^1.87.0",
     "@shikijs/rehype": "^4.0.2",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "^4.1.12",
