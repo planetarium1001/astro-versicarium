@@ -137,9 +137,10 @@ describe('font/content-display：content 的 display 语义字符提取', () => 
     let draftTitleChars = '';
     for (const dir of blogDirs) {
       const source = await readFile(path.join(blogRoot, dir, 'index.md'), 'utf8');
-      for (const line of source.split('\n')) {
+      const withoutFences = source.replace(/^([ \t]*)(`{3,}|~{3,})[\s\S]*?^\1\2[^\n]*$/gmu, '');
+      for (const line of withoutFences.split('\n')) {
         if (!line.startsWith('## ')) continue;
-        for (const ch of line.slice(3).replace(/[`*_]/g, '')) headingChars.add(ch);
+        for (const ch of line.slice(3).replace(/`[^`\n]*`/g, '').replace(/[`*_]/g, '')) headingChars.add(ch);
       }
       if (draftTitleChars) continue;
       if (!/^draft:\s*true\s*$/mu.test(source)) continue;

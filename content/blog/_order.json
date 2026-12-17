@@ -1,6 +1,8 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-27T20:00:00+08:00",
-  "pinned": [],
+  "updatedAt": "2026-12-05T10:00:00+08:00",
+  "pinned": [
+    "slug:2026-12-01-theme-introduction"
+  ],
   "order": []
 }

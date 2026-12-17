@@ -1,66 +1,71 @@
-# Agent 文档
+# Agent 文档索引
 
-## 范围
+[使用文档](../README.md)面向部署配置，[开发文档](../developers/README.md)阐述架构实现。本目录面向代码 Agent 与维护者，提供检索入口与修改路径。
 
-本篇覆盖：Agent 文档的用途、文件索引、仓库地图、关键入口与生成物边界。前置：能读取仓库文件，Node.js 22.23.4+。
+本目录按三项原则组织：
 
-## 用途
+- **最短检索路径**：按目录职责、核心入口与修改场景直接给出定位索引。
+- **单一事实台账**：版本号、脚本数与字体清单仅在 [facts.md](facts.md) 维护，由单测自动对账。
+- **按任务分流**：常见改动均可按「源码入口 → 修改位置 → 最小验证命令」直接执行。
 
-- 面向本地 LLM 与代码 Agent，提供可核对的事实、改动入口与限制。
-- 事实以仓库文件为准；与描述冲突时以源码与 `package.json` 为准。
-- 使用步骤见[使用文档](../README.md)，实现细节见[开发文档](../developers/README.md)。
-- 进入新仓库：先读 [facts.md](facts.md)，再按改动类型读 [tasks.md](tasks.md)。
-- 只接浏览数据：直接读 [view-stats.md](view-stats.md)。
-- 动笔或提交前：核对 [rules.md](rules.md) 的禁止项。
+环境要求 Node.js 22.23.4 或更高版本（`.nvmrc` 为 `24.22.1`）。文档若与实现有差异，以源码、`package.json` 与 `src/content.config.ts` 为准。
 
-## 文件索引
+## 任务分流索引
 
-| 文件 | 内容 |
+| 目标场景 | 对应文档 | 核心内容 |
+| --- | --- | --- |
+| 检索版本、脚本链路、环境变量、集合字段或字体清单 | [facts.md](facts.md) | 与源码自动对账的单一事实台账、`check` 守卫链与 `verify` 十步清单 |
+| 新增字段、改设置、调时区、扩展 Markdown、重建字体、重拍截图、同步主题或发版 | [tasks.md](tasks.md) | 高频修改指南：源码入口、修改范围与最小验证命令 |
+| 接入 Umami、Plausible 或自建接口回填浏览量与访客数 | [view-stats.md](view-stats.md) | `[data-view-stats]` DOM 契约、`src/lib/view-stats.ts` 接口、CSP 与隐私边界 |
+| 写代码或提交前核对架构隔离、生成物与文档门禁 | [rules.md](rules.md) | 工程约束与门禁对照：具体规则、关联校验脚本与违规影响 |
+| 查阅站点安装、主题设置、写作语法、本地后台与上线部署 | [使用文档](../README.md) | 面向站点使用者的配置、写作与部署指南 |
+| 查阅模块分层、后台接口协议、图标接管或发版工作流细节 | [开发文档](../developers/README.md) | 面向维护者的架构设计、内容 schema 规范与 CI 工作流说明 |
+
+## 仓库目录结构
+
+完整分层模型与数据流见[架构概览](../developers/architecture.md)，顶层目录职责如下：
+
+| 目录 | 职责说明 |
 | --- | --- |
-| [facts.md](facts.md) | 版本与环境、命令表、`verify` 十步、环境变量、后台路由、设置文件、内容集合与字段、时区与日期口径、Markdown 与摘要、测试位置、字体清单、生成物 |
-| [view-stats.md](view-stats.md) | PV / UV 槽位契约、写入 API、就绪事件、设置字段、取数提示词 |
-| [tasks.md](tasks.md) | 常见改动的文件、注意事项与验证命令 |
-| [rules.md](rules.md) | 必须做与禁止做、目录约定、后台与提交边界 |
+| `content/` | 作者内容源目录，含 `about/`、`bits/`、`blog/`、`devlog/`、`projects/` 五个集合；单条目与图片、附件同目录存放 |
+| `src/` | 主题源码：`components/`、`layouts/`、`pages/`、`lib/`、`plugins/`、`integrations/`、`styles/`、`scripts/` |
+| `src/data/settings/` | 五份站点设置 JSON：`site.json`、`shell.json`、`home.json`、`page.json`、`ui.json` |
+| `public/` | 静态资源：生成图标、作者头像、WOFF2 字体分片、站点图片与 `_headers` 响应头模板 |
+| `scripts/` | 构建辅助、字体切片、文档截图、主题三方合并与各类源码/产物守卫脚本 |
+| `tests/` | Vitest 单元测试、编辑器 Svelte 岛水合测试，以及 `tests/fixtures/` 下的 HTML 快照 |
+| `tools/` | 字符集基线、字体清单 `font-manifest.json`、图标与品牌图生成记录及源字体缓存 |
+| `docs/` | 使用文档、开发文档、Agent 文档，以及 `docs/images/` 下的站点截图 |
+| `.github/workflows/` | 持续集成、Pages 部署、字体工作流、安全审计与发版自动化配置 |
 
-## 仓库地图
+## 核心源码入口
 
-| 目录 | 职责 |
+| 模块职责 | 起始文件 |
 | --- | --- |
-| `content/` | 作者内容：`about/`、`bits/`、`blog/`、`devlog/`、`projects/` |
-| `src/` | 主题代码：组件、布局、页面、库、插件、样式、浏览器脚本 |
-| `src/data/settings/` | 五个设置 JSON：`site.json`、`shell.json`、`home.json`、`page.json`、`ui.json` |
-| `public/` | 静态资源：图标、头像、字体、图片与 `_headers` |
-| `scripts/` | 构建、检查、字体、内容与主题同步脚本 |
-| `tests/` | Vitest 用例与 `fixtures/` 页面快照 |
-| `tools/` | 字符集基线、字体清单与源字体缓存 |
-| `docs/` | 使用文档、开发文档、Agent 文档与 12 张截图（`docs/images/`） |
-| `.github/workflows/` | `ci.yml`、`pages.yml`、`font.yml`、`security.yml`、`release-please.yml`、`release.yml` |
+| 全站 HTML 壳层、`<head>`、字体按页加载与页脚 | `src/layouts/BaseLayout.astro` |
+| 文章详情页、元信息行、目录栏与上下篇导航 | `src/layouts/ArticleLayout.astro` |
+| 首页与博客列表路由 | `src/pages/index.astro`、`src/pages/blog/index.astro` |
+| 本地后台页面与写入接口 | `src/pages/admin/`、`src/pages/api/admin/` |
+| 五大内容集合与 frontmatter 校验 | `src/content.config.ts` |
+| 条目目录扫描与主文件识别 | `src/lib/content-loader.ts`、`src/lib/content-entry-files.ts` |
+| 主题设置 schema、默认值与读取门面 | `src/lib/settings/`（`src/lib/theme-settings.ts` 为兼容转发层） |
+| 公开端中性常量与存储键 | `src/lib/public-chrome/` |
+| 站点时区与条目时区解析 | `src/utils/site-timezone.ts`、`src/lib/entry-timezone.ts` |
+| Markdown 渲染与 HTML 白名单消毒 | `src/plugins/markdown-pipeline.mjs`、`src/plugins/sanitize-schema.mjs` |
+| 列表摘要清洗与实体解码 | `src/utils/excerpt.ts` |
+| 浏览统计槽位与填值工具 | `src/components/ViewStats.astro`、`src/lib/view-stats.ts`、`src/scripts/view-stats.ts` |
+| Astro 构建配置与站点基础常量 | `astro.config.mjs`、`site.config.mjs` |
+| 主题单向同步与三方合并 | `scripts/theme-update.mjs` |
 
-- 分层、数据流与路由模型见[架构](../developers/architecture.md)，这里只给目录职责。
-- `src/` 细分：`components/` 展示组件，`layouts/` 壳层与文章布局，`pages/` 页面与接口，`lib/` 数据与后台逻辑，`plugins/` Markdown 处理，`integrations/` 构建期复制附件与接管图标，`styles/` 样式，`scripts/` 浏览器脚本。
+## 生成物与只读边界
 
-## 关键入口
+以下路径由脚本全量生成，禁止手改：
 
-| 用途 | 起始文件 |
+| 类别 | 路径 |
 | --- | --- |
-| 站点壳层与 head | `src/layouts/BaseLayout.astro` |
-| 文章页 | `src/layouts/ArticleLayout.astro` |
-| 首页与列表页 | `src/pages/index.astro`、`src/pages/blog/index.astro` |
-| 后台页面 | `src/pages/admin/` 下五个页面 |
-| 后台接口 | `src/pages/api/admin/` |
-| 集合声明 | `src/content.config.ts` |
-| 条目加载 | `src/lib/content-loader.ts`、`src/lib/content-entry-files.ts` |
-| 设置解析 | `src/lib/settings/`（schema/read/public/editor；`theme-settings.ts` 为兼容 barrel） |
-| 站点时区 | `src/utils/site-timezone.ts` |
-| 条目时区 | `src/lib/entry-timezone.ts` |
-| Markdown 管线 | `src/plugins/markdown-pipeline.mjs`、`src/plugins/remark-center-directive.mjs` |
-| 摘要清洗 | `src/utils/excerpt.ts` |
-| 浏览数据槽位 | `src/components/ViewStats.astro`、`src/lib/view-stats.ts`、`src/scripts/view-stats.ts` |
-| 构建配置 | `astro.config.mjs`、`site.config.mjs` |
-| 主题同步 | `scripts/theme-update.mjs` |
+| 字体 CSS 与分片 | `src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css`、`public/fonts/` |
+| 字体清单与字符集 | `tools/font-manifest.json`、`tools/charset-common.txt`、`tools/charset-roles.json` |
+| 图标与品牌派生图 | `tools/favicon-generated.json`、`public/images/site/generated/`、`tools/brand-images.json` |
+| 快照与构建输出 | `tests/fixtures/`、`dist/`、`.astro/` |
+| Git 忽略产物 | `node_modules/`、`dist/`、`.astro/`、`public/images/site/generated/`、`tools/fonts-src/`、`tools/font-sources.lock.json` |
 
-## 生成物边界
-
-- 下列路径由脚本生成，不手改：两个字体 CSS、`public/fonts/`、`tools/font-manifest.json`、`tools/charset-common.txt`、`tools/charset-roles.json`、`tools/favicon-generated.json`、`tools/brand-images.json`、`public/images/site/generated/`、`tests/fixtures/`、`dist/`。
-- 手改会在下一次生成时被覆盖；生成命令与重建顺序见 [facts.md](facts.md#生成物清单)。
-- `node_modules/`、`dist/`、`.astro/` 不入库。
+手改生成物会被下次构建覆盖或触发校验失败；如需变更，请修改输入或脚本后按 [facts.md](facts.md#生成物清单) 重新生成。

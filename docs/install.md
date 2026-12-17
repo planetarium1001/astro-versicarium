@@ -1,133 +1,83 @@
 # 安装与运行
 
-## 范围
+本篇按操作顺序说明环境要求、主题获取、本地开发启动、目录分工与首次静态构建。
 
-本篇覆盖：环境准备、获取主题、安装依赖、首次运行、后台入口、目录结构、常用命令与首次构建。前置：Node.js 22.23.4 或更高版本与 npm。
+## 环境要求
 
-## 准备环境
+本地运行要求 Node.js 22.23.4 或更高版本（见 `package.json` 的 `engines.node`）与随附 npm。
 
-- Node.js 22.23.4 或更高版本（`package.json` 的 `engines.node`）。仓库没有 `.npmrc`，也没开 `engine-strict`，所以版本不达标时 `npm install` 只打印 `EBADENGINE` 警告并照常装完；真正被拒的是 `npm run dev` 与 `npm run build`：Astro 自己的启动检查会打印「Node.js vX is not supported by Astro!」并以非 0 退出。
-- `.nvmrc` 是 `24.22.1`，用 nvm 时 `nvm use` 即可；仓库里的工作流也优先读它。
-- npm 随 Node.js 安装，不需要单独准备；依赖版本由 `package-lock.json` 锁定。
-- 首次安装依赖需要联网；日常开发、构建与测试不依赖外网。
+- **启动期校验**：低版本下 `npm install` 仅报 `EBADENGINE` 警告，实际阻断发生在 `npm run dev` 时。
+- **版本切换**：`.nvmrc` 记录了建议版本 `24.22.1`，使用 nvm 或 fnm 时可在根目录执行 `nvm use`。
+- **离线开发**：依赖由 `package-lock.json` 锁定，首次安装后日常写作、后台、构建与测试均可离线运行。
 
 ## 获取主题
 
-两条路径任选一条。用模板得到的仓库历史独立；浅克隆只取最新一次提交。
-
-<details>
-<summary>用模板建仓库</summary>
-
-在仓库页面选择 **Use this template**，得到一份保留主题代码与示例内容的新仓库，再克隆并安装：
+- **方式一：GitHub 模板（推荐）**：在仓库页点击 **Use this template** 创建独立新仓库后克隆至本地：
 
 ```bash
-git clone <YOUR-REPO> my-site
-cd my-site
-npm install
+git clone <YOUR-REPO> my-site && cd my-site
 ```
 
-`<YOUR-REPO>` 换成自己仓库的地址，`my-site` 换成想要的文件夹名。
-
-</details>
-
-<details>
-<summary>浅克隆主题仓库</summary>
+- **方式二：浅克隆并重建历史**：拉取 `main` 最新提交，推送个人远端前移除原有 `.git` 与上游发版工作流：
 
 ```bash
-git clone --depth 1 --branch main --single-branch \
-  https://github.com/planetarium1001/astro-versicarium.git my-site
+git clone --depth 1 --branch main --single-branch https://github.com/planetarium1001/astro-versicarium.git my-site
 cd my-site
-```
-
-`--depth 1` 只取最新一次提交。要把仓库托管到自己的远程地址时，先删掉模板自带的提交历史与两个发版工作流，再重新初始化：
-
-```bash
 rm -rf .git .github/workflows/release-please.yml .github/workflows/release.yml
-git init -b main
-git add -A
-git commit -m "chore: 初始化站点"
-git remote add origin <YOUR-REPO>
-git push -u origin main
+git init -b main && git add -A && git commit -m "chore: 初始化站点"
 ```
 
-</details>
-
-## 安装依赖与首次运行
+## 安装与首次启动
 
 ```bash
 npm install
 npm run dev
 ```
 
-- 严格按 `package-lock.json` 安装时用 `npm ci`；`npm install` 会按需改写锁文件，只在升级依赖时使用。
-- 终端会打印访问地址，默认 `http://localhost:4321`。
-- 首次启动会先跑 `predev` 的 `scripts/favicon.mjs` 生成站点图标，多等几秒。
-- 后台入口是 `http://localhost:4321/admin/`，只在开发环境可写；构建出来的线上站点只读。
-- 端口被占用时换端口：`npm run dev -- --port 4322`。
-- Vite 缓存出现异常时用 `npm run dev:clean`，它会先清缓存再启动。
+- **图标派生**：`predev` 钩子自动调用 `scripts/favicon.mjs` 生成全套站点图标。
+- **前台与后台**：默认访问 `http://localhost:4321`，本地后台 `/admin/` 在生产构建中自动转为只读页。
+- **启动选项**：严格按锁文件安装可用 `npm ci`，端口冲突加 `-- --port 4322`，清缓存用 `npm run dev:clean`。
 
-## 目录结构
+## 目录分工
 
-只列会用到的层级。
+日常维护中，**写作仅需改动 `content/`，调整外观与配置仅需改动 `src/data/settings/`**，无需修改 `src/` 源码。
 
-- `content/`：内容
-  - `blog/`、`projects/`、`bits/`、`devlog/`、`about/`
-  - 一个条目一个目录，主文件是 `index.md`
-- `src/`：主题代码与设置
-  - `src/data/settings/`：五个设置文件 `site.json`、`shell.json`、`home.json`、`page.json`、`ui.json`
-- `public/`：随站点发布的静态资源
-  - `images/`、`author/`、`fonts/`、`_headers`
-- `scripts/`：检查、字体、内容与主题同步脚本
-- `tools/`：字符集基线、字体清单与生成标记
-- `docs/`：使用文档、开发文档、Agent 文档与截图
-- `tests/`：Vitest 用例与页面快照
-
-写内容只改 `content/`，改外观只改 `src/data/settings/`，两者都不需要动主题代码。
+| 路径 | 职责范围 |
+| --- | --- |
+| `content/` | 五大集合目录，单条目单目录存放 `index.md` 与配图 |
+| `src/data/settings/` | 五个全局设置 JSON，与本地后台主题页一一对应 |
+| `public/` | 静态资源：站点图标、头像、WOFF2 分片与 `_headers` |
+| `src/` | Astro 页面、布局、Svelte 组件、工具库与样式源码 |
+| `scripts/` & `tools/` | 检查、字体、更新脚本，以及字集基线与字体清单 |
+| `docs/` & `tests/` | 项目文档、截图、Vitest 测试与 `tests/fixtures/` 快照 |
 
 ## 常用命令
 
-| 命令 | 作用 |
+| 命令 | 用途 |
 | --- | --- |
-| `npm run dev` | 启动开发服务器与本地后台 |
-| `npm run build` | 构建静态产物到 `dist/` |
-| `npm run preview` | 预览上一次构建的产物 |
-| `npm run check` | `astro check` 与 16 个源码守卫 |
-| `npm test` | 运行 Vitest 用例，不构建 |
-| `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
-| `npm run new:bit` | 按站点时区生成一条动态草稿 |
-| `npm run theme:update` | 同步主题新版本 |
-| `npm run font:build` | 按当前内容重新生成字体 |
+| `npm run dev` | 启动本地开发服务器与可写管理后台 |
+| `npm run build` | 构建纯静态产物至 `dist/` |
+| `npm run preview` | 本地预览已构建的 `dist/` 产物 |
+| `npm run check` | 执行 `astro check` 与 16 项源码检查 |
+| `npm test` | 运行 Vitest 单元测试 |
+| `npm run verify` | 十步完整校验（需传 `SITE_URL` 并刷新 `tests/fixtures/`） |
+| `npm run new:bit` | 按当前站点时区在 `content/bits/` 新建动态草稿 |
+| `npm run theme:update` | 按 `theme.json` 基准单向合并上游主题更新 |
+| `npm run font:build` | 重建 WOFF2 分片（需 Python 3、`fonttools`、`brotli`） |
 
-- `npm run verify` 需要站点地址，见下一节；它会刷新 `tests/fixtures/` 的页面快照，快照有变化时与改动一起提交。
-- `npm run font:build` 需要 Python 3 与 `fonttools`、`brotli`，只在改动内容或字体时使用；日常开发与构建不需要。
-- 全部命令与用途见[开发文档 · 全部命令](developers/development.md#全部命令)。
+全部 50 个脚本说明见[开发文档 · 全部命令](developers/development.md#全部命令)。
 
-## 站点时区
+## 站点时区与首次构建
 
-站点时区决定没写偏移的日期按哪个时区解释，取值顺序是 `SITE_TIMEZONE` 环境变量 > `src/data/settings/site.json` 的 `timezone` > `site.config.mjs` 的默认值 `Asia/Shanghai`。
+无偏移日期按「`SITE_TIMEZONE` 环境变量 > `site.json` 的 `timezone` > 默认 `Asia/Shanghai`」解析。
 
-- 临时改：启动或构建时带上环境变量，`SITE_TIMEZONE=Asia/Tokyo npm run dev`。
-- 长期改：后台主题页的站点设置选一个 IANA 时区，或直接改 `site.json`；两者都写同一个键。
-- `SITE_TIMEZONE` 写错时启动与构建会报 `Invalid SITE_TIMEZONE: <值>`，不会静默回退。
+- 后台修改站点时区后需重启 `dev` 生效，非法 `SITE_TIMEZONE` 会报错 `Invalid SITE_TIMEZONE` 并中止。
+- 单篇内容可通过 frontmatter `timezone` 覆盖站点时区，详见[内容与写作 · 条目时区](content.md#条目时区)。
 
-单个条目还能用 frontmatter `timezone` 覆盖站点时区，见[内容与写作 · 条目时区](content.md#条目时区)。
-
-## 首次构建
-
-构建需要站点地址，订阅源、canonical、分享图与站点地图都用它：
+正式构建需传 `SITE_URL`（仅协议与域名），子目录部署还需传 `ASTRO_VERSICARIUM_BASE_PATH`，见[部署上线](deploy.md#站点地址与子目录)：
 
 ```bash
-SITE_URL=<SITE-URL> npm run build
+SITE_URL=https://example.com npm run build && npm run preview
 ```
 
-- `<SITE-URL>` 换成站点最终地址，只写协议与域名，不带路径。
-- 还没定域名时可以先填占位地址，正式发布前再改。
-- 站点部署在子目录时再加 `ASTRO_VERSICARIUM_BASE_PATH=/<SUBDIR>/`，完整说明见[部署上线](deploy.md#站点地址与子目录)。
-
-构建产物在 `dist/`，可以交给任意静态托管；本地确认效果先构建再 `npm run preview`。
-
-## 下一步
-
-- 写第一篇内容：[内容与写作](content.md)
-- 改标题、导航与字体：[主题设置](settings.md)
-- 发布到线上：[部署上线](deploy.md)
+下一步可阅读[内容与写作](content.md)、[主题设置](settings.md)或[部署上线](deploy.md)。

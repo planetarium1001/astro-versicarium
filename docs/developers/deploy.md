@@ -1,127 +1,87 @@
 # 部署
 
-## 范围
-
-本篇覆盖：产物与运行模式、`main` / `demo` 分支模型、六个工作流、构建期环境变量、GitHub Pages 与 base、`check:subpath`、其他托管、部署前核对。前置：仓库能构建，后台边界见 [admin.md](admin.md)。
+上线部署有两项核心边界：生产构建必须彻底剥离本地后台写入接口，子目录部署时全站链接不得重复拼接或遗漏子路径前缀。后台在开发与生产模式下的形态差异见 [admin.md](admin.md)。
 
 ## 产物与运行模式
 
-- `astro build` 在 `NODE_ENV=production` 下运行，`astro.config.mjs` 的 `isProductionBuild` 据此把 `output` 切成 `static`；开发时是 `server`。
-- 构建前置：`prebuild` 执行 `scripts/favicon.mjs` 生成图标；`predev` 同样执行。
-- 产物只包含公开页面、RSS、sitemap 与静态资源；后台页面是只读壳，`/api/admin/*` 生成 404 占位。
-- `public/` 的内容原样复制进 `dist/`，包括 `_headers`、图标与字体目录；`dist/` 的目录结构不随 base 嵌套。
-- `SITE_URL` 为空时 sitemap 集成不注册，`dist/sitemap-*.xml` 不会生成，`robots.txt` 也不写 Sitemap 行。
+`astro build` 在生产模式下将 `output` 切为 `static`（开发期为 `server`）。`prebuild` 生成站点图标，`postbuild` 将内联脚本哈希写入 `dist/_headers`。
 
-| 产物路径 | 来源 |
+| 产物路径 | 生成来源与用途 |
 | --- | --- |
-| `dist/index.html`、`dist/blog/`、`dist/projects/`、`dist/bits/`、`dist/devlog/`、`dist/archive/`、`dist/about/` | 页面路由渲染 |
-| `dist/blog/index.json`、`dist/bits/index.json`、`dist/archive/index.json` | 浏览器端筛选与计数数据 |
-| `dist/rss.xml`、`dist/blog/rss.xml` | RSS 路由 |
-| `dist/sitemap-index.xml`、`dist/sitemap-*.xml` | `SITE_URL` 非空时由 sitemap 集成生成 |
-| `dist/content-assets/` | `astro:build:done` 复制的被引用附件 |
-| `dist/admin/`、`dist/api/admin/` | 只读壳与 404 占位 |
+| `dist/index.html`、`dist/{blog,projects,bits,devlog,archive,about}/` | 公开路由静态页面 |
+| `dist/{blog,bits,archive}/index.json` | 浏览器端筛选、搜索与计数 JSON 索引 |
+| `dist/rss.xml`、`dist/blog/rss.xml`、`dist/sitemap-*.xml` | 全站与文章 RSS 订阅源，以及 `SITE_URL` 非空时生成的 sitemap |
+| `dist/content-assets/`、`dist/{admin,api/admin}/` | 按引用复制的条目附件；后台静态只读提示壳与 404 占位文件 |
+
+- `public/` 资源平铺复制至 `dist/`，子路径 `base` 不改变磁盘目录层级，仅改写产物内 URL 前缀。
+- `SITE_URL` 为空时不注册 sitemap 集成，也不在 `robots.txt` 中输出 `Sitemap:` 行。
 
 ## 分支模型
 
-| 分支 | 内容 | 用途 |
+| 分支 | 承载内容 | 职责 |
 | --- | --- | --- |
-| `main` | 主题代码、默认设置、模板示例条目与文档 | 模板来源，主题更新从它发出 |
-| `demo` | 完整示例内容、示例设置与页面截图 | 部署到 GitHub Pages |
+| `main` | 核心代码、默认设置、精简起步示例与完整文档 | 唯一模板来源；功能迭代与主题更新从此分支发出，不触发 Pages 部署 |
+| `demo` | 全功能演示语料、展示向设置与界面截图 | GitHub Pages 部署源；`pages.yml` 仅监听该分支推送 |
 
-- `pages.yml` 只监听 `demo` 推送，向 `main` 推送不触发部署。
-- 同步方向固定为 `main` → `demo`：在 `demo` 检出后执行 `npm run theme:update -- --include-fonts`。
-- 反向合并会把示例内容与测试快照带回模板分支，不要这样做。
-- 字体属于站点自有路径，同步时需要 `--include-fonts`；合并后还要在 `demo` 执行 `npm run font:build` 重新生成字体资产。
-- `theme.json` 记录主题来源 `repository`、`branch` 与 `commit`，`commit` 停在最近一次同步或发布点；语义见 [release.md](release.md#themejson-基准) 与 [provenance.md](provenance.md)。
+- 代码同步方向固定为 `main` → `demo`，严禁将 `demo` 反向合并回 `main`。
+- 同步时在 `demo` 执行 `npm run theme:update -- --include-fonts`，字集变动时补跑 `npm run font:build`。
+- 三方合并基准规则见 [release.md](release.md#themejson-基准) 与 [provenance.md](provenance.md)。
 
 ## 六个工作流
 
-| 工作流 | 触发 | 主要步骤 | 权限 |
+`.github/workflows/` 下共配置六个工作流：`ci.yml`、`pages.yml`、`font.yml`、`security.yml`、`release-please.yml` 与 `release.yml`。
+
+| 工作流 | 触发条件 | 核心步骤 | 权限声明 |
 | --- | --- | --- | --- |
-| `ci.yml` | 向 `main` 推送或提 PR | 解析 Node、`npm ci`、`npm run ci`（等价 `npm run verify`）、`check:subpath` | `contents: read` |
-| `pages.yml` | 向 `demo` 推送、手动触发 | 解析 Node、`npm ci`、`npm run build`、`check-deployment-base`、上传并部署 `dist/` | `contents: read`、`pages: write`、`id-token: write` |
-| `font.yml` | 手动触发、PR 打 `font-rebuild` label | 安装 Node 与 Python 依赖、`npm ci`、`npm run font:fetch`、`npm run font:build -- --skip-fetch --force`、逐条比对 6 条字体产物、`font:check` | `contents: read` |
-| `security.yml` | 每周一 03:30 与手动触发 | 解析 Node、`npm ci`、`npm run audit:prod` | `contents: read` |
-| `release-please.yml` | 仅手动触发 | `googleapis/release-please-action@v4` 维护发布 PR 与 `CHANGELOG.md` | `contents: write`、`pull-requests: write` |
-| `release.yml` | 仅手动触发，需要 `tag` 输入 | 校验标签与版本、确认 Release 存在、`git archive` 打包、生成 `SHA256SUMS`、上传附件 | `contents: write` |
+| `ci.yml` | 推送 `main` 或提 PR | 解析 Node、`npm ci`、`npm run ci`、`npm run check:subpath` | `contents: read` |
+| `pages.yml` | 推送 `demo` 或手动 | 解析 Node、`npm ci`、`npm run build`、`check-deployment-base`、部署 `dist/` | `contents: read`、`pages: write`、`id-token: write` |
+| `font.yml` | 手动或 PR 带 `font-rebuild` 标签 | 装 Node/Python、`font:fetch`、`font:build -- --skip-fetch --force`、比对 6 条产物、`font:check` | `contents: read` |
+| `security.yml` | 每周一 03:30 或手动 | 解析 Node、`npm ci`、`npm run audit:prod` | `contents: read` |
+| `release-please.yml` | 手动（`workflow_dispatch`） | 调用 `release-please-action@v4` 维护版本 PR 与 `CHANGELOG.md` | `contents: write`、`pull-requests: write` |
+| `release.yml` | 手动（传入 `tag`） | 校验标签与包版本、确认 Release 存在、`git archive` 打包与 `SHA256SUMS` 上传 | `contents: write` |
 
-- 工作流文件都在 `.github/workflows/`：`ci.yml`、`pages.yml`、`font.yml`、`security.yml`、`release-please.yml`、`release.yml`。
-- `ci.yml` 与 `pages.yml` 的可变值都提到文件顶部的 `env:`，改配置只看开头几行。
-- `ci.yml` 的 `SITE_URL` 是固定字面量 `https://planetarium1001.github.io`；`npm run ci` 包含构建，因此必须提供非空 `SITE_URL`。
-- `ci.yml` 的 `paths-ignore` 不能把 `content/**` 的 Markdown 一起跳过，否则内容改动不会触发构建检查；该契约由 `check:ci-contract` 离线断言。
-- `ci.yml` 不设置 `ASTRO_VERSICARIUM_BASE_PATH`，产物按根路径构建；子路径由 `pages.yml` 的工作流级 `env` 提供。
-- `pages.yml` 的 `checkout` 不指定 `ref`，部署触发本次运行的分支；本仓库的触发分支是 `demo`。
-- `pages.yml` 的 build 与 deploy 是两个 job；部署 job 使用 `github-pages` 环境与 `actions/deploy-pages@v4`，并发组 `pages`、`cancel-in-progress: true`。
-- `pages.yml` 不跑 `verify`，静态校验由 `ci.yml` 负责；构建后额外跑一次 `node ./scripts/check-deployment-base.mjs` 扫描产物。
-- 两个发布工作流只接受手动触发：`release-please.yml` 用 `workflow_dispatch`，`release.yml` 用带 `tag` 输入的 `workflow_dispatch`。
-- 从模板复制出的站点要改两处：`ci.yml` 的 `on` 分支列表与 `env.SITE_URL`，`pages.yml` 的 `on` 分支与 `env` 的 `SITE_URL`、`ASTRO_VERSICARIUM_BASE_PATH`。
+- `ci.yml` 与 `pages.yml` 的域名和子路径均提升至文件顶部 `env:`，派生独立站点只需修改顶部配置与触发分支。
+- `ci.yml` 的 `paths-ignore` 禁止忽略 `content/**`（由 `check:ci-contract` 离线断言），以防漏检字符集与互链。
+- `ci.yml` 按根路径校验快照后跑 `check:subpath`；`pages.yml` 带子路径构建并校验后发布至 `github-pages` 环境。
+- `release-please.yml` 与 `release.yml` 均仅响应 `workflow_dispatch`，不在日常推送时自动触发。
 
-## 构建期环境变量
+## 构建期环境变量与托管配置
 
-| 变量 | 作用 | 未设置或为空时 |
+| 变量 | 作用 | 未设置或为空时的行为 |
 | --- | --- | --- |
-| `SITE_URL` | 站点地址，用于 RSS、canonical、`og:url`、分享图与 sitemap | 回退 `https://example.invalid`，生产模式打印一次警告；canonical 与 `og:image` 不输出、sitemap 不注册、`check:prod-artifacts` 失败 |
-| `ASTRO_VERSICARIUM_BASE_PATH` | 部署子路径，作为 Astro 的 `base` | `/`；非空值规范成 `/segment/` |
-| `SITE_TIMEZONE` | IANA 时区，覆盖 `site.json` 的 `timezone` | 读 `site.json`，再回退 `site.config.mjs` 的 `Asia/Shanghai`；非法值让启动/构建直接报错 |
+| `SITE_URL` | 站点 origin（生成 RSS、`canonical`、`og:url`、分享图与 sitemap） | 回退 `https://example.invalid` 并告警；不输出 `canonical`/`og:image` 与 sitemap，`check:prod-artifacts` 判败 |
+| `ASTRO_VERSICARIUM_BASE_PATH` | 部署子目录前缀（传入 Astro `base`，`trailingSlash: 'always'`） | 默认 `/`；非空值规范化为 `/segment/` |
+| `SITE_TIMEZONE` | IANA 时区标识符，覆盖 `site.json` | 按 `SITE_TIMEZONE` > `site.json` > `Asia/Shanghai` 回退；非法值直接抛错 |
 
-- `SITE_URL` 只写 origin，子路径交给 `ASTRO_VERSICARIUM_BASE_PATH`；`site.config.mjs` 会 trim 并去掉尾随斜杠。
-- `SITE_URL` 带路径时行为不一致：`robots.txt` 拼接时保留路径段，canonical 用 `new URL(路径, Astro.site)` 会丢掉 origin 之外的路径；约定只写 origin。
-- `ASTRO_VERSICARIUM_BASE_PATH` 出现 `:` 或空白时 `astro.config.mjs` 在配置期直接抛错（Git Bash 的 MSYS 路径转换常触发），命令前加 `MSYS_NO_PATHCONV=1` 规避。
-- 站点时区只在一处解析：`SITE_TIMEZONE` > `src/data/settings/site.json` 的 `timezone` > `site.config.mjs` 的 `DEFAULT_SITE_TIMEZONE`（`src/utils/site-timezone.ts#resolveSiteTimezone`）。条目 frontmatter 的 `timezone` 只影响该条内容的无偏移日期解释与时刻展示，不改变站点时区。
-- 构建期会把生效站点时区快照注入浏览器端（`import.meta.env.ASTRO_WHONO_SITE_TIMEZONE`），编辑器岛与文章页的时区后缀都基于它；开发时改字体、`site.json` 的时区或 `SITE_TIMEZONE` 需要重启。
-- Node 版本：`.nvmrc` 为 `24.22.1`（建议值），`package.json` 的 `engines.node` 为 `>=22.23.4`（实际要求）；工作流读 `.nvmrc`，缺失时退回 `24`。
-
-## GitHub Pages 与 base 配置
-
-`pages.yml` 的工作流级 `env` 直接给出两个值，不做动态推导：
-
-- `SITE_URL` 是站点 origin，只写协议与域名。
-- `ASTRO_VERSICARIUM_BASE_PATH` 直接写子目录前缀，构建与 `check-deployment-base` 都读同一个变量。
-- 两者必须放在工作流级：只挂在 `Build site` 一个 step 上时，构建带前缀而校验按 `/` 比对，`check-deployment-base` 会把全部带前缀的 URL 判为无法映射。
-- 本仓库对应 `https://planetarium1001.github.io` 与 `/astro-versicarium/`。
-- 用户主页仓库（`<owner>.github.io`）与自定义域名把 `ASTRO_VERSICARIUM_BASE_PATH` 写成 `/`。
-- `dist/` 的目录结构不随 base 嵌套，base 只影响产物内的 URL；`trailingSlash: 'always'` 与 `redirects` 目标都按 base 生成。
-- GitHub Pages 不读取 `public/_headers`，长缓存规则在该宿主上不生效。
-- 仓库 Pages 的发布源要选 GitHub Actions，不能选 Deploy from a branch；`pages.yml` 用 `actions/upload-pages-artifact@v3` 上传、`actions/deploy-pages@v4` 发布。
-- 部署 job 使用 `github-pages` 环境；该环境若配置了部署分支限制，需要放行触发分支。
+- `SITE_URL` 仅填协议与域名，子路径必须交由 `ASTRO_VERSICARIUM_BASE_PATH` 表达。
+- Windows Git Bash 下传入 `/` 开头变量需前置 `MSYS_NO_PATHCONV=1`，防止被转换为本地盘符路径。
+- 生效站点时区由 `resolveSiteTimezone()` 注入客户端（条目 `timezone` 仅管单篇）；改时区或字体后需重启开发服。
+- `pages.yml` 须在工作流级 `env` 声明 `SITE_URL` 与 `ASTRO_VERSICARIUM_BASE_PATH`，使构建与校验共享同一 `base`。
+- 主页仓库（`<owner>.github.io`）或绑定自定义域名时，将 `ASTRO_VERSICARIUM_BASE_PATH` 设为 `/`。
+- GitHub 仓库 Pages 发布源须选 GitHub Actions；GitHub Pages 托管层不解析 `public/_headers`。
+- Netlify 与 Cloudflare Pages 发布 `dist` 并解析 `dist/_headers`；自建 Nginx/Caddy 需单配响应头。
+- 构建环境要求 Node.js 22.23.4 及以上（`.nvmrc` 为 `24.22.1`），托管平台需容纳约 23.4 MB 的字体分片配额。
 
 ## check:subpath
 
-- `npm run check:subpath` 运行 `scripts/verify-subpath-build.mjs`：以 `package.json` 的 `homepage` 推导子路径，真实构建一次 `dist/`，再调用 `checkDeploymentBase()` 扫描重复 base 前缀、不可解析站内地址，以及缺部署 base 的站内 URL（`base` 非 `/` 时才算）。
-- 默认 `SUBPATH_BASE` 取 `homepage` 的 pathname，`SITE_URL` 取 `homepage` 的 origin；可用 `ASTRO_VERSICARIUM_BASE_PATH` 与 `SITE_URL` 覆盖。
-- 它抓的是「部署 base 被拼两次」的回归，这类问题只在 base 非 `/` 时出现，CI 的根路径构建抓不到。
-- `check:subpath` 不在 `verify` 内，只在 CI 与手动运行时执行。
-- `scripts/check-deployment-base.mjs` 同时被 `pages.yml` 与单测 `tests/deployment-base-check.test.ts` 使用。
+`npm run check:subpath` 调用 `scripts/verify-subpath-build.mjs`，按 `homepage` 构建子路径并扫描 `dist/`，拦截三类问题：
 
-## 其他托管
+1. **重复 base 前缀**：如 `/astro-versicarium/astro-versicarium/...`；
+2. **不可解析的站内地址**：指向 `dist/` 中不存在的目标文件或路由；
+3. **缺部署 base** 的站内 URL：部署 `base` 非 `/` 时未携带子路径前缀的站内根相对链接。
 
-- `netlify.toml` 指定 `command = "npm run build"` 与 `publish = "dist"`。
-- Cloudflare Pages 等静态平台配置相同的构建命令与产物目录，并在构建环境设置 `SITE_URL`，子目录部署时再设 `ASTRO_VERSICARIUM_BASE_PATH`。
-- 自建 nginx 把站点根目录指向 `dist/`；`public/_headers` 只对读取该文件的宿主生效，nginx 需要另行配置等价规则。
-- `public/_headers` 除安全头外，还为 `/_astro/*`、`/fonts/base/*`、`/fonts/dlc/*` 声明一年 immutable 缓存。
-- 构建环境需要 Node 22.23.4+ 与 `npm ci` 依赖；字体目录体积较大，注意托管平台的单文件与总量限制。
+该命令独立于 `verify` 链之外，底层 `scripts/check-deployment-base.mjs` 同时供 `pages.yml` 发布门禁与单测复用。
 
-## 本地验证
+## 本地验证与部署前核对
 
 ```bash
 SITE_URL=https://planetarium1001.github.io npm run verify
 SITE_URL=https://planetarium1001.github.io ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ npm run build
-npm run preview
+ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ npm run preview
 npm run check:subpath
 ```
 
-- `SITE_URL` 填自己站点的 origin；上面是本仓库模板站的值（与 `ci.yml` 的 `env.SITE_URL`、已提交快照同源）。
-- `verify` 第 4 步会按 `SITE_URL` 改写 `tests/fixtures/` 里的 canonical / `og:url` 快照，本地与 CI 必须用同一个地址，否则两边互相刷回。
-- `verify` 十步顺序见 [development.md](development.md#verify-的十个步骤)；`check:prod-artifacts` 断言 `SITE_URL` 非空。
-- 验证子路径时同时设置 `ASTRO_VERSICARIUM_BASE_PATH`，`npm run preview` 用同一个 base 提供 `dist/`。
-- `npm run check:markdown-smoke` 读取已构建的 `dist/`，用于抽查 Markdown 渲染。
-
-## 部署前核对
-
-- 构建完成后确认 `dist/index.html`、`dist/sitemap-index.xml`（设置了 `SITE_URL` 时）和 `dist/admin/index.html` 存在。
-- `dist/admin/*` 页面不应包含写入根节点、Bootstrap 数据或后台导航；`dist/api/admin/*` 应是 404 占位而不是 JSON 接口。
-- 子目录部署时抽查产物里的站内链接与 `dist/sitemap-index.xml`，确认都带 base 前缀。
-- 子目录部署可运行 `npm run check:subpath`，确认产物无重复 base、本地 URL 全部可解析、站内 URL 都带部署 base。
-- `dist/` 里的字体文件较大，上传托管平台时不要漏传；平台有单文件或总量限制时先检查字体体积。
-
-常见失败：Git Bash 下 base 被改写成文件路径时加 `MSYS_NO_PATHCONV=1`；`check:prod-artifacts` 失败时先确认 `SITE_URL` 是带协议的完整地址；GitHub Pages 没更新时确认推送的是 `demo` 且 Pages Source 是 GitHub Actions。
+- 源仓库 `verify`（见 [development.md](development.md#verify-的十个步骤)）用 `ci.yml` 同源地址，派生站填自身 origin。
+- 构建后确认 `dist/index.html`、`dist/admin/index.html` 与 `dist/sitemap-index.xml` 均已生成。
+- 确认 `dist/admin/*` 无写入挂载点或后台导航，且 `dist/api/admin/*` 均为 404 静态占位。
+- 子目录部署确认 `npm run check:subpath` 通过；手动上传 `dist/` 时确认 `dist/fonts/` 下分片无遗漏。

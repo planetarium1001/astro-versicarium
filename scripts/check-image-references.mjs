@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { collectSourceFiles } from './collect-source-files.mjs';
 import { CONTENT_ROOT } from '../site.config.mjs';
 
@@ -26,15 +27,67 @@ const SOURCE_DIRS = [
 const SOURCE_FILES = ['site.config.mjs'];
 
 const MARKDOWN_IMAGE_RE = /!\[[^\]]*]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
-// Markdown 容器指令的图片属性，例如 `:::friend{avatar="author/avatar.webp"}`。
-const DIRECTIVE_IMAGE_ATTR_RE = /\b(?:avatar|cover|icon|src)\s*=\s*"([^"]*\.[A-Za-z0-9]+)"/g;
-// JSON / mjs 里的图片键。
-const JSON_IMAGE_KEY_RE = /\b(?:avatar|authorAvatar|heroImageSrc|cover|icon|src)\s*:\s*["']([^"']+)["']/g;
+// Markdown `:::friend` 容器指令属性块（跳过纯文本展示的 `::site-info`）。
+const DIRECTIVE_ATTR_BLOCK_RE = /:::friend\{([^}\n]+)\}/g;
+const DIRECTIVE_IMAGE_ATTR_RE = /\bavatar\s*=\s*(?:"([^"]*\.[A-Za-z0-9]+)"|'([^']*\.[A-Za-z0-9]+)')/g;
+// mjs 里的图片键（支持可选键引号）。
+const MJS_IMAGE_KEY_RE =
+  /["']?\b(?:avatar|authorAvatar|heroImageSrc|cover|icon|src)\b["']?\s*:\s*["']([^"']+)["']/g;
 const HTML_SRC_RE = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi;
 const SOURCE_SRCSET_RE = /<source\b[^>]*\bsrcset\s*=\s*["']([^"']+)["']/gi;
-// frontmatter 的图片字段。不含 `badge`：它是纯文本角标，当图片路径会产生假阳性。
-const FRONTMATTER_KEY_RE =
-  /^\s*-?\s*(cover|ogImage|icon|image|avatar|heroImageSrc|src)\s*:\s*["']?([^"'\n#]+)["']?\s*$/gm;
+
+const JSON_IMAGE_KEYS = new Set(['avatar', 'authorAvatar', 'heroImageSrc', 'cover', 'icon']);
+const FAVICON_IMAGE_KEYS = new Set(['svg', 'png', 'appleTouchIcon']);
+
+const collectJsonImageRefs = (node, out, parentKey = null) => {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectJsonImageRefs(item, out, parentKey);
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) continue;
+      if (JSON_IMAGE_KEYS.has(key) || (parentKey === 'favicon' && FAVICON_IMAGE_KEYS.has(key))) {
+        out.push({ value: trimmed, base: 'public-relative' });
+      }
+    } else if (value && typeof value === 'object') {
+      collectJsonImageRefs(value, out, key);
+    }
+  }
+};
+
+const collectMarkdownFrontmatterImageRefs = (frontmatter, out) => {
+  if (!frontmatter || typeof frontmatter !== 'object') return;
+  for (const key of ['ogImage', 'image', 'icon', 'cover']) {
+    const value = frontmatter[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (!trimmed || (key === 'ogImage' && trimmed === 'none')) continue;
+    out.push({ value: trimmed, base: 'source-relative' });
+  }
+  for (const key of ['avatar', 'heroImageSrc']) {
+    const value = frontmatter[key];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    out.push({ value: value.trim(), base: 'public-relative' });
+  }
+  if (Array.isArray(frontmatter.images)) {
+    for (const item of frontmatter.images) {
+      if (item && typeof item === 'object' && typeof item.src === 'string' && item.src.trim()) {
+        out.push({ value: item.src.trim(), base: 'source-relative' });
+      }
+    }
+  }
+  if (
+    frontmatter.author &&
+    typeof frontmatter.author === 'object' &&
+    typeof frontmatter.author.avatar === 'string' &&
+    frontmatter.author.avatar.trim()
+  ) {
+    out.push({ value: frontmatter.author.avatar.trim(), base: 'public-relative' });
+  }
+};
 
 const isRemote = (value) =>
   /^[A-Za-z][A-Za-z\d+.-]*:/.test(value) || value.startsWith('//');
@@ -84,32 +137,33 @@ const stripCodeFences = (text) =>
 
 const collectReferences = async (filePath) => {
   const rawText = await readFile(filePath, 'utf8');
-  const text = path.extname(filePath) === '.md' ? stripCodeFences(rawText) : rawText;
+  const extension = path.extname(filePath);
   const raw = [];
+  let text = rawText;
+
+  if (extension === '.md') {
+    const parsed = parseFrontmatter(rawText);
+    collectMarkdownFrontmatterImageRefs(parsed.frontmatter, raw);
+    text = stripCodeFences(parsed.content ?? '');
+  }
 
   for (const match of text.matchAll(MARKDOWN_IMAGE_RE)) raw.push({ value: match[1], base: 'source-relative' });
   for (const match of text.matchAll(HTML_SRC_RE)) raw.push({ value: match[1], base: 'source-relative' });
   for (const match of text.matchAll(SOURCE_SRCSET_RE)) {
     for (const candidate of parseSrcset(match[1])) raw.push({ value: candidate, base: 'source-relative' });
   }
-  for (const match of text.matchAll(DIRECTIVE_IMAGE_ATTR_RE)) {
-    raw.push({ value: match[1], base: 'public-relative' });
-  }
-  const extension = path.extname(filePath);
-  if (extension === '.json' || extension === '.mjs') {
-    for (const match of text.matchAll(JSON_IMAGE_KEY_RE)) {
-      raw.push({ value: match[1], base: 'public-relative' });
+  for (const block of text.matchAll(DIRECTIVE_ATTR_BLOCK_RE)) {
+    for (const match of block[1].matchAll(DIRECTIVE_IMAGE_ATTR_RE)) {
+      const attrValue = match[1] ?? match[2];
+      if (attrValue) raw.push({ value: attrValue, base: 'public-relative' });
     }
   }
-  if (path.extname(filePath) === '.md') {
-    // frontmatter 图片字段：author/hero 仍按 public/ 解析；内容图片字段相对条目目录。
-    for (const match of text.matchAll(FRONTMATTER_KEY_RE)) {
-      const key = match[1];
-      const publicRelative = key === 'avatar' || key === 'heroImageSrc';
-      raw.push({
-        value: match[2],
-        base: publicRelative ? 'public-relative' : 'source-relative'
-      });
+  if (extension === '.json') {
+    collectJsonImageRefs(JSON.parse(rawText), raw);
+  }
+  if (extension === '.mjs') {
+    for (const match of text.matchAll(MJS_IMAGE_KEY_RE)) {
+      raw.push({ value: match[1], base: 'public-relative' });
     }
   }
 

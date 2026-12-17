@@ -1,6 +1,6 @@
 {
   "title": "Versicarium",
-  "description": "Versicarium · 垄录 是一个面向开发者的内容与版本管理博客主题：文章、项目版本、开发日志与动态共用同一套内容结构。",
+  "description": "基于纯文本目录的个人写作与项目归档站点。",
   "defaultLocale": "zh-CN",
   "timezone": "Asia/Shanghai",
   "titleMaxPercent": 50,
@@ -9,7 +9,7 @@
   "footer": {
     "startYear": 2026,
     "showCurrentYear": true,
-    "copyright": "Versicarium · 垄录"
+    "copyright": "Your Name · Powered by Versicarium"
   },
   "filings": {
     "scope": "all",
@@ -35,7 +35,7 @@
   "socialLinks": {
     "github": "https://github.com/planetarium1001/astro-versicarium",
     "x": null,
-    "email": "me@planetarium1001.com",
+    "email": "hello@example.com",
     "presetOrder": {
       "github": 1,
       "x": 3,

@@ -11,7 +11,7 @@
   },
   "projects": {
     "title": "项目",
-    "subtitle": "主题版本与相关项目"
+    "subtitle": "作品、工具与阶段版本记录"
   },
   "archive": {
     "title": "归档",
@@ -20,19 +20,19 @@
   },
   "bits": {
     "title": "动态",
-    "subtitle": "开发过程中的短记录",
+    "subtitle": "日常片段与随手短记",
     "defaultAuthor": {
-      "name": "Versicarium",
+      "name": "站点作者",
       "avatar": "author/avatar.png"
     }
   },
   "devlog": {
     "title": "日志",
-    "subtitle": "按提交记录主题的每一次改动"
+    "subtitle": "逐条记录项目的每一次演进与取舍"
   },
   "about": {
     "title": "关于",
-    "subtitle": "一行一垄， 一版一录。"
+    "subtitle": "一行一垄，一版一录。"
   },
   "pagination": {
     "home": {

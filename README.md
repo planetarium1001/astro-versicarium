@@ -1,13 +1,15 @@
 # Versicarium · 垄录
 
-面向开发者的极简 Astro 写作主题。文章、项目、动态、开发日志与关于页共用同一套内容结构与日期口径，开发环境带一个可写的本地后台，构建结果是一组静态文件。
+Versicarium 是面向技术写作与长期归档的纯静态 Astro 主题，无需数据库或常驻后端。它将目录式归档、多版本演进、两级时区、自托管字体切片与开发期后台收束在同一仓库。
 
-- 在线示例：<https://planetarium1001.github.io/astro-versicarium/>
+- 在线演示：<https://planetarium1001.github.io/astro-versicarium/>
 - 主题仓库：<https://github.com/planetarium1001/astro-versicarium>
-- 当前版本：`0.2.6`；Node.js `22.23.4` 或更高
-- 许可：[MIT](LICENSE)
+- 当前版本：`0.2.6`（要求 Node.js 22.23.4 或更高版本）
+- 开源许可：[MIT](LICENSE)
 
-## 预览
+示例内容说明：`main` 附带起步模板，`demo` 含展示特性的虚构写作场景。项目页三张卡片 `Versicarium`、`astro-whono` 与 `Astro` 均为带官方图标与预览图的真实开源项目。
+
+## 界面预览
 
 | 首页 · 亮色 | 文章页 · 暗色 |
 | --- | --- |
@@ -15,173 +17,95 @@
 | **项目弹窗 · 暗色** | **后台主题页 · 亮色** |
 | ![项目弹窗，暗色](docs/images/projects-dialog-dark.webp) | ![后台主题页，亮色](docs/images/admin-light.webp) |
 
-归档与移动端截图在 `docs/images/`。
-
-## 定位
-
-内容写在 `content/` 的五个集合里，一个条目一个目录、主文件是 `index.md`；站点外观与行为由 `src/` 的代码和 `src/data/settings/` 的五个 JSON 决定；构建不需要数据库，也不需要 Node.js 服务。
-
-- 适合：单人维护的 Markdown 站点；需要把同一篇内容的多次改版归档；希望字体、页面结构与后台都放在仓库里。
-- 不适合：多人同时在线编辑、评论、账号与权限这类需要服务端的功能。后台没有账号系统，只在本地开发环境可写；列表页的关键词与标签筛选在浏览器里完成。
-
-## 特性
-
-- **两级时区**：站点时区可选可搜索，条目可用 frontmatter `timezone` 覆盖；无偏移写法按条目时区解释，带 `Z` 或 `+08:00` 按绝对时刻。
-- **内容模型**：五个内容区；版本组收同一篇内容的多次改版，内容系列串起同主题的独立文章；`_order.json` 记置顶与手工次序。
-- **本地后台**：概览、主题、写作、资源、快照五页，写作页带编辑、预览、大纲与内联校验；生产构建里只读。
-- **字体内建**：中文按用途与字频切分片，自托管、生僻字按需下载，不请求外部字体服务。
-- **静态产物**：`npm run build` 输出 `dist/`，可直接交给 GitHub Pages、Netlify 或任意静态托管。
+归档页与移动端视图截图位于 `docs/images/` 目录。
 
 ## 快速开始
 
-前置：Node.js 22.23.4 或更高（`package.json` 的 `engines.node`）。`.nvmrc` 是 `24.22.1`，用 nvm 时直接 `nvm use`。
+本地运行要求 Node.js 22.23.4 或更高版本，`.nvmrc` 记录了建议版本 `24.22.1`，可执行 `nvm use` 切换。
 
 ```bash
+# 方式一：点击 GitHub 仓库页 Use this template 创建新仓库后克隆
+git clone <YOUR-REPO> my-site && cd my-site
+
+# 方式二：浅克隆主干（推送个人远端前移除 .git 与 release*.yml 并重新 git init）
+git clone --depth 1 --branch main --single-branch https://github.com/planetarium1001/astro-versicarium.git my-site && cd my-site
+
 npm install
 npm run dev
 ```
 
-- 终端会打印访问地址，默认 `http://localhost:4321`。
-- 后台入口 `http://localhost:4321/admin/`，只在开发环境可写。
-- 端口被占用时换端口：`npm run dev -- --port 4322`。
-- 首次安装依赖需要联网，之后日常运行可离线；`predev` 会先生成站点图标。
+- 默认访问 `http://localhost:4321`，端口冲突时可执行 `npm run dev -- --port 4322`。
+- 本地后台 `/admin/` 仅在开发模式下可写，生产构建产物中自动转为只读提示页。
+- 首次启动会自动生成站点图标，依赖安装后即可全离线写作与构建。
 
-### 获取主题
+## 核心设计
 
-<details>
-<summary>用模板建仓库</summary>
+- **目录式归档**：五大集合均采用单条目单目录结构，正文 `index.md` 与配图同处一处。
+- **多版本与系列**：通过 `versionGroup` 保留改版历史，支持 `series` 系列与 `_order.json` 置顶排序。
+- **开发期后台**：`npm run dev` 期间在 `/admin/` 直接读写文件，涵盖概览、设置、实时编辑与资源盘点。
+- **自托管字体切片**：按排版角色与字频切分 WOFF2 字库，首屏仅加载高频字集，无需外部 CDN。
+- **两级 IANA 时区**：支持全局站点时区、`SITE_TIMEZONE` 环境变量与单篇 `timezone` 覆盖。
+- **静态交付门禁**：内置 16 项源码检查与产物校验，守护断链、子路径、CSP 哈希与触控尺寸。
 
-在 GitHub 仓库页面选择 **Use this template**，得到一份历史独立、保留主题代码与示例内容的新仓库，再克隆到本地：
-
-```bash
-git clone <YOUR-REPO> my-site
-cd my-site
-npm install
-npm run dev
-```
-
-`<YOUR-REPO>` 换成自己仓库的地址，`my-site` 换成文件夹名。
-
-</details>
-
-<details>
-<summary>浅克隆主题仓库</summary>
-
-```bash
-git clone --depth 1 --branch main --single-branch \
-  https://github.com/planetarium1001/astro-versicarium.git my-site
-cd my-site && npm install && npm run dev
-```
-
-`--depth 1` 只取最新一次提交。要换成自己的远程地址，先删掉模板自带的提交历史与两个发版工作流（`rm -rf .git .github/workflows/release-please.yml .github/workflows/release.yml`），再 `git init` 并重新提交。
-
-</details>
-
-## 常用命令
-
-| 命令 | 作用 |
-| --- | --- |
-| `npm run dev` | 启动开发服务器与本地后台 |
-| `npm run build` | 构建静态产物到 `dist/` |
-| `npm run preview` | 预览上一次构建的产物 |
-| `npm run check` | `astro check` 与 16 个源码守卫 |
-| `npm test` | 运行 Vitest 用例，不构建 |
-| `npm run verify` | 十步完整校验：检查、构建、字体覆盖、页面快照、测试、编辑器岛与产物守卫 |
-| `npm run theme:update -- --check` | 只列主题更新清单，不写文件 |
-| `npm run theme:update` | 按 `theme.json` 基准逐文件同步主题更新 |
-| `npm run font:build` | 按当前内容重建字体分片与清单 |
-| `npm run check:subpath` | 以子路径真实构建一次并校验产物 |
-| `npm run capture:docs-images` | 用系统 Chrome 重拍 docs 的 12 张截图（先 `npm run build`；后台两张自动起 dev server） |
-
-- `npm run verify` 需要站点地址：`SITE_URL=<SITE-URL> npm run verify`。
-- `npm run font:build` 需要 Python 3 与 `fonttools`、`brotli`：`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`；脚本优先用项目内 `.venv`，也可以用 `FONT_PYTHON` 指定解释器。日常开发与构建不需要这套环境。
-- 全部命令与用途见[开发文档 · 全部命令](docs/developers/development.md#全部命令)。
+适用边界：适合单人或小团队通过 Git 维护技术博客与项目档案，不含多人实时协同、账号体系或动态评论后端。
 
 ## 目录结构
 
-只列会用到的层级：
+日常写作只需改动 `content/`，调整外观与配置只需改动 `src/data/settings/`，无需修改 `src/` 源码。
 
 ```text
-content/            作者内容：blog/、projects/、bits/、devlog/、about/
-src/                主题代码：pages/、layouts/、components/、lib/、styles/
-src/data/settings/  五个设置 JSON：site、shell、home、page、ui
-public/             静态资源：图标、头像、字体、图片与 _headers
-scripts/            检查、字体、内容与主题同步脚本
-docs/               使用文档、开发文档、Agent 文档与截图
-tools/              字符集基线、字体清单与生成标记
-tests/              Vitest 用例与页面快照
-.github/workflows/  CI、Pages 部署与发版工作流
+content/            五大内容集合与随文资源：blog/、projects/、bits/、devlog/、about/
+src/data/settings/  五个主题设置 JSON：site、shell、home、page、ui
+public/             静态资源：站点图标、头像、WOFF2 字体分片、共享图片与 _headers
+src/                主题源码：pages/、layouts/、components/、lib/、styles/
+scripts/ & tools/   自动化校验、字体切片、theme:update 脚本，以及字集基线与字体清单
+tests/ & docs/      Vitest 测试、Svelte 组件测试、HTML 快照，以及使用/开发/Agent 文档
 ```
 
-写内容只改 `content/`，改外观只改 `src/data/settings/`；两者都不需要动主题代码。
+## 常用命令
 
-## 本地后台
+| 命令 | 用途 |
+| --- | --- |
+| `npm run dev` | 启动本地开发服务器与 `/admin/` 可写后台 |
+| `npm run build` | 构建静态产物至 `dist/`（正式构建需传 `SITE_URL`） |
+| `npm run preview` | 本地预览已构建的 `dist/` 静态产物 |
+| `npm run check` | 执行 `astro check` 与 16 项源码检查 |
+| `npm test` | 运行 Vitest 单元测试 |
+| `SITE_URL=<URL> npm run verify` | 执行十步完整校验：源码、构建、字体覆盖、快照与产物检查 |
+| `npm run theme:update` | 按 `theme.json` 单向三方合并更新（加 `-- --check` 预览） |
+| `npm run font:build` | 重建 WOFF2 分片（需 Python 3、`fonttools`、`brotli`） |
 
-`npm run dev` 后打开 `/admin/`，侧栏底部也有入口。后台直接读写仓库文件，没有数据库，也不会自动提交。
+全部 50 个脚本说明见[开发文档 · 全部命令](docs/developers/development.md#全部命令)。
 
-| 侧栏 | 路由 | 作用 |
+## 部署与主题更新
+
+| 环境变量 | 用途 | 默认行为 |
 | --- | --- | --- |
-| 概览 | `/admin/` | 内容规模、标签、字数、最近条目与写作活动 |
-| 主题 | `/admin/theme/` | 八组主题设置与站点时区 |
-| 写作 | `/admin/content/` | 五个内容区的条目管理、编辑与预览 |
-| 资源 | `/admin/resources/` | 图片、附件、引用状态与批量操作 |
-| 快照 | `/admin/data/` | 设置的导出与导入 |
-
-生产构建里的后台只显示只读提示。操作细节见[后台使用](docs/admin.md)。
-
-## 部署
-
-构建期两个环境变量决定页面里的绝对地址：
-
-| 变量 | 作用 | 默认 |
-| --- | --- | --- |
-| `SITE_URL` | 站点完整地址，用于订阅源、canonical、`og:url`、分享图与站点地图 | 未设置时回退 `https://example.invalid`，站点地图不生成 |
-| `ASTRO_VERSICARIUM_BASE_PATH` | 子目录部署前缀 | `/` |
+| `SITE_URL` | 公开根地址（仅协议与域名） | 回退 `https://example.invalid`，不生成站点地图 |
+| `ASTRO_VERSICARIUM_BASE_PATH` | 子目录前缀（如 `/blog/`） | `/`（根路径部署） |
 
 ```bash
-SITE_URL=<SITE-URL> npm run build
-SITE_URL=<SITE-URL> ASTRO_VERSICARIUM_BASE_PATH=/<SUBDIR>/ npm run build
+SITE_URL=https://example.com npm run build
+SITE_URL=https://example.com ASTRO_VERSICARIUM_BASE_PATH=/blog/ npm run build
 ```
 
-仓库自带 `.github/workflows/pages.yml`。改文件开头三处即可：`on.push.branches` 的发布分支、`env.SITE_URL`、`env.ASTRO_VERSICARIUM_BASE_PATH`。工作流在构建后运行 `node ./scripts/check-deployment-base.mjs`，检查重复前缀、不可解析的站内地址与缺部署 base 的站内 URL，再把 `dist/` 上传成 Pages 产物。
+- **GitHub Pages**：修改 `.github/workflows/pages.yml` 顶部的分支、`SITE_URL` 与子路径前缀即可发布。
+- **基路径守卫**：工作流构建后自动校验重复前缀、不可解析地址与缺部署 base 的站内 URL。
+- **静态托管平台**：构建 `dist/` 时，`postbuild` 会自动将 CSP 哈希写入 `dist/_headers`。
+- **单向主题更新**：`theme:update` 自动保护 `content/`、设置、字库与 `README.md`，而 `docs/` 随上游同步。
 
-- Netlify 读仓库自带的 `netlify.toml`（`npm run build` + `dist`）。
-- Cloudflare Pages 等平台手动填构建命令与输出目录，在构建环境里设置 `SITE_URL`。
-- 发布前跑一次完整校验：`SITE_URL=<SITE-URL> npm run verify`。
+## 文档与许可
 
-完整步骤、失败排查与子目录写法见[部署上线](docs/deploy.md)。
+| 使用文档 | 核心内容 |
+| --- | --- |
+| [安装与运行](docs/install.md) | Node.js 环境要求、模板初始化、本地启动与首次构建 |
+| [内容与写作](docs/content.md) | 五大集合、多版本与系列、两级时区及 Markdown 扩展语法 |
+| [主题设置](docs/settings.md) | 八组设置项、五个 JSON 配置、字体重建与站点图标 |
+| [后台使用](docs/admin.md) | `/admin/` 五大页面功能、排序分组规则与读写边界 |
+| [部署上线](docs/deploy.md) | 站点地址与子目录、GitHub Pages、CSP 响应头与 Nginx 配置 |
+| [主题更新](docs/update.md) | 单向三方合并机制、自有路径保护清单与冲突消解 |
+| [常见问题](docs/faq.md) | 时区、排版、缓存、路径转换与构建校验排障 |
 
-## 主题更新
+延伸阅读：[使用文档索引](docs/README.md) · [开发文档](docs/developers/) · [Agent 文档](docs/agents/)
 
-主题更新单向走 `main` → 自己的站点。`theme.json` 记录仓库地址、分支与基准提交，`npm run theme:update` 按文件三方合并，成功后把基准提交换成目标提交。
-
-- 先看清单：`npm run theme:update -- --check`。
-- 站点自有路径不被覆盖：`content/`、`src/data/settings/`、`public/images/`、`public/author/`、`public/fonts/`、`tools/`、`tests/fixtures/`、`README.md`、`theme.json`、`.github/workflows/pages.yml`，以及生成的字体样式表。
-- `docs/` 不算站点自有路径，会随主题一起更新。
-- 演示站同步字体资产时加 `--include-fonts`，普通站点不加。
-- 冲突标记写进文件，命令以失败状态结束，解决后重跑。
-
-步骤与冲突处理见[主题更新](docs/update.md)。
-
-## 文档
-
-使用文档，按阅读顺序：
-
-- [安装与运行](docs/install.md)
-- [内容与写作](docs/content.md)
-- [主题设置](docs/settings.md)
-- [后台使用](docs/admin.md)
-- [部署上线](docs/deploy.md)
-- [主题更新](docs/update.md)
-- [常见问题](docs/faq.md)
-
-其他：
-
-- [使用文档索引](docs/README.md)
-- [开发文档](docs/developers/)：改主题代码、维护仓库、发布版本。
-- [Agent 文档](docs/agents/)：仓库地图、事实台账与常见改动入口。
-
-## 致谢与许可
-
-- 主题设计起点：[cxro/astro-whono](https://github.com/cxro/astro-whono)，页面布局、后台框架、Markdown 扩展与字体子集流程来自该项目。
-- 许可：[MIT](LICENSE)。
+本主题派生自 [cxro/astro-whono](https://github.com/cxro/astro-whono)，代码与文档基于 [MIT](LICENSE) 许可发布。

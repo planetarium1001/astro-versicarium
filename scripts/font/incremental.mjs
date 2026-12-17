@@ -19,7 +19,7 @@ import {
 
    判据分三层，任一层不满足都不能短路：
    1. 输入哈希（manifest.inputs）与当前字符集/源清单/管线配置一致；
-   2. 116 个分片文件齐全且字节数、SHA-256、文件名哈希、URL 目录都与清单一致
+   2. 全部分片文件齐全且字节数、SHA-256、文件名哈希、URL 目录都与清单一致
       —— 只看哈希会漏掉被手改/被合并冲突截断的分片；
    3. 由清单派生的生成文件（两份 CSS、charset-common.sha256 戳记）与清单一致。
 
@@ -50,7 +50,7 @@ const DERIVED_OUTPUTS = (paths = PATHS) => [
  * 核验分片清单与磁盘：文件齐全、字节数/sha256/文件名哈希一致，且目录里没有清单之外的 woff2。
  * @param {object} manifest
  * @param {{ root?: string, paths?: FontPaths }} [options]
- * @returns {Promise<string[]>} 问题列表（空数组 = 116 面与清单一致）
+ * @returns {Promise<string[]>} 问题列表（空数组 = 全部分片与清单一致）
  */
 export const collectFaceInventoryProblems = async (
   manifest,
@@ -137,8 +137,8 @@ export const collectIncrementalToolchain = (manifest, { collect = collectFontToo
   return formatToolchainSignature(collect());
 };
 
-/** 116 面的独立锚点：base 34 / dlc 82（与 font:check 的 OK 行、manifest 提交物一致）。 */
-export const FACE_COUNT_ANCHORS = { base: 35, dlc: 82 };
+/** 119 面的独立锚点：base 37 / dlc 82（与 font:check 的 OK 行、manifest 提交物一致）。 */
+export const FACE_COUNT_ANCHORS = { base: 37, dlc: 82 };
 
 /**
  * 用独立锚点（HEAD 的 manifest 或硬编码面数）校验当前清单，防止「清单被截断但仍自洽」。
@@ -150,7 +150,14 @@ export const collectFaceSetProblems = ({ expected = null, current = null, counts
   const problems = [];
   const currentFaces = Array.isArray(current?.faces) ? current.faces : [];
   const expectedFaces = Array.isArray(expected?.faces) ? expected.faces : [];
-  const currentById = new Map(currentFaces.map((face) => [face.id, face]));
+  const currentById = new Map();
+  for (const face of currentFaces) {
+    if (currentById.has(face.id)) {
+      problems.push(`清单存在重复分片 id: ${face.id}`);
+      continue;
+    }
+    currentById.set(face.id, face);
+  }
 
   for (const face of expectedFaces) {
     const actual = currentById.get(face.id);
@@ -264,7 +271,7 @@ export const evaluateIncremental = async ({
     return { mode: 'rebuild', reasons, warnings, changedInputs, faceCount: faces.length, mismatched };
   }
 
-  // 3. 116 面清单（文件齐全 + 字节数 + sha256 + 无孤儿文件）。
+  // 3. 全部分片清单（文件齐全 + 字节数 + sha256 + 无孤儿文件）。
   const inventoryProblems = await collectFaceInventoryProblems(manifest, { root, paths });
   if (inventoryProblems.length > 0) {
     return {
@@ -339,8 +346,9 @@ export const readManifestIfPresent = async () => {
  * font:subset 删除 public/fonts 后被桩挡下的破坏性路径）。
  */
 export const toolchainDriftMessage = (recorded, report) => {
-  if (!recorded) return null;
-  const current = `fonttools==${report.fontTools};brotli==${report.brotli}`;
+  if (!recorded || !report) return null;
+  const current = formatToolchainSignature(report);
+  if (!current) return null;
   if (recorded === current) return null;
   return `Python 工具链漂移：清单记录 ${recorded}，探针桩报告 ${current}`;
 };

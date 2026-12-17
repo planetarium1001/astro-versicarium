@@ -472,15 +472,24 @@ describe('级联动效：串行，一次只走一步', () => {
     ).filter(Boolean);
     expect(keys.length, '归档 dialog 需要标签可点').toBeGreaterThan(0);
 
-    // 选一个能筛掉内容的标签（隐藏集合非空）
+    // 优先选一个能隐藏至少整组月份的标签，以覆盖整月淡出与局部淡出路径
+    const sectionElements = Array.from(document.querySelectorAll<HTMLElement>('[data-entry-section]'));
+    const tagHidesWholeSection = (key: string) =>
+      sectionElements.some((section) => {
+        const members = Array.from(section.querySelectorAll<HTMLElement>('[data-entry-item]'));
+        return (
+          members.length > 0 &&
+          members.every((member) => {
+            const item = indexItems.find((entry) => entry.slug === (member.dataset.slug ?? ''));
+            return !item || !getTagKeys(item.tags).includes(key);
+          })
+        );
+      });
     let picked = '';
-    for (const key of keys) {
-      const hides = indexItems.some((item) => !getTagKeys(item.tags).includes(key));
-      if (hides) {
-        picked = key;
-        break;
-      }
-    }
+    picked =
+      keys.find((key) => tagHidesWholeSection(key)) ??
+      keys.find((key) => indexItems.some((item) => !getTagKeys(item.tags).includes(key))) ??
+      '';
     expect(picked, '需要一个会筛掉内容的标签').not.toBe('');
 
     // 必须走 clickTag（内部等 aria-pressed + 250ms）：标签筛选是防抖的，

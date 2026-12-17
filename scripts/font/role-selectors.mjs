@@ -79,8 +79,8 @@ export const ROLE_SELECTORS = {
   }
 };
 
-/** 提取时排除的容器：不参与任何角色的可见文本。 */
-export const TEXT_EXCLUDE_SELECTORS = ['script', 'style', 'noscript', 'template', 'svg', 'head', 'title'];
+/** 提取时排除的容器：不参与任何角色的可见文本（.katex 使用自带 KaTeX_* 字体并含隐藏 MathML 控制符）。 */
+export const TEXT_EXCLUDE_SELECTORS = ['script', 'style', 'noscript', 'template', 'svg', 'head', 'title', '.katex'];
 
 /**
  * 构建时刻文本（`data-font-role-clock`）：admin 概览的 Last Build 把 `new Date()`

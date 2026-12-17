@@ -60,7 +60,7 @@ export const LEGACY_ABOUT_TITLE = '关于';
 export const LEGACY_QUOTE = 'A minimal Astro theme\nfor blogs, notes, and docs.\nDesigned for reading,\nopen-source.';
 export const LEGACY_FOOTER_START_YEAR = 2026;
 export const LEGACY_FOOTER_SHOW_CURRENT_YEAR = true;
-export const LEGACY_FOOTER_COPYRIGHT = 'Versicarium · 垄录 · Planetarium';
+export const LEGACY_FOOTER_COPYRIGHT = 'Versicarium · 垄录';
 export const DEFAULT_PRESET_SOCIAL_ORDER: SiteSocialPresetOrder = {
   github: 1,
   x: 2,
@@ -69,7 +69,7 @@ export const DEFAULT_PRESET_SOCIAL_ORDER: SiteSocialPresetOrder = {
 export const LEGACY_SOCIAL_LINKS: SiteSocialLinks = {
   github: 'https://github.com/planetarium1001/astro-versicarium',
   x: null,
-  email: 'me@planetarium1001.com',
+  email: 'hello@example.com',
   presetOrder: { ...DEFAULT_PRESET_SOCIAL_ORDER },
   custom: [],
   resolvedSocialItems: []
@@ -184,7 +184,7 @@ export const DEFAULT_PAGE: PageSettings = {
     title: LEGACY_BITS_TITLE,
     subtitle: LEGACY_BITS_SUBTITLE,
     defaultAuthor: {
-      name: 'Versicarium',
+      name: '站点作者',
       avatar: 'author/avatar.png'
     }
   },

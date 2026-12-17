@@ -1,63 +1,67 @@
-# 约定与禁止
+# 工程约束与门禁对照
 
-## 范围
+源码边界、产物安全与文档契约由 `npm run check` 与 `verify` 校验。命令见 [facts.md](facts.md#命令全表)，操作见 [tasks.md](tasks.md)。
 
-本篇覆盖：必须执行的动作、禁止的动作、目录与提交边界、失败处理。前置：读过 [facts.md](facts.md) 与 [tasks.md](tasks.md)。
+## 一、公开端与本地后台隔离
 
-## 必须
+后台五页仅在 `npm run dev`（`import.meta.env.DEV`）下可写，生产构建仅输出纯静态站点。
 
-- 改完代码或设置后运行 `npm run check`。
-- 提交前运行 `SITE_URL=<SITE-URL> npm run verify`，`SITE_URL` 换成站点真实地址。
-- 改内容后重跑 `npm run font:build`，否则 `check:font-charset` 会红。
-- 改生成物时先改输入或脚本，再用对应命令重建，不手工修补产物。
-- 改站点时区、条目时区或日期展示前，先读 `src/utils/site-timezone.ts`、`src/lib/entry-timezone.ts` 与 `src/content.config.ts`；站点时区优先级只在 `resolveSiteTimezone` 一处实现，条目时区回落只在 `getEntryTimezone` 一处实现，不要在调用点各写一份。
-- 改 Markdown 行为（居中、提示块、白名单、摘要清洗）时同时检查公开页管线与编辑器预览，两者共用 `src/plugins/markdown-pipeline.mjs` 与 `src/plugins/sanitize-schema.mjs`。
-- 提交前看 `git status --porcelain` 与 `git diff --stat`，确认改动范围。
-- 快照变化时逐条核对是否由本次改动引起，再一起提交。
+- 公开 UI 层禁止导入 `admin-console/**` 或 `components/admin/**`（白名单≤300 行除外）。
+- 前后台共用常量与存储键放入 `src/lib/public-chrome/`，禁止导入 `node:*`、`theme-settings.ts` 或后台模块。
+- 后台样式与脚本仅在开发态挂载，禁止向 `dist/` 泄漏 `.admin-*` 样式、后台表单或 emoji 资源。
+- `/api/admin/*` 路由在生产构建须导出静态 404 GET 占位；线上变更统一通过提交仓库文件完成。
+- **门禁**：`check:import-boundary` 与 `check:prod-artifacts` 拦截越界导入与产物泄漏，防止首屏膨胀。
 
-## 禁止
+## 二、生成物与版本号同步
 
-- 直接改 `src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css`。
-- 直接改 `public/fonts/`、`tools/font-manifest.json`、`tools/charset-common.txt`、`tools/charset-roles.json`。
-- 直接改 `tests/fixtures/` 下的快照文件。
-- 跳过 `npm run verify` 直接提交。
-- 提交 `node_modules/`、`dist/`、`.astro/`。
-- 手改 `CHANGELOG.md` 与 `package.json` 的版本号（发版流程见[版本与发布](../developers/release.md)）。
-- 把站点定制写进主题仓库。
-- 在生产构建里依赖后台写入能力。
-- 改动与本次任务无关的文件。
+- 禁止手改 `public/fonts/`、`fonts*.generated.css` 与 `tools/` 下的字体清单及字符集；变更后运行 `npm run font:build`。
+- 禁止手改派生图标、`tools/brand-images.json` 与 `tests/fixtures/`；快照通过 `npm run test:fixtures` 刷新。
+- 禁止在 `public/_headers` 手写 CSP；`postbuild` 由 `check-csp.mjs` 计算 sha256 并写入 `dist/_headers`。
+- 版本变更须同步 `package.json`、manifest、`CHANGELOG`、`facts.md` 与项目 `versionLabel` 五处。
+- 发布与版本同步流程见[版本与发布](../developers/release.md)。
+- **门禁**：由 `check:font-charset`、`font:coverage`、`check:release-version` 与 `check:csp` 拦截。
 
-## 目录约定
+## 三、单向主题同步与部署路径
 
-- 内容在 `content/`，每个条目一个目录，主文件与图片、附件放在一起。
-- 页面在 `src/pages/`，路由由目录结构决定。
-- 样式在 `src/styles/`，组件样式在 `src/styles/components/`。
-- 浏览器脚本在 `src/scripts/`，服务端与共享逻辑在 `src/lib/`。
-- 时区纯函数在 `src/utils/`（`site-timezone.ts`、`timezone.ts`），条目时区回落与错误文案在 `src/lib/entry-timezone.ts`。
-- 设置 JSON 在 `src/data/settings/`，只通过设置字段改站点行为。
+- 主题源仓库只保留通用代码、示例内容与文档，不写入私有站点定制。
+- `scripts/theme-update.mjs` 默认保护 `content/`、`src/data/settings/`、自有 `public/`、`tools/` 与快照等路径。
+- 字体 CSS、`public/fonts/` 与 `font-manifest.json` 须成套更新；仅主题演示站通过 `--include-fonts` 同步上游字体。
+- 站内链接与静态资源统一用 `src/utils/format.ts` 的 `createWithBase()` 拼接部署前缀，禁止硬编码 `/xxx`。
+- **门禁**：`npm run check:subpath` 校验子路径构建与「缺部署 base」，防止下游同步丢数据或子目录 404。
 
-## 后台边界
+## 四、时区与日期单一事实源
 
-- 后台五个页面只在开发环境可写，由 `import.meta.env.DEV` 门禁。
-- 生产构建只输出静态页面，不渲染后台表单与脚本，`/api/admin/*` 返回 404 占位。
-- 后台写入改仓库文件；配置对象存储时图片写入云端。
-- 生产环境需要的改动走内容文件与设置文件，不走后台。
+- 站点时区仅在 `site-timezone.ts` 的 `resolveSiteTimezone()` 实现（`SITE_TIMEZONE` > `site.json` > 默认值）。
+- 条目时区仅在 `entry-timezone.ts` 的 `getEntryTimezone()` 实现（后台为 `resolveEntryTimeZone()`），缺省跟随站点。
+- 归档分组（`src/lib/archive.ts`）与纯日期列表固定读字面 `dateText`；条目时区仅用于无偏移时刻解析与带时分展示。
+- **门禁**：由 `tests/*timezone*.test.ts` 覆盖，防止跨时区月初凌晨条目在归档页被误划入上一月份。
 
-## 提交边界
+## 五、HTML 白名单消毒与严格 CSP
 
-- 主题仓库只放模板通用内容：主题代码、脚本、示例内容与文档。
-- 个人定制放站点仓库：站点设置、内容、图片、头像、字体与站点 README。
-- 站点自有路径在 `theme:update` 中不会被覆盖，见 [tasks.md](tasks.md)。
-- 生成物与快照随改动一起提交，保证仓库可直接构建。
-- 提交信息与流程见[开发文档](../developers/development.md)。
+- 修改 Markdown 指令、HTML 白名单或摘要逻辑时，须同时验证公开页渲染与后台编辑器预览。
+- `sanitize-schema.mjs` 中 `align` 须移出 `*` 通配位，仅在标题、段落、`div`、`th`、`td` 放行 `center|left|right`。
+- `div` 的 `className` 保持通配白名单放行，禁止改为固定枚举，以免清空 `callout`、`md-center` 等插件类名。
+- 摘要统一调用 `src/utils/excerpt.ts` 的 `cleanMarkdownToText()`，保持「去标签前仅解码空白实体、去标签后全量解码」两阶段顺序。
+- 公开模板禁止输出 `onload=`、`onclick=` 等内联事件属性；首屏同步脚本使用 `<script is:inline>` 或外部模块。
+- **门禁**：`check:csp` 拒绝含 `on*=` 的产物；单测与 `check:markdown-smoke` 守护白名单与实体解码契约。
 
-## 失败处理
+## 六、文档引用规范与机械契约
 
-- `npm run check` 失败先修类型与守卫报错，不要用跳过检查绕过。
-- `npm run verify` 失败时按十步顺序定位，顺序见 [facts.md](facts.md#verify-十步)。
-- `verify` 第 4 步会改写 `tests/fixtures/`，属于预期行为，检查差异后提交。
-- 产物守卫失败先确认 `SITE_URL` 与 `ASTRO_VERSICARIUM_BASE_PATH`，再看 `dist/`。
-- `check:font-charset` 失败说明内容变了但字体没重建，跑 `npm run font:build`。
-- `check:release-version` 失败先对 `package.json`、`.release-please-manifest.json`、`CHANGELOG.md` 最新段、`docs/agents/facts.md` 与 `content/projects/versicarium/index.md` 的 `versionLabel`，改完把 `docs/agents/facts.md` 的三行一并同步。
-- `check:doc-contracts` 失败时先看 `docs/admin.md` 的契约，再看 `CHANGELOG.md` 最新段是否缺本批 needle。
-- 构建失败与端口问题的排查见[常见问题](../faq.md)。
+- `README.md` 与 `docs/**` 严禁出现 `文件:行号`、`#L` 锚点、「文件名 + 第 N 行」及任何 emoji；定位统一写路径加稳定符号名。
+- 相对链接须可解析；维护命令非占位符 `SITE_URL` 须为 `https://planetarium1001.github.io`，Node.js 下限统一写 `22.23.4`。
+- 修改后台行为或 `docs/admin.md` 时，须与 `scripts/check-doc-contracts.mjs` 的 `CONTRACTS` 保持一致。
+- **门禁**：由 `check:doc-citations`、`check:doc-contracts` 与 `docs-facts.test.ts` 拦截行号漂移与断链。
+
+## 提交前自检与排查
+
+1. 日常修改运行 `npm run check`；改文档后加跑 `node scripts/check-doc-citations.mjs` 与 `docs-facts` 单测。
+2. 交付前运行 `SITE_URL=https://planetarium1001.github.io npm run verify`，并核对 `tests/fixtures/` 差异。
+
+| 失败门禁 | 排查与修复方向 |
+| --- | --- |
+| `check:font-charset` / `font:coverage` | 内容新增了未覆盖字符，执行 `npm run font:build` 重建字库 |
+| `check:prod-artifacts` | 确认传入非空 `SITE_URL`，并排查是否有后台样式或脚本被公开页引用 |
+| `check:release-version` | 对照第二章列出的五处版本号来源并同步更新 |
+| `check:doc-contracts` | 对照 `scripts/check-doc-contracts.mjs` 补齐 `docs/admin.md` 或 `CHANGELOG.md` 最新段关键词 |
+
+端口冲突或 Git Bash 路径问题见[常见问题](../faq.md)，完整提交流程见[开发工作流](../developers/development.md)。

@@ -26,13 +26,53 @@ afterEach(async () => {
   }
 });
 
+interface TestBlogEntry {
+  id: string;
+  versionGroup?: string;
+  versionLabel?: string;
+  slug?: string;
+  draft?: boolean;
+  body?: string;
+}
+
 /** 造一个最小可校验的站点：五个集合各一条，blog 里故意带版本组字段。 */
-const createSite = async (options: { repository: string; remote?: string }): Promise<string> => {
+const createSite = async (options: {
+  repository: string;
+  remote?: string;
+  branch?: string;
+  themeBranch?: string;
+  blogEntries?: TestBlogEntry[];
+}): Promise<string> => {
   const dir = await mkdtemp(path.join(tmpdir(), 'corpus-scope-'));
   tempDirs.push(dir);
-  const collections = ['blog', 'bits', 'projects', 'devlog'] as const;
-  for (const collection of collections) {
-    const id = collection === 'blog' ? '2026-01-02-post' : `2026-01-0${collection === 'bits' ? 3 : collection === 'projects' ? 4 : 5}-${collection}`;
+  const defaultBlogs: TestBlogEntry[] = [
+    { id: '2026-01-01-post-v1', versionGroup: 'demo-group', versionLabel: '0.9.0' },
+    { id: '2026-01-02-post-v2', versionGroup: 'demo-group', versionLabel: '1.0.0' }
+  ];
+  for (const blog of options.blogEntries ?? defaultBlogs) {
+    const entryDir = path.join(dir, 'content', 'blog', blog.id);
+    await mkdir(entryDir, { recursive: true });
+    const lines = [
+      '---',
+      'title: 测试条目',
+      'description: 用于校验示例内容规则作用域的临时条目。',
+      'date: 2026-01-02',
+      `draft: ${blog.draft ? 'true' : 'false'}`
+    ];
+    if (blog.slug !== undefined) lines.push(`slug: ${JSON.stringify(blog.slug)}`);
+    if (blog.versionGroup !== undefined) lines.push(`versionGroup: ${blog.versionGroup}`);
+    if (blog.versionLabel !== undefined) lines.push(`versionLabel: ${JSON.stringify(blog.versionLabel)}`);
+    lines.push(
+      '---',
+      '',
+      blog.body ?? '正文一段，用来满足语料校验的最小长度要求，内容本身不参与断言。',
+      ''
+    );
+    await writeFile(path.join(entryDir, 'index.md'), `${lines.join('\n')}\n`, 'utf8');
+  }
+  const otherCollections = ['bits', 'projects', 'devlog'] as const;
+  for (const collection of otherCollections) {
+    const id = `2026-01-0${collection === 'bits' ? 3 : collection === 'projects' ? 4 : 5}-${collection}`;
     const entryDir = path.join(dir, 'content', collection, id);
     await mkdir(entryDir, { recursive: true });
     const lines = [
@@ -42,10 +82,6 @@ const createSite = async (options: { repository: string; remote?: string }): Pro
       'date: 2026-01-02',
       'draft: false'
     ];
-    if (collection === 'blog') {
-      // 版本组字段：主题源仓库里必须报错，站点实例里必须放行。
-      lines.push('versionGroup: demo-group', 'versionLabel: "1.0.0"');
-    }
     if (collection === 'projects') {
       lines.push('slug: demo-project', 'versionLabel: "1.0.0"');
     }
@@ -60,11 +96,11 @@ const createSite = async (options: { repository: string; remote?: string }): Pro
   );
   await writeFile(
     path.join(dir, 'theme.json'),
-    `${JSON.stringify({ repository: options.repository, branch: 'main', commit: 'abc1234' }, null, 2)}\n`,
+    `${JSON.stringify({ repository: options.repository, branch: options.themeBranch ?? 'main', commit: 'abc1234' }, null, 2)}\n`,
     'utf8'
   );
   if (options.remote) {
-    await run('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+    await run('git', ['init', '-q', '-b', options.branch ?? 'main'], { cwd: dir });
     await run('git', ['remote', 'add', 'origin', options.remote], { cwd: dir });
   }
   return dir;
@@ -96,6 +132,35 @@ describe('repo-identity：示例口径规则的统一判据', () => {
     tempDirs.push(dir);
     expect(isThemeSourceRepo(dir)).toBe(false);
   });
+
+  it('同仓 origin 但当前分支为 demo（theme.json.branch 为 main）时按演示站点实例处理', async () => {
+    const { isThemeSourceRepo } = await import('../scripts/lib/repo-identity.mjs');
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme',
+      remote: 'git@github.com:example/theme.git',
+      branch: 'demo',
+      themeBranch: 'main'
+    });
+    expect(isThemeSourceRepo(dir)).toBe(false);
+  });
+
+  it('同仓 origin 下功能分支 feat/test-branch 仍按主题源仓库处理，而 demo 分支按演示站点实例排除', async () => {
+    const { isThemeSourceRepo } = await import('../scripts/lib/repo-identity.mjs');
+    const featDir = await createSite({
+      repository: 'https://github.com/example/theme.git',
+      remote: 'ssh://git@github.com/example/theme.git',
+      branch: 'feat/test-branch',
+      themeBranch: 'main'
+    });
+    const demoDir = await createSite({
+      repository: 'https://github.com/example/theme.git',
+      remote: 'ssh://git@github.com/example/theme.git',
+      branch: 'demo',
+      themeBranch: 'main'
+    });
+    expect(isThemeSourceRepo(featDir)).toBe(true);
+    expect(isThemeSourceRepo(demoDir)).toBe(false);
+  });
 });
 
 describe('check-content-corpus 的示例内容规则只在主题源仓库生效', () => {
@@ -124,5 +189,100 @@ describe('check-content-corpus 的示例内容规则只在主题源仓库生效'
     const result = await runCorpus(dir);
     expect(result.output).not.toContain('示例内容不再演示');
     expect(result.code).toBe(0);
+  });
+
+  it('同仓 demo 分支放行成组 versionGroup，且指向 frontmatter.slug 的站内链接通过校验', async () => {
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme',
+      remote: 'git@github.com:example/theme.git',
+      branch: 'demo',
+      themeBranch: 'main',
+      blogEntries: [
+        {
+          id: '2026-10-12-versicarium-v1',
+          slug: 'why-versicarium',
+          versionGroup: 'why-versicarium',
+          versionLabel: '0.1.0'
+        },
+        {
+          id: '2026-12-05-versicarium-v3',
+          slug: 'why-versicarium',
+          versionGroup: 'why-versicarium',
+          versionLabel: '0.2.6'
+        },
+        {
+          id: '2026-12-06-reader-note',
+          body: '延伸阅读请看[初衷定稿](/blog/why-versicarium/)。'
+        }
+      ]
+    });
+    const result = await runCorpus(dir);
+    expect(result.code).toBe(0);
+  });
+
+  it('versionGroup 只有 1 篇成员时报错退出码为 1', async () => {
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme',
+      remote: 'git@github.com:example/theme.git',
+      branch: 'demo',
+      blogEntries: [
+        {
+          id: '2026-10-12-solo-version',
+          slug: 'why-versicarium',
+          versionGroup: 'why-versicarium',
+          versionLabel: '0.1.0'
+        }
+      ]
+    });
+    const result = await runCorpus(dir);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('versionGroup why-versicarium');
+  });
+
+  it('同一 versionGroup 内成员 slug 不一致时报错退出码为 1', async () => {
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme',
+      remote: 'git@github.com:example/theme.git',
+      branch: 'demo',
+      blogEntries: [
+        {
+          id: '2026-10-12-versicarium-v1',
+          slug: 'why-versicarium-old',
+          versionGroup: 'why-versicarium',
+          versionLabel: '0.1.0'
+        },
+        {
+          id: '2026-12-05-versicarium-v3',
+          slug: 'why-versicarium',
+          versionGroup: 'why-versicarium',
+          versionLabel: '0.2.6'
+        }
+      ]
+    });
+    const result = await runCorpus(dir);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('slug 必须一致');
+  });
+
+  it('公开文章指向 draft: true 草稿条目或新禁词出现时报错退出码为 1', async () => {
+    const dir = await createSite({
+      repository: 'https://github.com/example/theme',
+      remote: 'git@github.com:example/my-site.git',
+      blogEntries: [
+        {
+          id: '2026-12-09-unpublished-notes',
+          slug: 'draft-secret',
+          draft: true
+        },
+        {
+          id: '2026-12-10-published',
+          body: '综上所述，这篇草稿 [草稿](/blog/draft-secret/) 不应被公开链接。'
+        }
+      ]
+    });
+    const result = await runCorpus(dir);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('/blog/draft-secret/');
+    expect(result.output).toContain('综上所述');
   });
 });

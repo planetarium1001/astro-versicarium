@@ -1,6 +1,6 @@
 {
-  "introLead": "Versicarium · 垄录 是一个面向开发者的内容与版本管理博客主题：文章、项目版本、开发日志与动态共用同一套内容结构。",
-  "introMore": "更多内容请访问",
+  "introLead": "欢迎来到这座纯文本静态站点。修改 src/data/settings/ 即可换上你的站名与导语，在 content/ 下放入文件夹就能开始写作。",
+  "introMore": "按标签翻阅可点开",
   "introMoreLinks": [
     "blogTag",
     "tag"

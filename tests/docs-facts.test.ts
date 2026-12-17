@@ -45,6 +45,7 @@ const DOCS_AGENTS_FACTS = 'docs/agents/facts.md';
 const DOCS_DEV = [
   'docs/developers/README.md',
   'docs/developers/admin.md',
+  'docs/developers/architecture-admin-subsystem.md',
   'docs/developers/architecture.md',
   'docs/developers/content.md',
   'docs/developers/dependencies.md',
