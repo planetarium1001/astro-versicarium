@@ -1,12 +1,10 @@
 # 站点图标
 
-## 范围
-
-本篇覆盖：`site.json` 的 `favicon` 字段解析、生成器输出、品牌源图与派生图、根路径接管、后台上传与反向代理放行。前置：仓库能本地运行，设置字段说明见 [主题设置](../settings.md)。
+浏览器与爬虫除读取 `<link rel="icon">` 外，还常直接请求根路径默认图标。仓库通过单一品牌源图自动派生与双路根路径接管保障图标一致性；用户配置见[主题设置](../settings.md)。
 
 ## 配置字段与校验
 
-`site.json` 的 `favicon` 块有三个字段，都以 `/` 开头的 public 路径书写：`svg` 是标签页图标（`.svg`，可选），`png` 是标签页主入口（`.png`），`appleTouchIcon` 是 iOS 主屏图标（`.png`，可选）。
+`src/data/settings/site.json` 的 `favicon` 提供三个 `public` 根相对槽位（另保留 `favicon.source` 仅供 CLI 生成器读取）：
 
 ```json
 {
@@ -18,124 +16,86 @@
 }
 ```
 
-`normalizeSiteFaviconPath`（`src/utils/format.ts`）负责格式校验：
-
-- 去首尾空白、反斜杠转正斜杠、去掉开头的 `./`；
-- 拒绝带协议的 URL、`//` 开头、包含 `..`、`?` 或 `#` 的路径；
-- 接受 `/` 或 `public/` 开头的路径并统一成 `/...`，扩展名必须与字段匹配；非法值返回 `undefined`，空串返回 `null`。
-
-`src/lib/settings/`（`resolve*.ts` + `read.ts`）用 `resolveValue` 读取：合法值优先，缺失或非法时回退 `DEFAULT_SITE_FAVICON`（`src/utils/favicon-defaults.ts`）。合法路径即使文件不存在也会保留，渲染时跳过。
-
-后台保存时，`src/lib/admin-console/theme-shared/canonicalize.ts` 的 `canonicalFaviconSlot` 把非法值原样保留，再由 `validateAdminThemeSettings` 报错，并用 `localFileExists` 检查文件是否存在。
-
-`favicon.source` 只被生成器读取，不在后台表单与设置校验里。
+- `normalizeSiteFaviconPath` 剥离空白与 `./`，拒绝协议头、`//`、`..`、`?`、`#`，统一规范为 `/...` 并校验扩展名。
+- 公开层（`src/lib/settings/`）对非法值回退 `DEFAULT_SITE_FAVICON`，并在渲染 `<link>` 时自动跳过缺失文件。
+- 后台保存层（`canonicalFaviconSlot` + `validateAdminThemeSettings`）保留非法原值报错并校验磁盘文件存在。
 
 ## 关键文件与入口
 
-| 文件或入口 | 作用 |
+| 文件或入口 | 职责 |
 | --- | --- |
-| `src/data/settings/site.json` | `favicon` 字段的配置文件 |
-| `src/utils/favicon-defaults.ts` | `DEFAULT_SITE_FAVICON` 与 `GENERATED_SITE_FAVICON` 常量 |
-| `src/utils/format.ts` | `normalizeSiteFaviconPath`、`getSiteFaviconLocalFilePath`、`getSiteFaviconSizesFromPath` |
-| `src/lib/settings/`（`read.ts`/`public.ts`） | favicon 值解析与 `getSiteFaviconLinks`（barrel 在 `theme-settings.ts`） |
-| `src/layouts/BaseLayout.astro` | 渲染 `<link>`，给链接补部署 base |
-| `scripts/favicon.mjs` | 生成器，`predev` 与 `prebuild` 自动执行 |
-| `scripts/favicon-shared.mjs` | 共享模块：默认路径、设置读取、源图解析、根 ICO 判断与根路径图标计划 |
-| `src/integrations/site-favicon.mjs` | Astro 集成，在构建与开发服务器里接管根路径默认图标 |
-| `src/lib/admin-console/site-assets.ts` | PNG 上传校验、命名与旧文件清理 |
-| `src/pages/api/admin/site-assets/upload.ts` | 上传接口，仅开发环境可用 |
-| `src/components/admin/AdminSiteSection.astro` | 后台上传控件与尺寸提示文案 |
-| `tools/favicon-generated.json` | 生成记录，被 Git 跟踪 |
-| `public/images/site/generated/` | 生成结果目录，被 `.gitignore` 忽略 |
+| `src/data/settings/site.json` | `favicon` 配置字段存储文件 |
+| `src/utils/favicon-defaults.ts` | 定义 `DEFAULT_SITE_FAVICON` 与 `GENERATED_SITE_FAVICON` 路径常量 |
+| `src/utils/format.ts` | 提供 `normalizeSiteFaviconPath`、`getSiteFaviconLocalFilePath`、`getSiteFaviconSizesFromPath` |
+| `src/lib/settings/` | 图标配置解析与 `getSiteFaviconLinks` 链接组装 |
+| `src/layouts/BaseLayout.astro` | 渲染 `<head>` 图标 `<link>` 并补齐部署 `base` 前缀 |
+| `scripts/favicon.mjs` | 图标与默认头像生成器，由 `predev` 与 `prebuild` 自动调用 |
+| `scripts/favicon-shared.mjs` | 共享模块：默认路径、源图探测、根 ICO 覆写判定与根路径接管计划 |
+| `src/integrations/site-favicon.mjs` | Astro 集成，在生产构建与 Vite 开发服双路接管根路径默认图标 |
+| `src/lib/admin-console/site-assets.ts` | 后台 PNG 上传二进制头校验、内容哈希命名与孤儿旧文件清理 |
+| `src/pages/api/admin/site-assets/upload.ts` | 图标上传接口，仅开发环境可用，生产构建固定为 404 |
+| `src/components/admin/AdminSiteSection.astro` | 后台站点页上传控件与尺寸、体积提示文案 |
+| `tools/favicon-generated.json` | 入库跟踪的生成记录文件 |
+| `public/images/site/generated/` | `.gitignore` 忽略的派生文件输出目录 |
 
 ## 生成器
 
-`predev`、`prebuild` 执行 `node ./scripts/favicon.mjs`，也可以手动运行。源图按 `public/images/brand/versicarium-logo.png` → `favicon.png` → `favicon.source` → `favicon.svg` → `public/favicon-32x32.png` → `public/favicon.svg` 取第一个存在的文件。品牌源图存在时（主题默认态就是这张），生成器按品牌源图规则接管根 `public/favicon.ico`。
+`scripts/favicon.mjs` 按品牌源图 → `site.json` 的 `favicon.{png,source,svg}` → `public/` 默认图顺序探测首个源图（全缺则保留现状退出）。
 
-路径都按 `public/` 根目录解析；找不到源图时打印 `[favicon] no source image found`，保留现有图标并以成功状态退出。生成用 `sharp`，输出：
-
-| 文件 | 尺寸或用途 |
+| 输出文件 | 规格与用途 |
 | --- | --- |
-| `public/favicon-32x32.png` | 标签页主入口，32×32，保留透明四角 |
-| `public/favicon.ico` | 手工拼装 ICO，内含 16、32、48 三帧，由源图直接生成 |
-| `public/apple-touch-icon.png` | 主屏图标，180×180，不透明暖白底，logo 内缩约 10% |
-| `public/favicon.svg` | 标签页 SVG 入口，100×100，内嵌 64px PNG base64（≤32KB），不引用外部文件 |
-| `public/author/avatar.png` | 作者头像，256×256，不透明暖白底，logo 占约 88% |
-| `public/images/site/generated/favicon-16x16.png`、`favicon-32x32.png` | 标签页生成件（16 像素用于 `<head>` 的 `sizes="16x16"` 链接） |
-| `public/images/site/generated/apple-touch-icon.png` | 与根 apple-touch 同一段代码产出、内容一致，供根路径接管回退 |
-| `public/images/site/generated/icon-192.png`、`icon-512.png` | manifest 图标，不透明暖白底，logo 内缩约 14%（maskable 安全圆） |
-| `public/images/site/generated/site.webmanifest` | 名称、起始路径、主题色与图标清单 |
+| `public/favicon-32x32.png` | 标签页主入口位图，32×32，保留透明四角 |
+| `public/favicon.ico` | 内存拼装的原生 ICO 文件，内含 16、32、48 三帧 |
+| `public/apple-touch-icon.png` | iOS 主屏图标，180×180，填充暖白底色，徽标内缩约 10% |
+| `public/author/avatar.png` | 默认作者头像，256×256，填充暖白底色，徽标占比约 88% |
+| `public/favicon.svg` | 100×100 SVG，内嵌 64px PNG base64（`<= 32KB`），无外部引用 |
+| `public/images/site/generated/favicon-{16x16,32x32}.png` | 标签页派生分片（16×16 供 `<head>` 的 `sizes="16x16"` 链接引用） |
+| `public/images/site/generated/apple-touch-icon.png` | 与根主屏图标一致的镜像副本，供根路径接管回退使用 |
+| `public/images/site/generated/icon-192.png`、`icon-512.png` | Web App Manifest 图标，暖白底色，徽标内缩约 14%（适配 maskable 安全圆） |
+| `public/images/site/generated/site.webmanifest` | PWA 清单，`start_url` 与 `scope` 按部署 `base` 规范化，名称取 `site.json` 的 `title` |
 
-- 生成目录不再产出 `favicon.ico`：`<head>` 的 `image/x-icon` 兜底指向根 `/favicon.ico`，生成目录的旧文件由生成器删除。
-- `site.webmanifest` 的 `start_url` 与 `scope` 由 `ASTRO_VERSICARIUM_BASE_PATH` 规范化得到，`name` 与 `short_name` 取 `site.json` 的 `title`。
-- 生成记录写两个文件：`tools/favicon-generated.json`（被跟踪）与 `public/images/site/generated/.favicon-generated.json`，内容是生成文件的存在标记、`rootIco`、`rootIcoHash` 与源图相对路径。
+- 生成目录不输出 ICO（自动清理历史残留），记录同步写入 `tools/favicon-generated.json` 与生成目录 `.favicon-generated.json`。
 
 ## 品牌源图与派生图
 
-`public/images/brand/versicarium-logo.png`（801×801 RGBA）是唯一视觉源，站点图标、作者头像、分享图与首页 hero 都由它派生：
+`public/images/brand/versicarium-logo.png`（801×801 RGBA）是全站唯一品牌源，统一派生全套图标、头像、默认分享图与首页抬头图：
 
-| 产物 | 脚本 | 说明 |
+| 派生资产 | 执行脚本 | 实现说明 |
 | --- | --- | --- |
-| 图标、ICO、apple-touch、PWA 图标、头像、`favicon.svg` | `node scripts/favicon.mjs` | 见上一节 |
-| `public/og-default.png`（1200×630）、`src/assets/hero.png`（2100×900） | `node scripts/brand-images.mjs` | 文字在脚本里用 SVG `<text>` 由 sharp 栅格化成 PNG；交付物只有 PNG，生成记录写在 `tools/brand-images.json` |
+| 站点图标组、ICO、apple-touch、PWA 图标、默认头像、`favicon.svg` | `node scripts/favicon.mjs` | 随 `predev` / `prebuild` 自动执行 |
+| `public/og-default.png`（1200×630）、`src/assets/hero.png`（2100×900） | `node scripts/brand-images.mjs` | SVG `<text>` 排版后由 `sharp` 栅格化为 PNG，记录写入 `tools/brand-images.json` |
 
-- 两个脚本都可重跑：换源图后依次运行，再跑 `npm run build` 让字体与产物对齐。
-- `node scripts/brand-images.mjs --check` 校验产物尺寸、记录哈希与首页 hero 的墨迹是否落在 4.19:1 显示盒的可见带内。
-- 分享图里的中文字形必须由脚本栅格化：`font:charset` 只扫源文件，图片内字形不受字体分片覆盖。
+- 换源图后依次执行 `node scripts/favicon.mjs`、`node scripts/brand-images.mjs` 与 `npm run build`。
+- `node scripts/brand-images.mjs --check` 校验尺寸、哈希及 `hero.png` 墨迹是否落在 `4.19:1` 容器可见带内。
+- 分享图中文字形须提前栅格化为位图：社交平台不支持 SVG `og:image`，且图内文本不在网页 WOFF2 子集覆盖范围内。
 
-## 根 ICO 写入条件
+## 根 ICO 与双路接管
 
-根目录的 `public/favicon.ico` 只在以下任一情况写入：
+`shouldWriteRootIco` 仅在根 ICO 缺失、内容未变、上次自动生成未被手改，或源图为自定义图标时覆写；默认源图下若曾手换根 ICO 则跳过。
 
-- 文件不存在；
-- 文件内容与本次生成结果相同；
-- 上次生成记录里 `rootIco` 为 `true`，且 `rootIcoHash` 与当前文件哈希一致；
-- 配置的源图不是模板默认源图（用户配置了自定义图标）时，以配置为准写入。
+当 `favicon.svg` 或 `favicon.png` 指向有效自定义文件时（`resolveFaviconProbePlan`），`site-favicon.mjs` 不改动源码目录，双路接管根路径：
 
-模板默认源图下，用户替换过且与生成结果不同的 ICO 不会被覆盖。判断逻辑在 `scripts/favicon-shared.mjs` 的 `shouldWriteRootIco` 与 `isDefaultFaviconSource`；生成记录里的 `rootIcoHash` 总是重新计算当前根文件的哈希。
-
-## 自定义图标与根路径默认文件
-
-模板默认图标位于 `public/` 根目录：`/favicon.svg`、`/favicon-32x32.png`、`/apple-touch-icon.png`、`/favicon.ico`。配置自定义图标后，浏览器隐式请求、旧 HTML 与图标探测请求仍会访问这些根路径，可能拿到模板默认图标。`src/integrations/site-favicon.mjs` 在构建产物与开发服务器里覆盖前三个路径，`/favicon.ico` 由生成器处理。
-
-触发条件：`site.json` 的 `favicon.svg` 或 `favicon.png` 指向非默认路径，且该路径的文件存在。两项都没有命中时，集成不介入；判断逻辑在 `scripts/favicon-shared.mjs` 的 `resolveFaviconProbePlan`。
-
-触发后：
-
-- 构建结束（`astro:build:done`）：`dist/` 下的 `/favicon-32x32.png` 与 `/apple-touch-icon.png` 换成 `public/images/site/generated/` 下的同名分片；配置了自定义 SVG 时 `/favicon.svg` 换成该文件，否则从产物中删除。
-- 开发服务器（Vite 中间件）：同样的路径在请求时返回生成分片或自定义 SVG；未配置自定义 SVG 时 `/favicon.svg` 返回 404。中间件挂载在 `publicDir` 静态中间件之前。
-- 生成分片缺失时，产物中的目标文件被删除，开发服务器返回 404，不会退回模板默认图标。
-
-改图标路径或替换源图后要重启 `npm run dev`：生成器只在 `predev` 与 `prebuild` 运行，集成的接管计划在启动时确定。
+- 构建期与 Vite 前置中间件将根 `/favicon-32x32.png`、`/apple-touch-icon.png` 替换为生成分片。
+- 配置了自定义 SVG 时同步替换 `/favicon.svg`；未配置或分片缺失时构建期移除文件、开发期返 `404`，绝不回退默认图标。
+- 修改图标路径或替换源图后，需重启 `npm run dev` 使生成器与接管计划重新生效。
 
 ## 渲染回退
 
-`getSiteFaviconLinks` 先用 `getSiteFaviconLocalFilePath` 把路径映射到 `public/` 并检查存在性，再按顺序组装链接：
+`getSiteFaviconLinks` 先映射 `public/` 校验文件存在性，再按序组装 `<head>` 链接并由 `BaseLayout` 补齐部署 `base`：
 
-1. 有可用的自定义 `svg` 或 `png` 时，标签页图标输出配置的链接：`svg` 的 `sizes` 固定为 `any`，另外依次追加生成目录里存在的 16×16 PNG 与配置的 `png`（`sizes` 从文件名里的 `宽x高` 提取）。
-2. 都没有可用文件时，输出生成目录的 16×16 与 32×32 PNG；两者都不存在时才回退 `public/favicon.svg` 与 `public/favicon-32x32.png`。
-3. 根 `/favicon.ico` 存在时追加 `image/x-icon` 链接；192、512 图标与 `site.webmanifest` 存在时追加 `icon` 与 `manifest` 链接。
-4. 主屏图标按 `appleTouchIcon`、标签页 `png`、生成目录的 `apple-touch-icon.png`、`public/apple-touch-icon.png` 顺序取第一个。
+1. 存在有效自定义 `svg`/`png` 时优先输出（`svg` 的 `sizes="any"`，`png` 从文件名提取），并补充生成目录的 `16x16` PNG。
+2. 自定义槽位均不可用时输出生成目录的 `16x16`/`32x32` PNG；生成目录亦缺失时回退至 `public/` 默认文件。
+3. 根目录 `/favicon.ico`、`192`/`512` 图标与 `site.webmanifest` 存在时追加对应链接。
+4. 主屏图标按 `appleTouchIcon` → `png` → 生成目录 → `public/apple-touch-icon.png` 顺序取首个存在项。
 
-`BaseLayout.astro` 用 `withBase` 给每个 `href` 补部署前缀。配置的文件不存在时该字段被忽略，继续往下回退，不会输出裂图。
+## 后台上传与反向代理
 
-## 后台上传
+后台上传端点为 `POST /api/admin/site-assets/upload`（仅开放 `png` 与 `appleTouchIcon`，生产构建固定 `404`）：
 
-上传接口是 `POST /api/admin/site-assets/upload`，生产构建下 `GET` 与 `POST` 都返回 `404`，开发环境 `GET` 返回 `405`。
+- 体积上限 256 KB；校验魔数与 `IHDR`（`16–512px`，长宽差 `<= max(2px, 2%)`，与 `AdminSiteSection.astro` 同步）。
+- 按内容哈希命名落盘，清理旧文件时仅删除同命名格式的未引用孤儿文件。
 
-`src/lib/admin-console/site-assets.ts` 的校验规则：
-
-- 只接受 `png`、`appleTouchIcon` 两个槽位，SVG 必须手动放进 `public/`；
-- 文件不超过 256 KB，扩展名 `.png`，MIME 为空、`image/png` 或 `application/octet-stream` 都接受；
-- 只解析 PNG 签名与 IHDR 头，宽高偏差超过 `max(2px, 长边 2%)` 拒绝，边长在 16–512px 之间；
-- 文件名是 `favicon-<宽>x<高>-<8 位内容哈希>.png` 或 `apple-touch-icon-...`，同内容重复上传得到同一个文件名；
-- 清理旧文件时只删匹配该命名规则、且不在当前设置引用列表里的文件。
-
-`src/components/admin/AdminSiteSection.astro` 的提示文案写着同样的边长、体积与命名规则，改限制时要一起改。
-
-## 反向代理
-
-站点前的反向代理、访问控制或挑战页拦截静态图片时，浏览器收到 HTML，标签页显示空图标。放行规则要覆盖实际请求路径，并放在通用拦截规则之前：
+前置反向代理或鉴权挑战页须在拦截规则前放行图标路径，确保响应 `Content-Type` 为 `image/*`（排查另见[常见问题](../faq.md)）：
 
 ```text
 ^/favicon\.ico$
@@ -144,50 +104,24 @@
 ^/apple-touch-icon[^/]*\.png$
 ```
 
-- 规则按第一条匹配生效；自定义图标放在 `public/` 其他目录时把对应前缀也加入列表。
-- 放行后确认响应类型是 `image/png`、`image/svg+xml` 或 `image/x-icon`：
+## 常见改动与验证
 
-```bash
-curl -sS -o /dev/null -D - https://example.com/images/site/generated/favicon-32x32.png
-```
-
-- 缓存会让修复后的图标不立即更新，用无痕窗口或清理缓存后再验证；`/favicon.ico` 是页面没有图标链接时浏览器隐式请求的路径，放行列表要包含它。
-
-## 常见改动要同时改哪里
-
-| 改动 | 需要同步的位置 |
+| 改动内容 | 需同步修改的位置 |
 | --- | --- |
-| 新增生成尺寸 | `src/utils/favicon-defaults.ts` 的 `GENERATED_SITE_FAVICON`、`scripts/favicon.mjs` 的生成步骤、`getSiteFaviconLinks` 的链接输出、本页与[主题设置](../settings.md) |
-| 修改上传限制 | `src/lib/admin-console/site-assets.ts` 的常量与校验、`AdminSiteSection.astro` 的提示文案、本页 |
-| 修改格式校验 | `src/utils/format.ts` 的 `normalizeSiteFaviconPath`、`theme-shared/validate.ts` 的错误文案、本页 |
-| 更换默认图标 | `public/` 下的默认文件、`src/utils/favicon-defaults.ts`、本页 |
-| 更换视觉源图 | `public/images/brand/versicarium-logo.png`，再跑 `node scripts/favicon.mjs`、`node scripts/brand-images.mjs`、`npm run build` |
-| 调整根路径图标接管 | `scripts/favicon-shared.mjs` 的 `resolveFaviconProbePlan`、`src/integrations/site-favicon.mjs`、本页 |
-| 调整回退顺序 | `getSiteFaviconLinks`，同步 `tests/theme-settings.test.ts` 的用例 |
-| 图标不显示 | 放行规则与缓存，见[常见问题](../faq.md) |
-
-## 检查与验证
+| 新增派生图标尺寸 | `favicon-defaults.ts`、`scripts/favicon.mjs`、`getSiteFaviconLinks`、本页及[主题设置](../settings.md) |
+| 修改路径格式校验 | `src/utils/format.ts` 的 `normalizeSiteFaviconPath`、`theme-shared/validate.ts` 错误文案、本页 |
+| 修改后台上传限制 | `site-assets.ts`、`AdminSiteSection.astro` 提示文案、`tests/admin-site-assets-api.test.ts` |
+| 更换模板默认或品牌源图 | 替换 `public/` 默认图或 `versicarium-logo.png`，跑 `favicon.mjs`、`brand-images.mjs` 与 `npm run build` |
+| 调整双路接管或回退顺序 | `favicon-shared.mjs`、`site-favicon.mjs`、`getSiteFaviconLinks` 及 `tests/theme-settings.test.ts` |
 
 ```bash
-npm run dev        # predev 先生成图标
-ls public/images/site/generated
-cat tools/favicon-generated.json
-cat tools/brand-images.json
+npm run dev
 node scripts/brand-images.mjs --check
+cat tools/favicon-generated.json
 curl -sSI http://localhost:4321/favicon.ico
 curl -sSI http://localhost:4321/images/site/generated/favicon-32x32.png
+curl -sSI http://localhost:4321/favicon.svg   # 自定义 PNG 且无自定义 SVG 时期望 404
 npm test
 ```
 
-配置自定义 PNG、`favicon.svg` 保持模板默认路径时，再检查根路径接管：
-
-```bash
-curl -sSI http://localhost:4321/favicon.svg            # 期望 404
-curl -sSI http://localhost:4321/favicon-32x32.png      # 期望自定义图标
-curl -sSI http://localhost:4321/apple-touch-icon.png   # 期望自定义图标
-curl -sSI http://localhost:4321/favicon.ico            # 期望自定义图标
-```
-
-- `tests/theme-settings.test.ts` 覆盖链接回退顺序、缺失文件与默认图标；`tests/admin-site-assets-api.test.ts` 覆盖上传限制、命名与清理。
-- 改完生成器后至少跑一次 `npm run build`（会触发 `prebuild`），确认生成目录与生成记录都更新。
-- 构建后检查 `dist/`：未配置自定义 SVG 时 `dist/favicon.svg` 不存在，`dist/favicon-32x32.png` 与 `dist/apple-touch-icon.png` 与生成目录中的同名文件一致。
+修改生成器或集成后须执行 `npm run build`，确认未配自定义 SVG 时 `dist/favicon.svg` 已移除且派生位图替换生效。

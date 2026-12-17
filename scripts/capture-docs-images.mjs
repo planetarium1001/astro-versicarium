@@ -46,7 +46,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 /** Astro 7 的 dev server 锁文件（.gitignore 覆盖）：里面记着已在运行的地址。 */
 const DEV_LOCK_FILE = path.join(ROOT, '.astro', 'dev.json');
 const DEFAULT_OUT_DIR = 'docs/images';
-const DEFAULT_QUALITY = 82;
+const DEFAULT_QUALITY = 76;
 const DEFAULT_STATIC_PORT = 8099;
 const DEFAULT_DEV_PORT = 4322;
 /** 字体与图片就位后再等一会儿：留出抗锯齿、Web 字体 fallback 与滚动锚定的余量。 */
@@ -67,13 +67,17 @@ const MOBILE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
  * click / waitFor：先点击再等目标出现（项目页用 `<dialog>` 打开项目卡）。
  * hide：截图前隐藏的元素选择器（dev server 的浮动工具栏不进图）。
  */
+const ARTICLE_SHOT_PATH = existsSync(path.join(DIST_DIR, 'blog', 'why-versicarium', 'index.html'))
+  ? '/blog/why-versicarium/'
+  : '/blog/2026-12-01-theme-introduction/';
+
 const SHOTS = [
   { name: 'home-light', server: 'build', path: '/', scheme: 'light', viewport: DESKTOP, note: '首页' },
   { name: 'home-dark', server: 'build', path: '/', scheme: 'dark', viewport: DESKTOP, note: '首页' },
   {
     name: 'article-light',
     server: 'build',
-    path: '/blog/2026-12-01-theme-introduction/',
+    path: ARTICLE_SHOT_PATH,
     scheme: 'light',
     viewport: DESKTOP,
     note: '文章页'
@@ -81,7 +85,7 @@ const SHOTS = [
   {
     name: 'article-dark',
     server: 'build',
-    path: '/blog/2026-12-01-theme-introduction/',
+    path: ARTICLE_SHOT_PATH,
     scheme: 'dark',
     viewport: DESKTOP,
     note: '文章页'
@@ -132,7 +136,7 @@ const SHOTS = [
   {
     name: 'mobile-article',
     server: 'build',
-    path: '/blog/2026-12-01-theme-introduction/',
+    path: ARTICLE_SHOT_PATH,
     scheme: 'light',
     viewport: MOBILE,
     note: '移动端文章页'
@@ -979,7 +983,7 @@ const captureShot = async ({ cdp, shot, serverUrl, outDir, quality, pngDir }) =>
 
     const webpFile = path.join(outDir, `${shot.name}.webp`);
     const previousBytes = existsSync(webpFile) ? readFileSync(webpFile).length : null;
-    const webp = await sharp(png).webp({ quality }).toBuffer();
+    const webp = await sharp(png).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
     mkdirSync(outDir, { recursive: true });
     // 直接写 buffer：再过一次 sharp().toFile() 会按默认参数重编码，体积与质量都对不上。
     writeFileSync(webpFile, webp);

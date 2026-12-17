@@ -1,65 +1,54 @@
-# Versicarium · 垄录 · 示例站
+# Versicarium · Live Demo
 
-[Versicarium](https://github.com/planetarium1001/astro-versicarium) 主题的示例站，用一整套内容展示五个集合、两级时区、后台与部署方式。
+[English](./README.md) | [简体中文](./README.zh-CN.md)
 
-- 在线站点：<https://planetarium1001.github.io/astro-versicarium/>
-- 主题仓库：<https://github.com/planetarium1001/astro-versicarium>
-- 主题版本：`0.2.6`
-- 许可：MIT
+This `demo` branch hosts the full-feature showcase, while `main` serves as a lightweight starter template. It demonstrates multi-version posts, ordered series, two-tier timezones, extended typography, and subpath builds.
 
-## 分支定位
+- Live Demo: <https://planetarium1001.github.io/astro-versicarium/>
+- Theme Repository: <https://github.com/planetarium1001/astro-versicarium>
+- Theme Version: `0.2.6` (requires Node.js 22.23.4 or later) · License: [MIT](LICENSE)
 
-- `main` 是模板与更新来源，放主题代码、默认设置与全部文档。
-- `demo` 是示例站，放这套示例内容与示例设置，部署到 GitHub Pages。
-- 同步方向只有 `main` → `demo`，用 `npm run theme:update -- --include-fonts` 按文件合并。
-- 站点自有路径不被覆盖：`content/`、`src/data/settings/`、`public/images/`、`public/author/`、`public/fonts/`、`tools/`、`tests/fixtures/`、`README.md`、`theme.json`、`.github/workflows/pages.yml`。
+Sample Content Notice: Travel vignettes and daily notes in posts and bits are fictional scenarios demonstrating two-tier timezones and typography.
 
-## 内容结构
+The `Versicarium`, `astro-whono`, and `Astro` project cards showcase real open-source projects with official icons and previews. Every configuration and rendered output reflects authentic `0.2.6` capabilities.
 
-| 集合 | 篇目 | 演示内容 |
+## Feature Showcase
+
+| Feature | Entry Route | What It Demonstrates |
 | --- | --- | --- |
-| 文章 | 9 篇 | 主题介绍、快速开始、内容模型、写作与 Markdown、时区、后台、设置、部署与更新、字体；其中「主题介绍 → 快速开始 → 主题设置」是一条从认识到上手的阅读系列 |
-| 项目 | 1 个 | Versicarium 项目卡与版本标签 |
-| 动态 | 5 条 | 发布记录、时区设计、居中写法、字体分片、文档重写 |
-| 开发日志 | 4 篇 | 0.2.6 发布、时区作为设计、Markdown 居中与摘要清洗、文档重写 |
-| 关于 | 1 页 | 站点定位、命名由来、来源与许可、友链 |
+| Multi-version post | `/blog/why-versicarium/` | Top history drawer switching across three editions (`0.1.0`, `0.2.0`, `0.2.6`) on one stable slug |
+| Ordered series | `/blog/2026-11-02-directory-as-archive/` | Three-part `craft-of-versicarium` sequence linking directory layout, CJK font slicing, and local admin |
+| Cross-midnight timezone | `/blog/2026-11-22-tokyo-night-timezone/` | Entry-level `Asia/Tokyo` override preserving local post-midnight dates alongside `/archive/` grouping |
+| Extended typography & excerpt | `/blog/2026-12-02-markdown-symphony/` | Callouts, `:::center`, KaTeX math, image galleries, and two-pass HTML entity excerpt cleaning |
+| Project modal & tributes | `/projects/` | Multi-version modal (`0.2.6`, `0.1.0`, `0.0.1`) plus upstream tribute cards for `astro-whono` and `Astro` |
+| About page directives | `/about/` | Zero-frontmatter page rendering `:::faq`, `:::friend`, `::site-info`, and `::contact-links` directives |
+| Local-only draft workflow | `content/blog/2026-12-09-unpublished-notes/` | `draft: true` entry visible in local `npm run dev` and `/admin/` while excluded from production builds |
 
-正文覆盖 0.2.6 的行为：`:::center` 居中块与 `align` 兼容写法、摘要实体清洗、站点时区与条目时区（有一篇文章写了 `timezone: "Asia/Tokyo"`）、字体分层、GitHub Pages 部署与 `theme:update`。
+## Local Development & Subpath Build
 
-## 本地运行
-
-需要 Node.js 22.23.4 或更高版本；`.nvmrc` 里的 `24.22.1` 是建议版本。
+Local runs require Node.js 22.23.4+; `.nvmrc` pins `24.22.1`. Run `npm ci && npm run dev` to preview `http://localhost:4321` and `/admin/`.
 
 ```bash
-npm ci
-npm run dev
+npm ci && npm run dev
+SITE_URL=https://planetarium1001.github.io ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ npm run build
+ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ node ./scripts/check-deployment-base.mjs
 ```
 
-- 启动后访问 `http://localhost:4321`，后台在 `http://localhost:4321/admin/`。
-- 端口被占用时换端口：`npm run dev -- --port 4322`。
-- 构建示例站的产物：`SITE_URL=https://planetarium1001.github.io ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/ npm run build`。
+- `check-deployment-base.mjs` checks `dist/` for duplicate prefixes, broken local paths, and internal URLs with missing deployment base.
+- Sync upstream updates one-way (`main -> demo`) via `npm run theme:update -- --check` and `npm run theme:update -- --include-fonts`.
+- Site-owned paths such as `README.md`, `README.zh-CN.md`, `content/`, and `src/data/settings/` remain protected from overwrite.
 
-## 部署
+## Documentation Guide
 
-`demo` 分支推送后由 `.github/workflows/pages.yml` 构建 `dist/` 并发布到 <https://planetarium1001.github.io/astro-versicarium/>，站点位于 `/astro-versicarium/` 子路径下。
+Detailed guides under docs/ are currently written in Simplified Chinese; CLI commands, paths, and configuration keys remain universal.
 
-工作流里写死了两处配置：
+| Topic | Entry Points |
+| --- | --- |
+| Getting started & writing guides | [docs/README.md](docs/README.md) · [install.md](docs/install.md) · [content.md](docs/content.md) · [settings.md](docs/settings.md) · [admin.md](docs/admin.md) |
+| Deployment, subpath & theme updates | [docs/deploy.md](docs/deploy.md) · [docs/update.md](docs/update.md) · [docs/faq.md](docs/faq.md) |
+| Architecture & maintainer docs | [docs/developers/](docs/developers/) |
+| Facts ledger & AI agent playbooks | [docs/agents/](docs/agents/) · [facts.md](docs/agents/facts.md) |
 
-- `env.SITE_URL`：`https://planetarium1001.github.io`
-- `env.ASTRO_VERSICARIUM_BASE_PATH`：`/astro-versicarium/`
+## License
 
-构建后工作流会跑 `node ./scripts/check-deployment-base.mjs`，检查产物里的重复前缀、不可解析的站内地址与缺部署 base 的站内 URL，通过后再把 `dist/` 上传成 Pages 产物。
-
-也可以在 Actions 页面手动运行 `pages` 工作流。
-
-## 文档
-
-主题的使用、开发与 Agent 文档都在 `docs/`：
-
-- [使用文档](docs/README.md)
-- [开发文档](docs/developers/README.md)
-- [Agent 文档](docs/agents/README.md)
-
-## 许可
-
-MIT，见 [LICENSE](LICENSE)。主题派生自 [cxro/astro-whono](https://github.com/cxro/astro-whono)，保留原版权声明。
+Released under the [MIT](LICENSE) License, with thanks to upstream [cxro/astro-whono](https://github.com/cxro/astro-whono).

@@ -13,6 +13,12 @@ import {
 } from '../src/lib/admin-console/theme-shared';
 import { createPreviewCodec } from '../src/scripts/admin-console/form-codec/previews';
 
+import { isThemeSourceRepo } from '../scripts/lib/repo-identity.mjs';
+
+/** 示例内容/品牌资产的断言只在主题源仓库成立；站点实例用自己的内容与资产。 */
+const THEME_SOURCE_REPO = isThemeSourceRepo();
+
+
 
 /**
  * 只能在单位层守住的布局与交互不变量：类型检查、构建与 DOM 断言都覆盖不到。
@@ -1086,7 +1092,7 @@ describe('RSS 点击区域与 RSS 开关', () => {
     expect(css).not.toMatch(/\.page-subtitle__item[^{]*::after/);
   });
 
-  it('内页设置里 RSS 订阅 = 总开关 + 三页各自勾选（样式参考首页导语）', async () => {
+  it.runIf(THEME_SOURCE_REPO)('内页设置里 RSS 订阅 = 总开关 + 三页各自勾选（样式参考首页导语）', async () => {
     const [pageSection, blog, archive, bits] = await Promise.all([
       read('src/components/admin/AdminPageSection.astro'),
       read('src/components/BlogPageView.astro'),

@@ -1,127 +1,75 @@
 # 部署上线
 
-## 范围
+Versicarium 构建产物为 `dist/` 下的纯静态文件，可托管于任意静态平台或 Web 服务器。
 
-本篇覆盖：构建与产物、站点地址与子目录、GitHub Pages、其他静态托管、自建服务器与发布前检查。前置：站点能在本地构建，见[安装与运行](install.md)。
+部署核心是配置构建期 `SITE_URL` 与 `ASTRO_VERSICARIUM_BASE_PATH`（前置条件见[安装与运行](install.md)）。
 
-## 构建与产物
+## 构建流程
 
-- `npm run build` 生成 `dist/`，内容是网页、样式、脚本、图片与字体。
-- 产物是纯静态文件，任何静态托管都能放，不需要 Node.js 服务与数据库。
-- 构建读取 `content/` 与 `src/data/settings/`；构建出来的后台只读。
-- 本地确认效果：先构建，再运行 `npm run preview`。
-- 构建前会自动跑 `prebuild` 的 `scripts/favicon.mjs`，把站点图标与作者头像生成到 `public/`。
+执行 `npm run build` 依次完成三步，构建后可用 `npm run preview` 在本地核验产物：
+
+1. **生成图标**：`prebuild` 运行 `scripts/favicon.mjs`，将多尺寸图标与头像写入 `public/`。
+2. **渲染静态页**：自动忽略 `draft: true` 草稿，输出 `dist/` 并将 `/admin/` 固定为只读状态。
+3. **写入 CSP**：`postbuild` 运行 `scripts/check-csp.mjs`，计算内联脚本与样式哈希写入 `dist/_headers`。
 
 ## 站点地址与子目录
 
-两个环境变量决定页面里的地址：
+页面绝对 URL 与站内资源前缀由两个构建期环境变量决定（参考模板见仓库根目录 `env.example`）：
 
-| 变量 | 作用 |
-| --- | --- |
-| `SITE_URL` | 站点完整地址，用于订阅源、canonical、`og:url`、分享图与站点地图 |
-| `ASTRO_VERSICARIUM_BASE_PATH` | 子目录部署前缀，默认 `/` |
+| 环境变量 | 用途 | 未设置时的默认行为 |
+| --- | --- | --- |
+| `SITE_URL` | 公开根地址（生成 RSS、canonical、分享图与站点地图） | 回退 `https://example.invalid`，不产站点地图 |
+| `ASTRO_VERSICARIUM_BASE_PATH` | 子目录路径前缀（如 `/blog/`） | `/`（根路径部署） |
 
-- 不设置 `SITE_URL` 时退回占位地址 `https://example.invalid`，站点地图不生成，`robots.txt` 也不写 Sitemap 行，产物检查会失败。
-- 部署在域名根目录时只设 `SITE_URL`；部署在 `https://example.com/blog/` 时再把子目录设成 `/blog/`。
-- 只设地址不设子目录，站内链接会指向站点根目录。
-- `SITE_URL` 只写协议与域名，带路径时行为不一致（`robots.txt` 保留路径段，canonical 会丢掉路径）。
-
-<details>
-<summary>带站点地址构建</summary>
+- **`SITE_URL` 不含路径**：即使部署在子目录，也只填协议与域名（如 `https://example.com`）。
+- **子目录首尾带斜杠**：格式须为 `/<SUBDIR>/`，若含 `:` 或空白字符会在配置解析阶段直接报错中止。
+- **Windows Git Bash 保护**：MSYS 会自动转换 `/` 开头的值，执行命令时须前置 `MSYS_NO_PATHCONV=1`。
 
 ```bash
+# 根路径部署
 SITE_URL=<SITE-URL> npm run build
+
+# 子目录部署（Windows Git Bash 前置 MSYS_NO_PATHCONV=1）
 SITE_URL=<SITE-URL> ASTRO_VERSICARIUM_BASE_PATH=/<SUBDIR>/ npm run build
 ```
 
-- `<SITE-URL>` 换成站点地址，只写协议与域名，不带路径。
-- `<SUBDIR>` 换成子目录名，前后都要有斜杠。
+## GitHub Pages 部署
 
-</details>
+先在仓库 **Settings → Pages** 将 **Source** 设为 **GitHub Actions**，再调整 `.github/workflows/pages.yml` 顶部三项：
 
-<details>
-<summary>Git Bash 里设置子目录</summary>
+- `on.push.branches`：改为站点发布分支（通常为 `main`）。
+- `env.SITE_URL`：填协议与根域名，须保留在工作流顶层 `env` 中以便构建与校验共用。
+- `env.ASTRO_VERSICARIUM_BASE_PATH`：项目页填 `/<REPO>/`，用户主页仓库或自定义域名填 `/`。
 
-```bash
-MSYS_NO_PATHCONV=1 ASTRO_VERSICARIUM_BASE_PATH=/blog/ npm run build
-```
+工作流运行机制与平台边界：
 
-- Windows 的 Git Bash 会把 `/blog/` 当成磁盘路径改写，构建出的链接会错；加 `MSYS_NO_PATHCONV=1` 阻止改写，只影响当次命令。
-- 子目录值里出现 `:` 或空白时，`astro.config.mjs` 会在配置期直接报错，而不是产出错误链接。
+- **基路径校验**：`build` 阶段运行 `check-deployment-base.mjs`，拦截重复前缀、不可解析地址与缺部署 base 的站内 URL。
+- **权限与环境**：工作流需保留 `pages: write`、`id-token: write`，并在 `github-pages` 环境规则中放行发布分支。
+- **响应头限制**：裸 GitHub Pages 不解析 `dist/_headers`，启用 CSP 等安全响应头需前置 Cloudflare 或换用其他平台。
+- **其余工作流**：`ci.yml` 仅做校验，`release*.yml` 仅供上游发版，细节见[开发文档 · 部署](developers/deploy.md)。
 
-</details>
+## 其他静态托管平台
 
-## GitHub Pages
+各静态托管平台的构建环境均需选择 Node.js 22.23.4 或更高版本：
 
-前置：在仓库 Settings → Pages 把 Source 设为 GitHub Actions。不要选 Deploy from a branch，那是 GitHub 自带的构建，产物不是 Astro 的 `dist/`。
+- **Netlify**：自动读取根目录 `netlify.toml`（`npm run build` 与 `dist`），在环境变量配置 `SITE_URL` 即可。
+- **Cloudflare Pages**：将构建命令设为 `npm run build`、输出目录设为 `dist`，并在构建环境变量中配置 `SITE_URL`。
+- **禁止手写 CSP**：两平台均读取 `dist/_headers`，勿在 `public/_headers` 手写 CSP，否则构建校验会报错。
+- **CSP 只读检查**：CI 可执行 `node ./scripts/check-csp.mjs --check` 校验 `_headers` 哈希。
 
-仓库自带 `.github/workflows/pages.yml`。模板站的触发分支是 `demo`，自己的站点一般改成 `main`。要改的只有文件开头三处：
+## 自建服务器（Nginx）
 
-- `on.push.branches`：发布分支。
-- `env.SITE_URL`：站点地址，只写协议与域名，不带路径。
-- `env.ASTRO_VERSICARIUM_BASE_PATH`：部署在子目录写 `/<REPO>/`，根目录写 `/`。
-
-改完推送，或在 Actions 页面手动运行 `pages` 工作流，等运行结束打开 Pages 给出的地址。
-
-站点地址规则：
-
-- 项目页带仓库名：`https://<USERNAME>.github.io/<REPO>/`，对应 `ASTRO_VERSICARIUM_BASE_PATH: /<REPO>/`。
-- 仓库名是 `<USERNAME>.github.io`（用户主页仓库）时部署在根路径，对应 `ASTRO_VERSICARIUM_BASE_PATH: /`。
-- 绑定自定义域名后，`SITE_URL` 写域名，`ASTRO_VERSICARIUM_BASE_PATH` 写 `/`。
-
-工作流分两段：
-
-- `build`：检出代码、装依赖、构建，再用 `node ./scripts/check-deployment-base.mjs` 检查上一步产物里的重复前缀、不可解析站内地址与缺部署 base 的站内 URL（`href`/`src`/`srcset`、JSON、CSS `url()`），最后把 `dist/` 上传成 Pages 产物。
-- `deploy`：只负责把产物发布到 Pages，不重复构建。
-
-注意事项：
-
-- `checkout` 不写 `ref`，部署的就是触发本次运行的分支。
-- 构建前必须给 `SITE_URL`，否则站点地图不生成，产物检查会失败。
-- 两个变量都放在工作流级 `env`：构建与产物校验都要读它们，只给某一步会让两步看到不同的前缀。
-- `github-pages` 环境若设了部署分支限制，要放行自己的发布分支。
-- 首次部署或改了 Pages 设置后，等 Actions 运行结束再刷新页面。
-
-常见失败：
-
-- Pages 的 Source 选了 Deploy from a branch：产物不是 Astro 的 `dist/`，改成 GitHub Actions。
-- 子目录变量漏设：项目页的站内链接指向站点根目录。
-- 权限不足：缺 `pages: write` 或 `id-token: write`，部署步骤失败。
-- Pages 未启用：部署步骤直接失败，先在 Settings → Pages 开启再重跑。
-- 自定义域名后子目录仍带仓库名：把 `ASTRO_VERSICARIUM_BASE_PATH` 改成 `/`。
-
-`ci.yml` 只负责推送与 PR 的完整校验，不部署；`release-please.yml` 与 `release.yml` 只服务主题发版，自己的站点不需要保留。工作流与分支模型见[开发文档 · 部署](developers/deploy.md)。
-
-## 其他静态托管
-
-- Netlify：仓库自带 `netlify.toml`，构建命令 `npm run build`，发布目录 `dist`。
-- Cloudflare Pages：手动填构建命令与输出目录，构建环境里设置 `SITE_URL`，子目录部署时再设 `ASTRO_VERSICARIUM_BASE_PATH`。
-- 通用配置：Node.js 22.23.4+，构建命令与输出目录同上。
-- `public/_headers` 是安全响应头与长缓存配置，只有 Netlify、Cloudflare Pages 等读取该文件的平台生效；GitHub Pages 与 nginx 不读取。
-
-## 自建服务器
-
-- 构建：按上面确定站点地址与子目录，运行 `npm run build`。
-- 上传：只传 `dist/` 里的内容，源码、`node_modules/` 与本地缓存不要上传。
-- Nginx：站点按目录生成页面，文章地址对应目录里的 `index.html`，不需要额外的重写规则。
-- HTTPS：证书用托管商提供的或 Let's Encrypt；启用后把 `SITE_URL` 改成 `https://` 开头并重新构建。
-- `/_astro/` 与 `/fonts/` 下的文件名带内容哈希，适合在服务端配置长缓存。
-- 子目录部署时，站点目录放在域名下的对应路径，或单独加 `location /<SUBDIR>/` 指向该目录。
-
-<details>
-<summary>rsync 上传</summary>
+构建完成后仅将 `dist/` 内的静态文件同步至服务器目录，切勿上传项目源码或 `node_modules/`：
 
 ```bash
 rsync -rlptD --delete --chmod=D755,F644 dist/ <SERVER-USER>@<SERVER-HOST>:<SERVER-DIR>/
 ```
 
-- `<SERVER-USER>`、`<SERVER-HOST>`、`<SERVER-DIR>` 换成服务器账号、地址与站点目录。
-- `--delete` 会删除目标目录里多余的文件，第一次上传前确认目标目录只放站点文件。
+- **静态路由匹配**：各路由均输出目录级 `index.html`，Nginx 直接按静态目录托管，无需额外配置 URL 重写规则。
+- **静态资源长缓存**：`/_astro/` 与 `/fonts/` 目录下的文件名带内容哈希，建议配置一年期 `immutable` 强缓存。
+- **HTTPS 与安全头**：启用 HTTPS 后须用 `https://` 重新构建，Nginx 不读 `_headers`，安全头需写入 Nginx 配置。
 
-</details>
-
-<details>
-<summary>Nginx 站点配置</summary>
+Nginx 静态站点与长缓存配置参考：
 
 ```nginx
 server {
@@ -130,41 +78,24 @@ server {
   root <SERVER-DIR>;
   index index.html;
 
-  location /_astro/ {
-    add_header Cache-Control "public, max-age=31536000, immutable";
-  }
-
-  location /fonts/ {
+  location ~ ^/(_astro|fonts)/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
   }
 }
 ```
 
-- `<HOST-NAME>` 换成域名，`<SERVER-DIR>` 换成站点目录的绝对路径。
-- 改完先用 `nginx -t` 检查，再重新加载 Nginx。
-- 需要与 `public/_headers` 等价的响应头时，在 Nginx 里单独配置，该文件不会被 nginx 读取。
+修改配置后先执行 `nginx -t` 校验语法，再重载 Nginx 服务。
 
-</details>
+## 发布前校验与上线核查
 
-## 发布前检查
-
-发布前在本地跑一次完整检查，并带上站点地址：
+发布前建议执行十步完整校验，子目录部署可加跑 `npm run check:subpath` 扫描缺部署 base 等站内链接问题：
 
 ```bash
 SITE_URL=<SITE-URL> npm run verify
 ```
 
-- `verify` 十步依次跑：`check`（类型检查与源码守卫）、`build`、字体覆盖、页面快照、测试、编辑器岛测试，以及产物、布局、触摸目标与横向溢出四项守卫。
-- 缺站点地址会在产物检查一步失败；只跑 `npm run build` 不能代替测试与产物检查。
-- 子目录部署时再跑一次 `npm run check:subpath`：它以 `package.json` 的 `homepage` 推导子路径，真实构建一次并扫描重复 base、不可解析 URL 与缺部署 base 的站内 URL。
-- 全部通过再发布。`verify` 会改写 `tests/fixtures/` 的页面快照，快照有变化时与改动一起提交。
+- **十步覆盖**：串联 16 项源码检查、构建、字体覆盖率、刷新 `tests/fixtures/` 快照、测试与四项产物检查。
+- **快照同步**：若 `tests/fixtures/` 页面快照因合法改动发生更新，应随本次提交一并纳入版本控制。
+- **上线抽查**：无痕窗口确认首页样式与 WOFF2 字体正常、canonical 指向 `SITE_URL`、子路径无误且 `/admin/` 只读。
 
-## 发布后复查
-
-- 打开首页，确认样式、图片与字体都正常加载。
-- 打开一篇文章，确认正文与分享图正常；分享图地址来自 `SITE_URL`。
-- 抽查站内链接、分页与归档，确认没有指向旧域名或站点根目录。
-- 子目录部署时，确认访问地址带子目录前缀。
-- 浏览器缓存或 CDN 可能保留旧文件，更新后清缓存再检查。
-
-遇到问题时见[常见问题](faq.md)。
+遇到样式失效、图标拦截或时区偏差时，请查阅[常见问题](faq.md)。

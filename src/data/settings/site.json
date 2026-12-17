@@ -1,6 +1,6 @@
 {
   "title": "Versicarium",
-  "description": "Astro-Versicarium 主题演示 Demo：上手指南、内容结构、部署与后台说明，以及每次方向性改动。",
+  "description": "Versicarium · 垄录全功能演示书房：借助部分文章与动态中的异地旅途、日常写作虚构情境，实景呈现纯文本归档、一版一录、分层中文字库与两级时区等真实开源主题特性。",
   "defaultLocale": "zh-CN",
   "timezone": "Asia/Shanghai",
   "titleMaxPercent": 50,
@@ -35,7 +35,7 @@
   "socialLinks": {
     "github": "https://github.com/planetarium1001/astro-versicarium",
     "x": null,
-    "email": "me@planetarium1001.com",
+    "email": "demo@example.com",
     "presetOrder": {
       "github": 1,
       "x": 3,

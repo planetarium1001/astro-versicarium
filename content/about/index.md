@@ -1,70 +1,82 @@
----
----
+你现在翻看的这座站点，是 **Versicarium · 垄录**（`0.2.6`）的官方功能演示站（`demo` 分支）。它没有连着任何一台云端数据库，也没有在暗处跑着付费后台——整座站点的每一篇长文、每一次改版留档、每一张项目卡片和图文动态，全都安静地躺在一个个纯文本文件夹里，构建完只剩一叠干净的静态文件。
 
-这是 Versicarium · 垄录 的示例站。主题代码在 [planetarium1001/astro-versicarium](https://github.com/planetarium1001/astro-versicarium)，`demo` 分支装着一套完整内容，用来演示五个集合、时区写法、后台与部署；模板形态的内容在 `main` 分支。
+## 关于本站的示例内容
 
-站点跑在 0.2.6 上，构建产物是纯静态文件，没有服务端。
+本站点（`demo` 分支）是 Versicarium 主题的官方功能演示站。为完整呈现跨时区时间戳、版本演进与图文动态等能力，站内部分文章与动态中的异地旅途（如东京、伦敦随记）与日常写作情境包含虚构演示设定；项目页展示的 `Versicarium`、`astro-whono` 与 `Astro` 三张项目卡均为真实开源项目与上游致敬，所展示的排版渲染、时区换算、版本抽屉与构建检查也均为主题的真实功能。
 
-## 内容结构
+## 为什么叫「Versicarium · 垄录」
 
-内容放在仓库根的 `content/` 目录。每个条目一个目录，主文件是 `index.md`；图片与附件放在旁边，正文里用相对路径引用，删条目时一起清掉。
+翻开古拉丁语词典，动词 `vertere` 的本义是「翻转、调头」。古人最早用牛耕式（Boustrophedon）在石板或羊皮上写字，笔尖写到行尾，就像农夫扶着犁铧耕到田头一样，折返过来接着开下一道沟——于是田野里的犁沟、诗歌里的诗行、排版里的字行，在拉丁语里共享了同一个词 `versus`。
 
-| 集合 | 入口 | 放什么 |
+从 `versus` 派生出的指小词 `versiculus`，意思是「切分出来的一小行字」；再缀上专门用来收纳器物与标本的场所后缀 `-arium`（就像天文馆 *planetarium*、植物标本馆 *herbarium*），便拼出了 **Versicarium**：一处把散落的短行、长文与历次修订妥帖收存起来的馆舍。
+
+中文名「**垄录**」顺着同一道纹理长出来。田间的土埂叫垄，纸页上笔耕留下的行迹也是垄；写成文字、归入卷宗便成了录。**一行一垄，一版一录**——写东西不必急着追逐流水的热度，像侍弄自留地那样把每一次推敲留在自己的目录里就够了。
+
+## 两个分支的分工与单向同步
+
+在主题仓库 [planetarium1001/astro-versicarium](https://github.com/planetarium1001/astro-versicarium) 里，`main` 与 `demo` 承担着两份截然不同的职责：
+
+| 分支 / 形态 | 定位 | 里面装了什么 |
 | --- | --- | --- |
-| 文章 | `/blog/` | 长文，可按版本组保留多版，也可组成系列 |
-| 项目 | `/projects/` | 项目介绍与版本卡片 |
-| 动态 | `/bits/` | 短记录，带日期、标签与可选图片 |
-| 开发日志 | `/devlog/` | 按项目归档的改动记录 |
-| 关于 | `/about/` | 这一页 |
+| `main`（开箱模板） | 留给新作者直接克隆起步的净室书房 | 精简克制的入门示例与默认设置，克隆下来删掉几篇样稿就能立刻写自己的文章，不夹带冗余的旧版历史包袱 |
+| `demo`（本站陈列馆） | 部署在 GitHub Pages 子路径 `/astro-versicarium/` 的全功能秀场 | 完整实演多版本长文切换、三篇成组的专题系列、多版本项目弹窗、跨时区动态、开发日志抽屉与这一页的全部交互指令 |
 
-草稿写 `draft: true`，只在本机出现，构建后的站点、列表与订阅源都会跳过。归档在 `/archive/`，把文章、项目与日志按年月串起来，可以按集合筛。
+两边的演进严格保持**从 `main` 到站点实例的单向同步**。每当 `main` 分支打磨好新的主题能力，只需在站点分支或派生仓库里执行 `npm run theme:update -- --include-fonts`，脚本就会按 `theme.json` 记录的基准提交逐文件做三方合并：主题组件、自动检查脚本与预切好的字库整套换新，而属于作者自己的 `content/`、`src/data/settings/` 与 `public/images/` 则原封不动地留在原地。
 
-## 部署方式
+## 五个内容抽屉与本地后台
 
-推送 `demo` 分支后，`.github/workflows/pages.yml` 构建 `dist/` 并发布到 GitHub Pages。工作流里两个环境变量决定地址：`SITE_URL=https://planetarium1001.github.io` 与 `ASTRO_VERSICARIUM_BASE_PATH=/astro-versicarium/`，站内链接因此都带 `/astro-versicarium/` 前缀。
+仓库根目录下的 `content/` 只分五个抽屉，每个条目独占一个子目录，主文件统一叫 `index.md`，配图和附件就近放在同目录旁：
 
-本地跑 `npm run dev`，后台在 `http://localhost:4321/admin/`，只在开发环境可写；线上是只读的静态页面。构建用 `npm run build`，预览用 `npm run preview`，发布前带上 `SITE_URL` 跑 `npm run verify`。
+- **文章（`/blog/`）**：承载深度写作，既能用 `series` 编排成按顺序阅读的系列，也能用 `versionGroup` 保留一篇长文跨月重写的多个历史版本；
+- **项目（`/projects/`）**：展示作品卡片，同一 `slug` 的多份版本文档与内联 `versions[]` 早期里程碑会自动聚合成可切换版本的详情弹窗；
+- **动态（`/bits/`）**：记录几句话的日常切片，支持附图灯箱、条目级 IANA 时区与独立署名；
+- **开发日志（`/devlog/`）**：按项目归档的迭代流水账，在时间线上即点即开，并自动反链回对应的项目弹窗；
+- **关于（`/about/`）**：唯一不写 frontmatter 的固定单页，自带友链网格、折叠问答、一键复制名片与社交入口四类专属指令。
 
-主题更新是单向的，main → demo。`npm run theme:update -- --include-fonts` 按文件三方合并，`content/`、`src/data/settings/`、`public/images/` 等站点自有路径不动，字体按主题版本整套更新；`theme.json` 记着来源仓库、分支与基准提交。
+平时在终端跑起 `npm run dev`，访问 `http://localhost:4321/admin/` 就能推开本地后台的门；一旦执行 `npm run build` 发布上线，所有写接口与编辑器脚本在构建期便彻底退场，线上只留纯粹的阅读页面。主题派生自 [cxro/astro-whono](https://github.com/cxro/astro-whono)，采用 MIT 许可开源，目前已完全独立维护。
 
-## 命名由来
+## 常见问题
 
-Versicarium 由拉丁语 `versiculus` 与 `-arium` 拼成。
+:::faq{question="没有数据库，本地后台是怎么保存文章和主题设置的？"}
+只有在本地运行 `npm run dev` 时，后台的五个页面才会挂载可写控件与同源保护接口。你在浏览器里改动的每一项主题设置、拖动的 `_order.json` 排序位次或是上传的条目配图，都会通过带锁的文件事务直接写回仓库的 `content/` 与 `src/data/settings/` 目录；写完用 `git diff` 一眼就能核对每一行变更，确认无误再照常提交发布。
+:::
 
-`versiculus` 是 `versus` 的指小形式。`versus` 出自动词 `vertere`，本义是转：古人用牛耕式书写，一行写到头要转回行首，犁沟、诗行、排版里的行，用的是同一个词。`versiculus` 是这一转里切出来的最小单元，一小行。
+:::faq{question="平时新写一篇文章，每次都要重跑四分钟的字体切片吗？"}
+日常打开 `npm run dev` 写草稿完全不用管字体，即使偶尔敲进几个生僻字，浏览器也会无缝回退到系统字体继续显示。只有当你准备正式发布、且新文章里确实出现了字库尚未收录的新字符时（`npm run font:coverage -- --strict` 会准确提醒你），才需要跑一次 `npm run font:build`；倘若字符集没有新增，`font:subset` 的三层指纹核对会在不到 1 秒内直接跳过重复切字。
+:::
 
-`-arium` 是收存物件的后缀，水族箱、标本馆、天文馆都用它。两段合起来，是把这些短行与版本收进一处的地方。
+:::faq{question="以后升级主题到新版本，会不会冲掉我自己写的文章和改过的配色？"}
+不会。主题内置的 `npm run theme:update` 专门按照「框架代码归上游、内容与设置归站点」的边界设计：三方合并只会更新 `src/`、`scripts/` 等主题实现文件，你的 `content/` 文章目录、`src/data/settings/*.json`（五份文件共八组个性化配置）以及自有图标头像全部受保护跳过。如果只想先看看会改哪些文件，加上 `-- --check` 就能做一次零写入预演。
+:::
 
-中文名垄录顺着这层意思：垄是垄亩，也是笔耕留下的行；录是记录与归档。一行一垄，一版一录。
+:::faq{question="出门旅行时在不同时区写稿，页面上的日期和归档月份会乱跳吗？"}
+从 `0.2.6` 开始，时区分成站点与单篇条目两级：平时不填就自动跟随站点时区（如 `Asia/Shanghai`）；旅途中只要在某篇长文或动态的 frontmatter 加上一行 `timezone: "Asia/Tokyo"`，无偏移的时间就会按当地钟表解释与展示，而 `/archive/` 归档页依然按你写下的日历年月分组，绝不会把月底深夜的稿子误踢进相邻月份。站内那几则标着伦敦与东京时区的旅途短记，正是用来演示这套跨时区时间刻度的虚构示例场景。
+:::
 
-## 来源与许可
-
-这个主题从 [cxro/astro-whono](https://github.com/cxro/astro-whono) 派生，许可是 MIT。`LICENSE` 里两行版权：原作者的 `2026 cxro`，与本站修改的 `2026 Planetarium (modifications)`。
-
-这个仓库已经脱离上游的 fork network。提 Issue、发 PR、推送，都只对着 [planetarium1001/astro-versicarium](https://github.com/planetarium1001/astro-versicarium) 这一个仓库；主题更新认 `theme.json` 里记的来源，不看上游。
-
-## 友链
+## 邻里与同行友链
 
 :::friend{name="Astro" url="https://astro.build"}
-本站使用的静态站点框架，文档与集成入口都在这里。
+驱动整座垄录的静态站点框架，内容集合与零运行时岛屿架构都扎根在这里。
 :::
 
-:::friend{name="Astro 文档" url="https://docs.astro.build"}
-框架官方文档，查配置、路由与集成先看这里。
+:::friend{name="Astro 官方文档" url="https://docs.astro.build"}
+查阅路由、Content Layer 加载器与构建配置时最值得常驻书签的案头手册。
 :::
 
-:::friend{name="Whono" url="https://github.com/cxro/astro-whono"}
-主题的设计起点，双栏布局与本地后台从它的思路来。
+:::friend{name="astro-whono" url="https://github.com/cxro/astro-whono"}
+垄录最初派生自这里的双栏骨架与本地开发台构想，感谢原作者留下的清爽起点。
 :::
 
-:::friend{name="GitHub Pages" url="https://pages.github.com"}
-这个站点用的托管方式，推送后由工作流构建发布。
+:::friend{name="霞鹜文楷 LXGW WenKai" url="https://github.com/lxgw/LxgwWenKai"}
+本站温润舒展的开源中文字体来源之一，经按频切片后陪伴每一页长文阅读。
 :::
 
-## 站点信息
+## 互换友链与站点名片
 
-::site-info{name="Versicarium · 垄录" url="https://planetarium1001.github.io/astro-versicarium/" description="用 Astro 搭的主题示例站：文章、项目、动态、开发日志与关于共用一套目录式内容。"}
+如果你也在维护一座认真写字的独立站点，欢迎把下面这张名片收进你的友链页（点击右上角按钮即可一键复制完整字段）：
 
-## 联系
+::site-info{name="Versicarium · 垄录" url="https://planetarium1001.github.io/astro-versicarium/" description="一行一垄，一版一录——带字库切片与本地后台的目录式 Astro 静态写作主题。"}
+
+## 联系与仓库入口
 
 ::contact-links

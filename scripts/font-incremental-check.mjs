@@ -16,6 +16,7 @@ import {
 import { createPythonShim, readShimCalls, shimSawFontOps } from './font/python-shim.mjs';
 import { collectInputHashes, diffInputs } from './font/inputs.mjs';
 import { TOOLCHAIN_INPUT_KEY } from './font/python.mjs';
+import { isThemeSourceRepo } from './lib/repo-identity.mjs';
 
 /* font-incremental-check：机械断言 PERF-BUILD-01 的增量短路真的生效（ac-10）。
    口径（ac-10）：热跑「不重写产物、不启动 font_ops 子集管线，墙钟 <10s」。
@@ -159,7 +160,13 @@ const main = async () => {
 
   // ---- 1b. 独立锚点：HEAD 清单 + 硬编码面数，发现「清单被截断/换面」 ----
   const headManifest = readHeadManifest();
-  const anchorProblems = collectFaceSetProblems({ expected: headManifest, current: manifest });
+  // 硬面数锚点（base 35 / dlc 82）是主题默认字体集的口径：站点少选几个字体家族就会
+  // 合法地少于这个数，所以只在主题源仓库生效。HEAD 清单锚点对所有仓库都成立。
+  const anchorProblems = collectFaceSetProblems({
+    expected: headManifest,
+    current: manifest,
+    counts: isThemeSourceRepo() ? undefined : null
+  });
   const anchorLabel = headManifest
     ? `HEAD 清单 ${headManifest.faces.length} 面`
     : `仅面数锚点（HEAD 清单不可读）`;

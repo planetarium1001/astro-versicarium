@@ -1,118 +1,130 @@
-# PV / UV 接入
+# 浏览统计接入规范（PV / UV）
 
-## 范围
+主题不内置第三方统计 SDK，默认零统计请求。布局仅渲染标准化 DOM 槽位与隐藏规则，取数与回填逻辑统一写在 `src/scripts/view-stats.ts`：
 
-本篇覆盖：浏览数据槽位的属性契约、写入 API、就绪事件、设置字段、数字格式与取数提示词。前置：读过 [facts.md](facts.md)，能运行 `npm run dev`。
+- **解耦统计后端**：切换 Umami、Plausible 或自建接口无需改动 `.astro` 组件。
+- **零占位降级**：未配置、超时或被拦截时，未填值槽位与分隔符保持隐藏，无空白偏移。
+- **兼容严格 CSP**：不混入第三方内联脚本，保持构建期 sha256 哈希稳定。
 
-## 槽位契约
+后台开关说明见[主题设置](../settings.md#浏览数据)，全局事实见 [facts.md](facts.md)。
 
-- 槽位组件是 `src/components/ViewStats.astro`，由布局传入范围、路径、路由与标题。
-- 外层元素带 `[data-view-stats]`，属性如下。
+## 一、DOM 槽位契约
 
-| 属性 | 含义 | 取值 |
-|---|---|---|
-| `data-view-scope` | 位置范围 | 文章页 `article`；列表页取路径首段，首页 `home` |
-| `data-view-path` | 当前路径 | `Astro.url.pathname` 或布局的 `pathname` |
-| `data-view-route` | 路由标识 | 文章页为规范路径，列表页为 `routePath` |
-| `data-view-title` | 标题 | 条目标题或页面标题，无值时不输出 |
+开启 `ui.json` 的 `showPv` 或 `showUv` 后，`ViewStats.astro` 在两处公开位置输出槽位（`/admin/*` 不渲染也不加载脚本）：
 
-- 每个数字是一个 `[data-view-stat]` 项，值为 `pv` 或 `uv`，初始带 `hidden`。
-- 数字文本写在项内的 `[data-view-stat-value]`。
-- 全部项都隐藏时，整组由 `src/styles/components/view-stats.css` 的 `:has` 规则隐藏，不占位。
-- 文章页槽位在元信息行，由 `onArticleMeta` 控制；其余页面槽位在页脚，由 `onIndexPages` 控制。
-- 后台页不渲染槽位，也不加载接入脚本。
+- **文章详情页**（`onArticleMeta: true`）：标题下方元信息行末尾（`src/layouts/ArticleLayout.astro`）。
+- **首页与列表页**（`onIndexPages: true`）：页脚版权上方居中独占一行（`src/layouts/BaseLayout.astro`）。
 
-## 写入 API
+```html
+<span
+  class="meta-line__item view-stats"
+  data-view-stats
+  data-view-scope="article"
+  data-view-path="/blog/2026-12-01-theme-introduction/"
+  data-view-route="/blog/2026-12-01-theme-introduction/"
+  data-view-title="初见垄录：把文字种回文件夹"
+>
+  <span class="view-stats__item" data-view-stat="pv" hidden>
+    <span class="view-stats__label">浏览</span>
+    <span class="view-stats__value" data-view-stat-value></span>
+  </span>
+  <span class="view-stats__item" data-view-stat="uv" hidden>
+    <span class="view-stats__label">访客</span>
+    <span class="view-stats__value" data-view-stat-value></span>
+  </span>
+</span>
+```
 
-`src/lib/view-stats.ts` 导出以下符号。
+| 容器属性 | 含义与取值规则 |
+| --- | --- |
+| `data-view-scope` | 文章页为 `article`，首页为 `home`，其余页取剥离部署 base 后的路径首段（如 `blog`、`archive`） |
+| `data-view-path` | `Astro.url.pathname`（子路径部署时含 base 前缀） |
+| `data-view-route` | 规范路由：文章页为 `route.canonicalPath`，其余页为剥离部署 base 后的 `routePath` |
+| `data-view-title` | 条目或页面标题；无值时不输出 |
 
-- `resolveViewStats(stat?: 'pv' | 'uv', root: ParentNode = document): HTMLElement[]`
-  - 取当前页全部槽位；传 `stat` 时只取对应种类。
-- `setViewStatValue(item: Element, value: number | string): void`
-  - `item` 可传槽位项，也可传它内部的值元素。
-  - 传槽位项时同时摘掉该项的 `hidden`。
-- `formatViewStatValue(value: number | string): string`
-  - 数字与纯数字文本按千分位输出；其他文本原样返回。
-  - 空值、空白与 `NaN` 返回空串。
-- `dispatchViewStatsReady(): void`
-  - 在 `document` 上派发就绪事件。
-- `VIEW_STATS_READY_EVENT`、`VIEW_STATS_ITEM_SELECTOR`、`VIEW_STATS_VALUE_SELECTOR`
-  - 事件名与两个选择器常量，值分别为 `astro-whono:view-stats-ready`、`[data-view-stat]`、`[data-view-stat-value]`。
+`view-stats.css` 用 `:has(.view-stats__item:not([hidden]))` 控制显隐：子项全 `hidden` 时整组隐藏，`·` 仅在相邻可见子项间显示。
 
-- 写入后槽位立即显示，空值会显示为空数字，因此取数失败时不要调用写入。
-- 格式化行为由 `tests/view-stats.test.ts` 覆盖，改动前先读该用例。
+## 二、写入 API 与设置字段
 
-## 就绪事件
+`src/lib/view-stats.ts` 导出以下常量与工具函数（单测见 `tests/view-stats.test.ts`）：
 
-- 事件名是 `astro-whono:view-stats-ready`，挂在 `document` 上。
-- 派发点在 `src/layouts/BaseLayout.astro`：先加载 `src/scripts/view-stats.ts`，再调用 `dispatchViewStatsReady()`。
-- 加载条件是 `showPv` 或 `showUv` 为真且当前页不是后台页。
-- 在模块顶层注册监听即可收到事件；事件只派发一次。
-- 开关打开但当前页没有槽位时，`resolveViewStats()` 返回空数组，按空结果处理。
+| 导出项 | 说明 |
+| --- | --- |
+| `VIEW_STATS_READY_EVENT` | `'astro-whono:view-stats-ready'`，`BaseLayout.astro` 加载统计模块后在 `document` 上同步派发 |
+| `VIEW_STATS_ITEM_SELECTOR` / `VALUE_SELECTOR` | 选择器常量 `'[data-view-stat]'` 与 `'[data-view-stat-value]'` |
+| `resolveViewStats(stat?, root?)` | 查询当前页 `'pv'`、`'uv'` 或全部槽位元素；无槽位时返回 `[]` |
+| `setViewStatValue(item, value)` | 格式化并写入文本，同时移除 `hidden`；失败或空值时禁止调用 |
+| `formatViewStatValue(value)` | 数字与纯数字串按 `zh-CN` 千分位格式化，非数字文本原样返回，空值或 `NaN` 返回 `""` |
 
-## 接入点
+设置项位于 `src/data/settings/ui.json` 的 `viewStats`（代码默认值在 `src/lib/settings/defaults.ts`）：
 
-- `src/scripts/view-stats.ts` 当前是空模块，只有注释与 `export {}`。
-- 仓库内没有统计服务实现，也没有取数请求。
-- 取数逻辑写在这个文件里，通过 `src/lib/view-stats.ts` 的 API 写入槽位。
-- 不改槽位组件与样式；隐藏、间距与分隔符由主题控制。
-- 设置字段在 `src/data/settings/ui.json` 的 `viewStats` 中。
+| 字段 | 作用 | 代码默认值 |
+| --- | --- | --- |
+| `showPv`、`showUv` | 是否渲染 PV / UV 槽位并加载统计脚本（示例 `ui.json` 已开启） | `false` |
+| `pvLabel`、`uvLabel` | 数字前缀标签（最多 8 字符） | `"浏览"`、`"访客"` |
+| `onArticleMeta` / `onIndexPages` | 是否在文章元信息行 / 首页与列表页页脚显示 | `true` / `true` |
 
-## 设置字段
+## 三、接入实现示例
 
-| 字段 | 作用 | 默认 |
-|---|---|---|
-| `showPv`、`showUv` | 是否渲染浏览量、访客数槽位 | `false`；仓库自带的 `ui.json` 已开启 |
-| `pvLabel`、`uvLabel` | 数字前缀，最多 8 个字符 | 浏览、访客 |
-| `onArticleMeta` | 文章页元信息行显示 | `true` |
-| `onIndexPages` | 列表页页脚显示 | `true` |
+直接在 `src/scripts/view-stats.ts` 编写取数与回填逻辑，无需修改组件与样式。
 
-- 默认值在 `src/lib/settings/defaults.ts` 的 `DEFAULT_UI.viewStats`（`src/lib/theme-settings.ts` 只是读取门面，不导出该常量）。
-- 字段说明与后台操作见[主题设置](../settings.md#浏览数据)。
+### 方式 A：自建计数接口或 Serverless 端点
 
-## 数字格式
+优先读取 `data-view-route`（不受子目录 base 影响）单次请求获取当前页 `pv` 与 `uv`：
 
-- 纯数字按千分位显示：`1234` 输出 `1,234`。
-- 带分隔符的数字文本先归一化再格式化：`" 1,234 "` 输出 `1,234`。
-- 非数字文本原样输出：`1.2万`、`—` 保持原样。
-- 数字来源可以是统计服务返回的数字，也可以是已格式化的文本。
-- 不要手写千分位；统一交给 `setViewStatValue` 或 `formatViewStatValue`。
+```ts
+import { VIEW_STATS_READY_EVENT, resolveViewStats, setViewStatValue } from '../lib/view-stats';
 
-## 取数提示词
+const hydrateViewStats = async () => {
+  const items = resolveViewStats();
+  if (items.length === 0) return;
+  const route = items[0]?.closest<HTMLElement>('[data-view-stats]')?.dataset.viewRoute || location.pathname;
 
-- 下面的提示词可以直接交给本地 Agent。
-- 提示词只要求改接入点，不动主题其他文件。
+  try {
+    const res = await fetch(`/api/stats?route=${encodeURIComponent(route)}`, {
+      headers: { accept: 'application/json' }
+    });
+    if (!res.ok) return;
+    const { pv, uv } = (await res.json()) as { pv?: number | string; uv?: number | string };
+    if (pv !== undefined && pv !== null && pv !== '') {
+      for (const el of resolveViewStats('pv')) setViewStatValue(el, pv);
+    }
+    if (uv !== undefined && uv !== null && uv !== '') {
+      for (const el of resolveViewStats('uv')) setViewStatValue(el, uv);
+    }
+  } catch {
+    // 异常或被拦截时静默跳过，保持 hidden
+  }
+};
+
+document.addEventListener(VIEW_STATS_READY_EVENT, () => void hydrateViewStats());
+```
+
+### 方式 B：对接 Umami
+
+- **只读代理隐藏 Token**：Umami 统计查询接口需鉴权，建议用同域反代或边缘函数持有凭据并返回 `pageviews` 与 `visitors`，前端仅调只读接口填槽。
+- **访问上报**：可在 `view-stats.ts` 调 Umami `/api/send` 并回填，或加载采集脚本；跨域或外链脚本须同步调整下方 CSP。
+
+## 四、CSP 与隐私边界
+
+- **同源反代优先**：`postbuild` 默认写入 `connect-src 'self'`；将统计接口反代至同源路径（如 `/api/stats`）无需改 CSP。
+- **跨域 CSP 配置**：跨域直连或外链脚本须在 `scripts/check-csp.mjs` 的 `buildContentSecurityPolicy()` 扩展白名单。
+- **禁手写 `_headers`**：严禁在 `public/_headers` 手写 CSP，否则构建报错（平台支持见[部署文档](../deploy.md)）。
+- **拦截静默降级**：请求须用 `try / catch` 兜底，无有效值时不调 `setViewStatValue()`，不在控制台抛未捕获错误。
+- **数据最小化**：优先上报脱敏的 `data-view-route`，不上报含查询串的 `location.href`，不构造前端持久化指纹，且排除 `/admin/*`。
+
+## 五、代码 Agent 接入提示词
 
 <details>
-<summary>交给本地 Agent 的取数提示词</summary>
+<summary>浏览统计接入提示词模板</summary>
 
 ```text
-改 src/scripts/view-stats.ts，接入浏览数据取数。只改这一个文件，不改主题其他文件。
+请修改 src/scripts/view-stats.ts，接入页面浏览统计（PV / UV）取数与槽位回填。
 
-导入 src/lib/view-stats.ts 的导出：
-- resolveViewStats(stat?: 'pv' | 'uv', root?: ParentNode): HTMLElement[]  取槽位
-- setViewStatValue(item: Element, value: number | string): void  写入并显示
-- formatViewStatValue(value: number | string): string  千分位格式化
-- VIEW_STATS_READY_EVENT  值为 'astro-whono:view-stats-ready'
-
-页面结构：
-- 外层 [data-view-stats]，带 data-view-scope、data-view-path、data-view-route、data-view-title
-- 每个数字是 [data-view-stat="pv"] 或 [data-view-stat="uv"]，初始带 hidden
-- 数字写在该项内的 [data-view-stat-value]
-
-做法：
-- 在模块顶层注册 document 上的 astro-whono:view-stats-ready 监听。
-- 事件由 src/layouts/BaseLayout.astro 在本模块加载后派发，注册即生效。
-- 用 resolveViewStats('pv') 与 resolveViewStats('uv') 取槽位，按 data-view-path 汇总为一次请求。
-- 统计服务地址从站点设置或环境变量读取，不写死。
-- 返回数字用 setViewStatValue 写入；返回文本原样传入。
-- 请求失败、超时或返回空值时不要写入，槽位保持 hidden。
-- 不新增样式，不修改 ViewStats.astro 与 src/lib/view-stats.ts。
-
-验证：
-- npm run check
-- npm run build
-- npm run dev 后打开文章页与列表页，确认有数字时显示、无数字时不占位
+边界：仅改 src/scripts/view-stats.ts（跨域时同步更新 scripts/check-csp.mjs 的 connect-src，禁在 public/_headers 手写 CSP）；不改 ViewStats.astro、src/lib/view-stats.ts 与 view-stats.css。
+接口（../lib/view-stats）：VIEW_STATS_READY_EVENT、resolveViewStats(stat?, root?)、setViewStatValue(item, value)。
+要求：监听 document 的 VIEW_STATS_READY_EVENT；无槽位时直接返回；按 [data-view-stats] 的 data-view-route 请求 <填入接口地址、方法与响应字段>；仅在返回有效值时调 setViewStatValue，失败或空值静默跳过以保持 hidden。
+验证：npm run check && npx vitest run tests/view-stats.test.ts
 ```
 
 </details>

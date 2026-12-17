@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isThemeSourceRepo } from './lib/repo-identity.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -30,7 +31,13 @@ const versionTag = (version) => `[${version}]`;
  * @param {string} root 仓库根
  * @returns {{ ok: boolean, version: string | null, problems: string[], checks: Array<{ file: string, expected: string, actual: string }> }}
  */
-export const checkReleaseVersion = (root = DEFAULT_ROOT) => {
+/**
+ * @param {string} root 待校验仓库根
+ * @param {{ themeSource?: boolean }} [options]
+ *   `themeSource` 显式指定是否按主题源仓库校验；缺省用 repo-identity 判据。
+ *   测试里用临时目录构造仓库时没有 git 远端，需要显式传 true 才能验证示例内容分支。
+ */
+export const checkReleaseVersion = (root = DEFAULT_ROOT, options = {}) => {
   /** @type {string[]} */
   const problems = [];
   /** @type {Array<{ file: string, expected: string, actual: string }>} */
@@ -89,10 +96,15 @@ export const checkReleaseVersion = (root = DEFAULT_ROOT) => {
   }
 
   {
+    // 示例内容的事实源只在主题源仓库成立：站点有自己的项目卡与版本号，
+    // 不能要求它的 `content/projects/versicarium` 跟着主题版本走。
     const relative = 'content/projects/versicarium/index.md';
-    const text = read(root, relative);
-    const label = text.match(/^versionLabel:\s*"?([^"\n]+)"?\s*$/mu)?.[1]?.trim() ?? '';
-    expect(`${relative} 的 versionLabel`, version, label, (value) => value);
+    const isThemeSource = options.themeSource ?? isThemeSourceRepo(root);
+    if (isThemeSource) {
+      const text = read(root, relative);
+      const label = text.match(/^versionLabel:\s*"?([^"\n]+)"?\s*$/mu)?.[1]?.trim() ?? '';
+      expect(`${relative} 的 versionLabel`, version, label, (value) => value);
+    }
   }
 
   return { ok: problems.length === 0, version, problems, checks };

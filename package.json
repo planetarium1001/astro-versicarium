@@ -56,6 +56,8 @@
     "font:coverage": "node ./scripts/font-coverage.mjs",
     "font:report": "node ./scripts/font-report.mjs",
     "check:import-boundary": "node ./scripts/check-import-boundary.mjs",
+    "check:csp": "node ./scripts/check-csp.mjs",
+    "check:doc-citations": "node ./scripts/check-doc-citations.mjs",
     "check:ci-contract": "node ./scripts/check-ci-contract.mjs",
     "check:font-incremental": "node ./scripts/font-incremental-check.mjs",
     "check:release-version": "node ./scripts/check-release-version.mjs",
@@ -64,8 +66,6 @@
     "check:admin-console-style": "node ./scripts/check-admin-console-style.mjs",
     "test:islands": "VITEST_ISLANDS=1 vitest run --config ./tests/vitest.islands.config.ts",
     "check:content-corpus": "node ./scripts/check-content-corpus.mjs",
-    "check:csp": "node ./scripts/check-csp.mjs",
-    "check:doc-citations": "node ./scripts/check-doc-citations.mjs",
     "postbuild": "node ./scripts/check-csp.mjs"
   },
   "dependencies": {
@@ -107,12 +107,12 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "remark-smartypants": "^3.0.2",
-    "sharp": "^0.35.6",
     "svelte": "^5.59.2",
     "typescript": "^5.9.3",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "sharp": "^0.35.6"
   },
   "overrides": {
     "ajv": "8.20.0",

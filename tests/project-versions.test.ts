@@ -7,12 +7,18 @@ vi.mock('astro:content', () => ({
 import { getCollection } from 'astro:content';
 import { getArchiveRows, getProjectVersionHistory } from '../src/lib/archive';
 import {
+
   buildProjectGroups,
   getProjectAnchorAliases,
   resolveProjectAnchor,
   type ProjectEntryData,
   type ProjectEntryLike
 } from '../src/lib/project-routing';
+
+import { isThemeSourceRepo } from '../scripts/lib/repo-identity.mjs';
+
+/** 示例内容/品牌资产的断言只在主题源仓库成立；站点实例用自己的内容与资产。 */
+const THEME_SOURCE_REPO = isThemeSourceRepo();
 
 const getCollectionMock = vi.mocked(getCollection);
 
@@ -391,7 +397,7 @@ describe('项目弹窗样式契约', () => {
     expect(css).toMatch(/\.project-version-notice[\s\S]*?font-size:\s*12px/);
   });
 
-  it('示例内容是单版本项目：稳定 slug + versionLabel，历史目录回落逻辑由 project-routing 夹具覆盖', async () => {
+  it.runIf(THEME_SOURCE_REPO)('示例内容是单版本项目：稳定 slug + versionLabel，历史目录回落逻辑由 project-routing 夹具覆盖', async () => {
     const { readdir } = await import('node:fs/promises');
     const path = await import('node:path');
     const projectDirs = (await readdir(path.join(process.cwd(), 'content/projects'), { withFileTypes: true }))

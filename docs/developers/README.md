@@ -1,41 +1,29 @@
 # 开发文档
 
-## 范围
+Versicarium 单仓维护双运行态：生产构建纯静态站（`output: 'static'`），开发环境（`output: 'server'`）启用写盘后台。
 
-本篇覆盖：开发文档的篇目、每篇职责与常见改动入口。前置：Node.js 22.23.4+，仓库能本地运行，见[安装与运行](../install.md)。
+改动前请确认单向依赖、单一事实源与校验门禁。本地需 Node.js 22.23.4+（`.nvmrc` 锁 `24.22.1`），见[安装与运行](../install.md)。
 
-## 篇目
+## 文档目录
 
-| 文档 | 内容 |
-| --- | --- |
-| [architecture.md](architecture.md) | 目录分层、模块边界、数据流、路由模型、运行模式、设置与时区解析、布局与样式、Markdown 管线、构建流程 |
-| [依赖与工具链基线](dependencies.md) | 依赖升级、override 治理、审计豁免与复测流程 |
-| [development.md](development.md) | 环境与 Node 解析、全部命令、`check` 与 `verify` 链路、源码与产物守卫、字体管线、测试组织、浏览器约定、CI |
-| [content.md](content.md) | 五个集合与条目加载、日期与时区解析与显示、各集合字段、版本组路由与内容系列、图片与附件、Markdown 插件与白名单、居中写法与摘要清洗、末尾链接组、关于页指令 |
-| [admin.md](admin.md) | 五个后台页面、八组设置、站点时区控件、保存与冲突、写作与条目时区写回、字段文案、资源、快照、API 分组、生产边界 |
-| [deploy.md](deploy.md) | 产物与运行模式、`main` / `demo` 分支、六个工作流、构建期变量、Pages 与 base、`check:subpath`、其他托管 |
-| [release.md](release.md) | 版本策略、Release Please、Release 工作流、五处版本一致性、产物命名、发布清单、`theme.json` 基准、下载与校验 |
-| [provenance.md](provenance.md) | 与 Whono 的派生关系、MIT 许可、脱离 fork network、`theme:update` 三方合并、站点自有路径 |
-| [favicon.md](favicon.md) | 图标字段校验、生成器输出、品牌源图与派生图、根路径接管、后台上传、反向代理放行 |
+| 文档 | 覆盖范围与变更入口 | 关键边界约束 |
+| --- | --- | --- |
+| [architecture.md](architecture.md) | 目录分层、`public-chrome`、数据流、路由、设置解析、样式与构建 | `check:import-boundary` 上限与零后台依赖 |
+| [content.md](content.md) | 五集合 `entryDirLoader`、13 种日期与时区、schema、版本系列与 Markdown | 同步核对 schema、纯函数路由与后台写盘计划 |
+| [admin.md](admin.md) | 五管理页、八组设置事务、时区控件、零 diff 写盘、排序与安全门禁 | 补丁写回、`revision` 乐观锁与 `requireDevOnly` |
+| [architecture-admin-subsystem.md](architecture-admin-subsystem.md) | 管理端子系统化：六层架构、`admin-request.ts` 传输层、状态通道与迁移 | 遵守六层单向依赖与统一请求契约 |
+| [development.md](development.md) | 工具链、npm 脚本、`check`/`verify` 十步链、字体管线、测试与快照 | 保持 `check`/`verify` 顺序与快照 `SITE_URL` 同源 |
+| [dependencies.md](dependencies.md) | 依赖升级、`overrides` 治理、生产安全审计豁免与回归复测 | 满足 `audit:prod` 与依赖兼容要求 |
+| [deploy.md](deploy.md) | 产物结构、`main`/`demo` 双分支、六个工作流、子路径校验与托管 | 通过 `check:subpath` 三类检测与 `check:ci-contract` |
+| [release.md](release.md) | 五处版本号同源校验、Release 工作流、归档命名与 `theme.json` | 保持 `check:release-version` 五处版本一致 |
+| [provenance.md](provenance.md) | Whono 派生关系、MIT 许可、`theme:update` 合并边界与自有资产保护 | 区分主题维护路径与站点自有资产路径 |
+| [favicon.md](favicon.md) | 图标校验、构建前派生、品牌分享图、根路径接管、上传与反代配置 | 维护 `predev`/`prebuild` 清单与静态优先级 |
 
-## 改动入口速查
+## 工程规范
 
-| 要改什么 | 看哪篇 |
-| --- | --- |
-| 加内容字段、改日期与时区显示、改路由 | [content.md](content.md) |
-| 改后台页面、设置校验、站点时区控件、条目时区写回 | [admin.md](admin.md) |
-| 加命令、改检查链、改字体生成、改测试位置 | [development.md](development.md) |
-| 改部署分支、工作流、构建期变量 | [deploy.md](deploy.md) |
-| 改版本号、Release 配置、附件命名 | [release.md](release.md) |
-| 改主题同步范围或合并行为 | [provenance.md](provenance.md) |
-| 改页面结构、模块边界、样式组织 | [architecture.md](architecture.md) |
-| 改站点图标、上传限制、换品牌源图与分享图 | [favicon.md](favicon.md) |
+- **源码为唯一基准**：默认值与文案以源码为准，动态统计统一记入 [facts.md](../agents/facts.md)。
+- **禁改生成物**：生成字体 CSS、`public/fonts/`、`tools/*.json`、`tests/fixtures/` 与 `dist/` 由脚本生成。
+- **时区集中维护**：口径仅在 [content.md](content.md#日期与时区解析) 与 [facts.md](../agents/facts.md) 维护。
+- **提交前验证**：运行 `npm run verify`（需 `SITE_URL`），见 [development.md](development.md#verify-的十个步骤)。
 
-## 约定
-
-- 事实以源码与 `package.json` 为准，命令、路径、版本都能在仓库核实。
-- `src/styles/fonts.generated.css`、`src/styles/fonts.dlc.generated.css`、`public/fonts/`、`tools/font-manifest.json`、`tools/favicon-generated.json`、`tools/brand-images.json`、`public/images/site/generated/`、`tests/fixtures/`、`dist/` 是生成物，不手改。
-- 提交前跑 `SITE_URL=<SITE-URL> npm run verify`，链路顺序见 [development.md](development.md#verify-的十个步骤)。
-- 站点时区的优先级、条目时区与展示口径只在 [content.md](content.md) 与 [facts.md](../agents/facts.md) 记一份；改动时先核 `src/utils/site-timezone.ts`、`src/lib/entry-timezone.ts` 与 `src/content.config.ts`。
-
-使用文档见[使用文档索引](../README.md)，Agent 用的仓库地图与事实台账见 [Agent 文档](../agents/README.md)。
+使用者指南见[使用文档索引](../README.md)；协作规范与事实台账见 [Agent 文档](../agents/README.md)。

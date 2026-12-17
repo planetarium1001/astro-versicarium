@@ -300,7 +300,8 @@ describe('PERF-BUILD-01：增量判定（临时目录注入）', () => {
   });
 });
 
-describe('PERF-BUILD-01：117 面的独立锚点', () => {
+describe('PERF-BUILD-01：独立面数锚点', () => {
+  const TOTAL_FACES = FACE_COUNT_ANCHORS.base + FACE_COUNT_ANCHORS.dlc;
   const facesOf = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
       id: `face-${index}`,
@@ -310,13 +311,13 @@ describe('PERF-BUILD-01：117 面的独立锚点', () => {
     }));
 
   it('当前清单覆盖锚点且面数正确时不报问题', () => {
-    const expected = { faces: facesOf(117) };
+    const expected = { faces: facesOf(TOTAL_FACES) };
     expect(collectFaceSetProblems({ expected, current: expected })).toEqual([]);
   });
 
   it('清单被截断（少面）必须报错：自洽校验发现不了这种状态', () => {
-    const expected = { faces: facesOf(117) };
-    const current = { faces: facesOf(117).slice(0, 100) };
+    const expected = { faces: facesOf(TOTAL_FACES) };
+    const current = { faces: facesOf(TOTAL_FACES).slice(0, 100) };
 
     const problems = collectFaceSetProblems({ expected, current });
     expect(problems.some((problem) => problem.includes('截断'))).toBe(true);
@@ -325,8 +326,8 @@ describe('PERF-BUILD-01：117 面的独立锚点', () => {
   });
 
   it('面数正确但 sha256/字节被改也必须报错', () => {
-    const expected = { faces: facesOf(117) };
-    const current = { faces: facesOf(117).map((face) => ({ ...face })) };
+    const expected = { faces: facesOf(TOTAL_FACES) };
+    const current = { faces: facesOf(TOTAL_FACES).map((face) => ({ ...face })) };
     const tampered = current.faces[7];
     expect(tampered).toBeDefined();
     if (!tampered) return;
@@ -338,11 +339,13 @@ describe('PERF-BUILD-01：117 面的独立锚点', () => {
     expect(problems.some((problem) => problem.includes('字节数与锚点不一致'))).toBe(true);
   });
 
-  it('HEAD 锚点不可读时退回面数锚点（35/82 仍然生效）', () => {
-    const current = { faces: facesOf(117).filter((face) => face.dlc || Number(face.id.split('-')[1]) < 35) };
+  it('HEAD 锚点不可读时退回面数锚点（base/dlc 仍然生效）', () => {
+    const current = {
+      faces: facesOf(TOTAL_FACES).filter((face) => face.dlc || Number(face.id.split('-')[1]) < FACE_COUNT_ANCHORS.base)
+    };
 
     expect(collectFaceSetProblems({ expected: null, current })).toEqual([]);
-    expect(collectFaceSetProblems({ expected: null, current: { faces: facesOf(116) } }).length).toBeGreaterThan(0);
+    expect(collectFaceSetProblems({ expected: null, current: { faces: facesOf(TOTAL_FACES - 1) } }).length).toBeGreaterThan(0);
   });
 });
 

@@ -13,6 +13,10 @@
  *   node ./scripts/check-content-corpus.mjs --date-range=2026-10-01..2026-12-31
  *                                                          # 限定条目日期窗口（发布节奏检查）
  *
+ * 「示例内容」规则（不演示版本组）只在主题源仓库生效：站点实例的 `theme.json` 指向主题仓库，
+ * 而自身 `origin` 是自己的仓库，两者不同；主题源仓库两者相同。判据见 `isThemeSourceRepo()`。
+ * 这样真实站点用版本组不会被这条守卫误判，而主题仓库的示例内容仍然保持单一演示口径。
+ *
  * 退出码：0 通过；1 有不合规项。
  */
 
@@ -21,12 +25,34 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
+import { isThemeSourceRepo } from './lib/repo-identity.mjs';
 
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const args = new Set(rawArgs);
 const quiet = args.has('--quiet');
-const rootArgIndex = process.argv.indexOf('--root');
-const ROOT = path.resolve(rootArgIndex > 0 ? process.argv[rootArgIndex + 1] ?? '.' : '.');
-const DATE_RANGE_ARG = process.argv.find((arg) => arg.startsWith('--date-range='));
+const resolveRootArg = () => {
+  const eqArg = rawArgs.find((arg) => arg.startsWith('--root='));
+  if (eqArg !== undefined) {
+    const value = eqArg.slice('--root='.length).trim();
+    if (!value || value.startsWith('-')) {
+      console.error('[check-content-corpus] --root 需要有效目录路径，不能以 - 开头');
+      process.exit(2);
+    }
+    return path.resolve(value);
+  }
+  const rootArgIndex = rawArgs.indexOf('--root');
+  if (rootArgIndex !== -1) {
+    const value = (rawArgs[rootArgIndex + 1] ?? '').trim();
+    if (!value || value.startsWith('-')) {
+      console.error('[check-content-corpus] --root 需要有效目录路径，不能以 - 开头');
+      process.exit(2);
+    }
+    return path.resolve(value);
+  }
+  return path.resolve('.');
+};
+const ROOT = resolveRootArg();
+const DATE_RANGE_ARG = rawArgs.find((arg) => arg.startsWith('--date-range='));
 const DATE_RANGE = (() => {
   if (!DATE_RANGE_ARG) return null;
   const [from, to] = DATE_RANGE_ARG.slice('--date-range='.length).split('..');
@@ -68,8 +94,15 @@ const readEntry = async (file) => {
   return { data: parsed.frontmatter ?? {}, body: parsed.content ?? '' };
 };
 
-/** 去掉围栏代码块：示例里的图片/链接不是真引用。 */
-const stripFences = (body) => body.replace(/^```[\s\S]*?^```/gmu, '');
+/** 去掉围栏代码块（支持缩进围栏与 `~~~`）与行内反引号：示例里的图片/链接不是真引用。 */
+const stripFences = (body) =>
+  body
+    .replace(/^([ \t]*)(`{3,}|~{3,})[\s\S]*?^\1\2[^\n]*$/gmu, '')
+    .replace(/`[^`\n]+`/gu, '');
+
+const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
+const HTML_ATTR_RE = /(?:src|href)=["']([^"'\s]+)["']/gu;
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|avif|svg|gif)$/iu;
 
 const asDateText = (value) => {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -83,12 +116,23 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\
  * 内容系列反过来是 0.2.6 之后补的演示：三篇同一系列的文章正好把系列字段、阅读次序与
  * 公开端的「系列名 N/M」都走一遍，所以 `series*` 不在禁用清单里。
  */
+const THEME_SOURCE_REPO = isThemeSourceRepo(ROOT);
+
 const BANNED_DEMO_FIELDS = [
   'versionGroup',
   'versionLabel',
   'versionName',
   'versionSummary',
   'versionOrder'
+];
+const BANNED_PROSE_FLAGS = [
+  '本文介绍',
+  '我们实现了',
+  '在本文中',
+  '综上所述',
+  '总而言之',
+  'TODO',
+  '待补充'
 ];
 
 const collections = ['blog', 'bits', 'projects', 'devlog', 'about'];
@@ -99,9 +143,31 @@ for (const collection of collections) {
     : await listEntries(path.join(CONTENT_ROOT, collection));
 }
 
-const blogIds = new Set(entries.blog.map((entry) => entry.id));
+const parsedEntries = new Map();
+for (const list of Object.values(entries)) {
+  for (const entry of list) {
+    parsedEntries.set(entry.file, await readEntry(entry.file));
+  }
+}
+
+const blogIds = new Set();
+for (const entry of entries.blog) {
+  const { data } = parsedEntries.get(entry.file);
+  if (data.draft === true) continue;
+  const slug = typeof data.slug === 'string' ? data.slug.trim() : '';
+  const inVersionGroup = typeof data.versionGroup === 'string' && Boolean(data.versionGroup.trim());
+  if (!inVersionGroup && slug) {
+    blogIds.add(slug);
+  } else {
+    blogIds.add(entry.id);
+    if (slug) blogIds.add(slug);
+  }
+}
+
 /** 系列 → 成员，用于成组与次序一致性检查。 */
 const seriesMembers = new Map();
+/** 版本组 → 成员，用于非主题源分支的版本组成组、版本号与 slug 一致性检查。 */
+const versionGroupMembers = new Map();
 
 for (const [collection, list] of Object.entries(entries)) {
   if (list.length === 0) {
@@ -109,7 +175,7 @@ for (const [collection, list] of Object.entries(entries)) {
     continue;
   }
   for (const entry of list) {
-    const { data, body } = await readEntry(entry.file);
+    const { data, body } = parsedEntries.get(entry.file);
     const label = `${collection}/${entry.id}`;
     if (collection === 'about') {
       if (Object.keys(data).length > 0) problems.push(`${label}: 关于页不应写 frontmatter`);
@@ -139,25 +205,49 @@ for (const [collection, list] of Object.entries(entries)) {
       if (!timezone) problems.push(`${label}: timezone 为空；跟随站点时区请整行删掉`);
     }
 
-    const banned = collection === 'projects' ? [] : BANNED_DEMO_FIELDS;
+    const banned = !THEME_SOURCE_REPO || collection === 'projects' ? [] : BANNED_DEMO_FIELDS;
     for (const field of banned) {
       if (Object.prototype.hasOwnProperty.call(data, field)) {
         problems.push(`${label}: 示例内容不再演示 ${field}（版本组字段仍受支持，但示例内容不保留版本组）`);
       }
     }
 
+    if (!THEME_SOURCE_REPO && collection !== 'projects' && data.versionGroup != null) {
+      const group = String(data.versionGroup).trim();
+      if (!group) {
+        problems.push(`${label}: versionGroup 为空；不加入版本组请整行删掉`);
+      } else if (data.draft !== true) {
+        const versionLabel = typeof data.versionLabel === 'string' ? data.versionLabel.trim() : '';
+        const slug = data.slug == null ? null : String(data.slug).trim();
+        const memberDate = asDateText(data.date);
+        const versionOrder = typeof data.versionOrder === 'number' ? data.versionOrder : 0;
+        versionGroupMembers.set(group, [
+          ...(versionGroupMembers.get(group) ?? []),
+          { id: entry.id, label, versionLabel, slug, date: memberDate, versionOrder }
+        ]);
+      }
+    }
+
     // 内容系列：三篇成组才演示得出来，单篇挂 series 只会得到「1/1」。
     if (data.series != null) {
       const series = String(data.series).trim();
-      if (!series) problems.push(`${label}: series 为空；不加入系列请整行删掉`);
-      if (data.seriesName != null && !String(data.seriesName).trim()) {
-        problems.push(`${label}: seriesName 为空；缺省回退 series，不必写空串`);
+      if (!series) {
+        problems.push(`${label}: series 为空；不加入系列请整行删掉`);
+      } else {
+        if (data.seriesName != null && !String(data.seriesName).trim()) {
+          problems.push(`${label}: seriesName 为空；缺省回退 series，不必写空串`);
+        }
+        const order = data.seriesOrder;
+        if (order != null && (!Number.isInteger(order) || order < 0)) {
+          problems.push(`${label}: seriesOrder 应为非负整数`);
+        }
+        if (data.draft !== true) {
+          seriesMembers.set(series, [
+            ...(seriesMembers.get(series) ?? []),
+            { label, name: data.seriesName ?? null, order: order ?? null }
+          ]);
+        }
       }
-      const order = data.seriesOrder;
-      if (order != null && (!Number.isInteger(order) || order < 0)) {
-        problems.push(`${label}: seriesOrder 应为非负整数`);
-      }
-      seriesMembers.set(series, [...(seriesMembers.get(series) ?? []), { label, name: data.seriesName ?? null, order: order ?? null }]);
     } else if (data.seriesName != null || data.seriesOrder != null) {
       problems.push(`${label}: seriesName / seriesOrder 只对系列成员有意义，缺少 series`);
     }
@@ -170,13 +260,30 @@ for (const [collection, list] of Object.entries(entries)) {
     }
 
     const bodyForRefs = stripFences(body);
-    for (const match of bodyForRefs.matchAll(/\]\((\/blog\/[^)\s#]+)/gu)) {
-      const id = decodeURIComponent(match[1].replace(/^\//u, '').replace(/\/$/u, '')).split('/').slice(1).join('/');
-      if (id && !blogIds.has(id)) problems.push(`${label}: 站内链接目标不存在 /blog/${id}/`);
+    for (const match of bodyForRefs.matchAll(/\]\((\/blog\/[^)\s#?]+)/gu)) {
+      const rawPath = match[1].replace(/^\//u, '').replace(/\/$/u, '');
+      let decodedPath;
+      try {
+        decodedPath = decodeURIComponent(rawPath);
+      } catch {
+        problems.push(`${label}: 站内链接包含非法百分号编码 ${match[1]}`);
+        continue;
+      }
+      const id = decodedPath.split('/').slice(1).join('/');
+      if (!id || id === 'rss.xml' || id === 'page' || id.startsWith('page/')) continue;
+      if (!blogIds.has(id)) problems.push(`${label}: 站内链接目标不存在 /blog/${id}/`);
     }
-    for (const match of bodyForRefs.matchAll(/(?:!\[[^\]]*\]\(|(?:src|href)=")([^)"\s]+\.(?:png|jpe?g|webp|avif|svg|gif))"/gu)) {
-      const src = match[1];
-      if (/^https?:/u.test(src) || src.startsWith('/')) continue;
+    const bodyImageRefs = [];
+    for (const match of bodyForRefs.matchAll(MARKDOWN_IMAGE_RE)) {
+      const candidate = (match[1].split(/[?#]/u, 1)[0] ?? '').trim();
+      if (IMAGE_EXT_RE.test(candidate)) bodyImageRefs.push(candidate);
+    }
+    for (const match of bodyForRefs.matchAll(HTML_ATTR_RE)) {
+      const candidate = (match[1].split(/[?#]/u, 1)[0] ?? '').trim();
+      if (IMAGE_EXT_RE.test(candidate)) bodyImageRefs.push(candidate);
+    }
+    for (const src of bodyImageRefs) {
+      if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(src) || src.startsWith('/')) continue;
       if (!existsSync(path.join(path.dirname(entry.file), src))) {
         problems.push(`${label}: 正文引用的图片不存在 ${src}`);
       }
@@ -184,20 +291,52 @@ for (const [collection, list] of Object.entries(entries)) {
     for (const key of ['image', 'icon', 'ogImage']) {
       const value = data[key];
       if (typeof value !== 'string' || !value.trim() || /^https?:/u.test(value)) continue;
+      if (key === 'ogImage' && value.trim() === 'none') continue;
       if (!existsSync(path.join(path.dirname(entry.file), value))) {
         problems.push(`${label}: frontmatter ${key} 引用的图片不存在 ${value}`);
       }
     }
 
-    for (const flag of ['本文介绍', '我们实现了', 'TODO', '待补充']) {
+    for (const flag of BANNED_PROSE_FLAGS) {
       if (body.includes(flag)) problems.push(`${label}: 正文出现模板腔或未完成标记「${flag}」`);
+    }
+  }
+}
+
+// 版本组成组检查：至少 2 个成员，每篇必须有非空字符串 versionLabel，写了 slug 则全组一致。
+for (const [group, members] of versionGroupMembers) {
+  if (members.length < 2) {
+    problems.push(`versionGroup ${group}: 只有 ${members.length} 篇；版本组至少需要 2 个成员`);
+  }
+  for (const member of members) {
+    if (!member.versionLabel) {
+      problems.push(`${member.label}: versionGroup ${group} 的成员必须填写非空字符串 versionLabel`);
+    }
+  }
+  const nonEmptySlugs = new Set(members.map((member) => member.slug).filter(Boolean));
+  if (nonEmptySlugs.size > 1) {
+    problems.push(
+      `versionGroup ${group}: 同一版本组内 slug 必须一致（${[...nonEmptySlugs].join(' / ')}）`
+    );
+  } else if (nonEmptySlugs.size === 1) {
+    const sorted = [...members].sort((left, right) => {
+      const dateDiff = Date.parse(right.date) - Date.parse(left.date);
+      if (!Number.isNaN(dateDiff) && dateDiff !== 0) return dateDiff;
+      const orderDiff = right.versionOrder - left.versionOrder;
+      if (orderDiff !== 0) return orderDiff;
+      return left.id.localeCompare(right.id, 'en');
+    });
+    const latest = sorted[0];
+    if (latest && !latest.slug) {
+      problems.push(`versionGroup ${group}: 最新版 ${latest.label} 缺少版本组共享 slug（${[...nonEmptySlugs][0]}）`);
     }
   }
 }
 
 // 系列成组检查：至少三篇才算演示，成员共享同一个 seriesName，seriesOrder 不重复。
 for (const [series, members] of seriesMembers) {
-  if (members.length < 3) {
+  // 「三篇成组」只是主题仓库的示例口径：真实站点两篇成系列是合法的。
+  if (THEME_SOURCE_REPO && members.length < 3) {
     problems.push(`series ${series}: 只有 ${members.length} 篇；示例内容用三篇一组演示系列阅读`);
     continue;
   }
