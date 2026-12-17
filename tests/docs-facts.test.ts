@@ -7,7 +7,7 @@
  * - DOCS-03：CHANGELOG 不把仓库外的 `research/*` 当交付证据；
  * - DOCS-04：`after-label` / `before-label` 的语义与 `src/lib/entry-display.ts` 一致；
  * - DOCS-05：`check:touch-targets` 另读后台源样式，文档不能再说「只读 dist/」；
- * - DOCS-06：`check-deployment-base` 的第三类检测（缺部署 base）写进了四处文档；
+ * - DOCS-06：`check-deployment-base` 的第三类检测（缺部署 base）写进了双语根文档与三处 docs；
  * - DOCS-07：`docs/agents/facts.md` 的字体清单对着 `tools/font-manifest.json` 校验；
  * - DOCS-08：Node 版本门槛的实际失败点（EBADENGINE 只是警告）与文档字面版本；
  * - DOCS-09：项目 frontmatter 的 `versions[]` / `versionOrder` 在使用文档里有说明；
@@ -17,7 +17,8 @@
  * - DOCS-13：后台五个路由与 facts.md 的表格一致；
  * - DOCS-14：内容集合、`timezone` 字段与日期写法数量与 `src/content.config.ts` / `date-only.ts` 一致；
  * - DOCS-15：`docs/developers/**` 与 `docs/agents/**` 的相对链接都能解析；
- * - DOCS-16：工作流数量、0.2.6 新增测试文件在文档里都能查到。
+ * - DOCS-16：工作流数量、0.2.6 新增测试文件在文档里都能查到；
+ * - DOCS-17：双语根文档 `README.md` 与 `README.zh-CN.md` 均存在且包含语言切换链接。
  */
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
@@ -148,10 +149,10 @@ const collectMarkdownFiles = async (relativeDirectory: string): Promise<string[]
  * 不把 `.nvmrc` 的建议版本（24.22.1）或工作流回退的 `24` 当成版本门槛。
  */
 const NODE_REQUIREMENT_PATTERNS = [
-  /Node\.js\s+v?`?(\d+\.\d+\.\d+)/gu,
-  /Node\s+v?`?(\d+\.\d+\.\d+)\+?/gu,
+  /Node\.js\s+(?:>=?\s*)?v?`?(\d+\.\d+\.\d+)\+?(?:\s+(?:or\s+higher|and\s+above))?/giu,
+  /Node\s+(?:>=?\s*)?v?`?(\d+\.\d+\.\d+)\+?(?:\s+(?:or\s+higher|and\s+above))?/giu,
   /engines\.node[^\n]*?>=?\s*`?(\d+\.\d+\.\d+)/gu,
-  /Node 要求[^\n]*?>=?\s*`?(\d+\.\d+\.\d+)/gu
+  /Node(?:(?:\.js)?\s+requirement|\s*要求)[^\n]*?>=?\s*`?(\d+\.\d+\.\d+)/giu
 ];
 
 const collectNodeRequirementVersions = (markdown: string): string[] =>
@@ -262,13 +263,14 @@ describe('DOCS-06 缺部署 base 的第三类检测写进了文档', () => {
 
   it.runIf(THEME_SOURCE_REPO)('四处文档都补上第三类', async () => {
     for (const file of [
-      'README.md',
+      'README.zh-CN.md',
       'docs/deploy.md',
       'docs/developers/deploy.md',
       'docs/developers/development.md'
     ]) {
       expect(await read(file), file).toContain('缺部署 base');
     }
+    expect((await read('README.md')).toLowerCase(), 'README.md').toContain('missing deployment base');
   });
 });
 
@@ -345,11 +347,16 @@ describe('DOCS-08 Node 版本门槛的实际失败点', () => {
     // 至少覆盖使用入口与事实台账；删除门槛句会先让「必须有字面量」的断言变红。
     const requiredDocs = [
       'README.md',
+      'README.zh-CN.md',
       'docs/install.md',
       'docs/agents/facts.md',
       'docs/developers/development.md'
     ];
-    const files = ['README.md', ...(await collectMarkdownFiles('docs'))];
+    const files = [
+      'README.md',
+      ...(exists('README.zh-CN.md') ? ['README.zh-CN.md'] : []),
+      ...(await collectMarkdownFiles('docs'))
+    ];
     const found = new Map<string, string[]>();
     for (const file of files) {
       const versions = collectNodeRequirementVersions(await read(file));
@@ -578,6 +585,16 @@ describe('DOCS-16 工作流数量与 0.2.6 新增测试位置', () => {
     for (const testFile of NEW_0_2_6_TESTS) {
       expect(exists(testFile), `${testFile} 不存在`).toBe(true);
       expect(`${facts}\n${development}`).toContain(testFile);
+    }
+  });
+});
+
+describe('DOCS-17 双语根文档互链契约', () => {
+  it.runIf(THEME_SOURCE_REPO)('README.md 与 README.zh-CN.md 均存在且包含语言切换链接', async () => {
+    const switcher = '[English](./README.md) | [简体中文](./README.zh-CN.md)';
+    for (const file of ['README.md', 'README.zh-CN.md']) {
+      expect(exists(file), `${file} 应存在`).toBe(true);
+      expect(await read(file), `${file} 应包含语言切换链接`).toContain(switcher);
     }
   });
 });

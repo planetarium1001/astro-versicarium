@@ -7,7 +7,7 @@
 - **单向流向**：更新方向固定为「上游仓库 → 个人站点」，不依赖 GitHub fork 关系。
 - **三方合并**：对比 `theme.json` 基准提交、上游最新提交与本地文件逐一合并，全部无冲突才推进 `commit`。
 - **配置兼容**：仅合并主题源码、公共资源与 `docs/`，新增设置项由代码默认值兜底，不改写本地设置 JSON。
-- **文档边界**：`docs/` 随主题同步更新，站点专属说明请写入受保护的 `README.md` 或自建独立文档。
+- **文档边界**：`docs/` 随主题同步更新，站点专属说明请写入受保护的 `README.md`、`README.zh-CN.md` 或自建独立文档。
 
 ## 站点自有路径保护清单
 
@@ -19,7 +19,7 @@
 | 图像与头像 | `public/images/`、`public/author/` |
 | 字库与样式 | `public/fonts/` 与两份 `fonts*.generated.css` |
 | 工具与快照 | `tools/`、`tests/fixtures/` |
-| 根文件与部署 | `README.md`、`theme.json` 与 `pages.yml` 工作流 |
+| 根文件与部署 | `README.md`、`README.zh-CN.md`、`theme.json` 与 `pages.yml` 工作流 |
 
 字体 CSS 按哈希引用 `public/fonts/` 分片，须成套保留以防 404（`--include-fonts` 仅供官方演示站使用）。自定义逻辑建议拆为独立文件以减少冲突。
 

@@ -17,10 +17,11 @@
  *   - 确有必要的单行（如故意演示反例）在该行末尾加 `<!-- doc-citations:allow -->`；
  *   - 确需整文件豁免时把文件加进 WHITELISTED_FILES 并写明原因。
  *
- * 扫描范围：README.md、CHANGELOG.md（白名单）与 docs/**\/*.md；跳过隐藏目录。
+ * 扫描范围：README.md、README.zh-CN.md（若存在）、CHANGELOG.md（白名单）与 docs/**\/*.md；跳过隐藏目录。
  * 用法：`node ./scripts/check-doc-citations.mjs`（命中即 exit 1）。
  */
 
+import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -28,7 +29,11 @@ import process from 'node:process';
 const ROOT = process.cwd();
 
 /** 扫描的根级文档；CHANGELOG 只计数不判定，原因见文件头。 */
-const ROOT_DOCS = ['README.md', 'CHANGELOG.md'];
+const ROOT_DOCS = [
+  'README.md',
+  ...(existsSync(path.join(ROOT, 'README.zh-CN.md')) ? ['README.zh-CN.md'] : []),
+  'CHANGELOG.md'
+];
 
 const DOCS_DIR = 'docs';
 

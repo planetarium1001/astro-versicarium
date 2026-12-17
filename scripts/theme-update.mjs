@@ -55,7 +55,7 @@ const THEME_FONT_PATHS = [
   'tools/charset-roles.json',
   'tools/charset-frequency.txt'
 ];
-const SITE_OWNED_FILES = new Set(['README.md', 'theme.json', '.github/workflows/pages.yml']);
+const SITE_OWNED_FILES = new Set(['README.md', 'README.zh-CN.md', 'theme.json', '.github/workflows/pages.yml']);
 
 const isThemeFontPath = (filePath) =>
   THEME_FONT_PATHS.some((prefix) => filePath.startsWith(prefix))

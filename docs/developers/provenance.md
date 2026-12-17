@@ -1,6 +1,6 @@
 # 来源与主题同步
 
-直接对模板仓库执行分支级 `git merge` 会导致示例文章、设置与 `README.md` 覆盖站点自有内容。本页记录仓库派生关系、独立维护边界与 `npm run theme:update` 的逐文件三方合并机制。
+直接对模板仓库执行分支级 `git merge` 会导致示例文章、设置及 `README.md`、`README.zh-CN.md` 覆盖自有内容。本页记录派生关系与 `theme:update` 三方合并机制。
 
 ## 派生关系与独立维护边界
 
@@ -49,7 +49,7 @@
 | `content/`、`src/data/settings/` | 站点内容源文件（取自 `site.config.mjs` 的 `CONTENT_ROOT`）与站点设置 JSON 文件 |
 | `public/images/`、`public/author/` | 站点品牌图片、配图与作者头像 |
 | `public/fonts/`、`tools/`、`tests/fixtures/` | 站点 WOFF2 字体资产、字集/图标生成清单与页面渲染测试快照 |
-| 单文件 `SITE_OWNED_FILES` | `README.md`、`theme.json`、`.github/workflows/pages.yml` |
+| 单文件 `SITE_OWNED_FILES` | `README.md`、`README.zh-CN.md`、`theme.json`、`.github/workflows/pages.yml` |
 | 生成字体样式表 | `isGeneratedFontStylesheet` 动态匹配 `src/styles/fonts[.<分层>].generated.css` |
 
 - 传入 `-- --include-fonts` 时，临时放行 `THEME_FONT_PATHS`（`public/fonts/` 与 `tools/` 清单）及生成字体 CSS。

@@ -54,7 +54,7 @@
 | 命令 | 用途 |
 | --- | --- |
 | `npm run capture:docs-images` | 通过 Chrome CDP 重拍 `docs/images/` 的 12 张截图（支持 `--only` / `--base` / `--dev-base`） |
-| `npm run check:doc-citations` | 扫描 `README.md` 与 `docs/**`，禁止出现随源码漂移的文件加行号引用 |
+| `npm run check:doc-citations` | 扫描 `README*` 与 `docs/**`，禁止出现随源码漂移的文件加行号引用 |
 | 其余 15 个 `check:*` 与 `font:check` | 组成 `npm run check` 的源码级守卫，详见下节「`check` 链」17 项清单 |
 | `npm run check:prod-artifacts` | 校验必需页面、sitemap、订阅源、canonical 与生产包中后台的只读隔离 |
 | `npm run check:csp` | 扫描 `dist/` 生成 CSP `sha256` 写入 `dist/_headers`（`-- --check` 仅校验不写盘） |

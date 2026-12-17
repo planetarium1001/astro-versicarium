@@ -47,7 +47,7 @@
 
 ## 六、文档引用规范与机械契约
 
-- `README.md` 与 `docs/**` 严禁出现 `文件:行号`、`#L` 锚点、「文件名 + 第 N 行」及任何 emoji；定位统一写路径加稳定符号名。
+- `README*` 与 `docs/**` 严禁出现 `文件:行号`、`#L` 锚点、「文件名 + 第 N 行」及任何 emoji；定位统一写路径加稳定符号名。
 - 相对链接须可解析；维护命令非占位符 `SITE_URL` 须为 `https://planetarium1001.github.io`，Node.js 下限统一写 `22.23.4`。
 - 修改后台行为或 `docs/admin.md` 时，须与 `scripts/check-doc-contracts.mjs` 的 `CONTRACTS` 保持一致。
 - **门禁**：由 `check:doc-citations`、`check:doc-contracts` 与 `docs-facts.test.ts` 拦截行号漂移与断链。
