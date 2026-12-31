@@ -693,7 +693,7 @@ const CI_REFERENCE = [
   '    timeout-minutes: 45',
   '    steps:',
   '      - name: Checkout',
-  '        uses: actions/checkout@v4',
+  '        uses: actions/checkout@v7',
   '      - run: npm ci',
   '      - run: npm run ci',
   '      - run: git diff --exit-code -- tests/fixtures',
