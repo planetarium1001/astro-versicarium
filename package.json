@@ -89,7 +89,7 @@
     "@iconify-json/simple-icons": "^1.2.108",
     "@lezer/highlight": "^1.2.3",
     "@lucide/svelte": "1.96.0",
-    "@shikijs/rehype": "^4.0.2",
+    "@shikijs/rehype": "^4.8.2",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "^5.1.2",
     "emoji-picker-element": "^1.29.1",
