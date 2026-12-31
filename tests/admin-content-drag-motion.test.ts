@@ -74,6 +74,17 @@ const getGrip = (index: number): HTMLElement =>
 const getGhosts = (): HTMLElement[] =>
   Array.from(document.querySelectorAll('[data-admin-drag-ghost]')) as HTMLElement[];
 
+/**
+ * ghost 的位移断言：只锁「位移值」，不锁 CSS 序列化形态。
+ * jsdom 30 输出 `translate3d(0px, 10px, 0)`，jsdom 31 把第三位规范化为 `0px`，
+ * 两种都合法，锁死字面量会让升级 jsdom 时出现与行为无关的红。
+ */
+const expectGhostTransform = (element: HTMLElement, x: number, y: number): void => {
+  expect(element.style.transform).toMatch(
+    new RegExp(`^translate3d\\(${x}px, ${y}px, 0(px)?\\)$`)
+  );
+};
+
 /** 给行定义稳定 rect：按行高 40 竖排，ghost 与落点判定都依赖它。 */
 /**
  * 与 `mockRowRects` 不同：rect 的 top 按**当前 DOM 次序**算，重排后行会换位。
@@ -433,9 +444,7 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
     expect(ghost.style.height).toBe('40px');
     expect(ghost.style.width).toBe('600px');
     // 位移 = 指针差（纵向 1:1；本次 dx 0）。
-    // jsdom 31 会把 translate3d 的第三位从 0 规范化成 0px，两种序列化都合法，
-    // 断言只锁「位移值对不对」，不锁 CSS 序列化的字面形态。
-    expect(ghost.style.transform).toMatch(/^translate3d\(0px, 10px, 0(px)?\)$/);
+    expectGhostTransform(ghost, 0, 10);
 
     // 原行是占位（保留块级高度，视觉由 CSS 用 outline + opacity 表达）。
     expect(item.getAttribute('data-admin-order-dragging')).toBe('true');
@@ -449,7 +458,7 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
 
     dispatchPointer(grip, 'pointermove', { clientY: 120 });
     expect(getGhosts()).toHaveLength(1);
-    expect(getGhosts()[0]!.style.transform).toBe('translate3d(0px, 60px, 0)');
+    expectGhostTransform(getGhosts()[0]!, 0, 60);
     // 落点变了就实时重排：Beta 从第 2 行落到末位。
     expect(Array.from(getUnit().children).map((row) => row.getAttribute('data-order-id')))
       .toEqual(['slug:a', 'slug:c', 'slug:b']);
