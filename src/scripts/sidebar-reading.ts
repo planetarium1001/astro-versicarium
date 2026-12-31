@@ -108,7 +108,8 @@ const initReader = () => {
 
   // 触摸兜底 + 原生 click：华为等内核会吞 click，但 pointer 事件正常。
   bindTouchActivate(readerBtn, () => applyReader(!isReaderOn()), {
-    disabled: () => readerBtn.hidden
+    // hidden 在新 DOM 类型里是 boolean | "until-found"，这里只要真假值。
+    disabled: () => Boolean(readerBtn.hidden)
   });
 
   // 顶栏高度会随换行/旋转变化，展开态下重新量缓存。

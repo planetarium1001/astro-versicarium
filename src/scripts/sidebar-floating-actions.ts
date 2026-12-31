@@ -228,7 +228,8 @@ const initFloatingStack = () => {
   const resumeDisabled = () => {
     // 先按当前位置重算可见性，再决定是否可用（与原来的 click 逻辑一致）。
     syncResumeButton();
-    return !resumeButton || resumeButton.hidden;
+    // hidden 在新 DOM 类型里是 boolean | "until-found"，这里只要真假值。
+    return !resumeButton || Boolean(resumeButton.hidden);
   };
   const activateResume = () => {
     const fromStored = positionStack.length === 0;
