@@ -23,7 +23,7 @@
 | `content/projects/versicarium/index.md` | 内置示例项目卡片，`versionLabel` 须与包版本保持一致 |
 | `scripts/check-release-version.mjs` | 纳入 `npm run check` 的五处版本号一致性门禁脚本 |
 | `release-please-config.json` | 声明 `node` 发布类型、`0.x` 递增规则与 `rc` 预发布策略 |
-| `.github/workflows/release-please.yml` | 手动触发，调用 `release-please-action@v4` 聚合提交并维护发版 PR |
+| `.github/workflows/release-please.yml` | 手动触发，调用 `release-please-action@v5` 聚合提交并维护发版 PR |
 | `.github/workflows/release.yml` | 手动传入 `tag` 触发；校验标签与包版本、确认 Release 存在后执行 `git archive` 打包上传 |
 | `theme.json`、`scripts/theme-update.mjs` | 三方合并基准记录与下游站点、`demo` 分支同步脚本（字集变动后配 `scripts/font-build.mjs` 重建） |
 

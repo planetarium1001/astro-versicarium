@@ -37,7 +37,7 @@
 | `pages.yml` | 推送 `demo` 或手动 | 解析 Node、`npm ci`、`npm run build`、`check-deployment-base`、部署 `dist/` | `contents: read`、`pages: write`、`id-token: write` |
 | `font.yml` | 手动或 PR 带 `font-rebuild` 标签 | 装 Node/Python、`font:fetch`、`font:build -- --skip-fetch --force`、比对 6 条产物、`font:check` | `contents: read` |
 | `security.yml` | 每周一 03:30 或手动 | 解析 Node、`npm ci`、`npm run audit:prod` | `contents: read` |
-| `release-please.yml` | 手动（`workflow_dispatch`） | 调用 `release-please-action@v4` 维护版本 PR 与 `CHANGELOG.md` | `contents: write`、`pull-requests: write` |
+| `release-please.yml` | 手动（`workflow_dispatch`） | 调用 `release-please-action@v5` 维护版本 PR 与 `CHANGELOG.md` | `contents: write`、`pull-requests: write` |
 | `release.yml` | 手动（传入 `tag`） | 校验标签与包版本、确认 Release 存在、`git archive` 打包与 `SHA256SUMS` 上传 | `contents: write` |
 
 - `ci.yml` 与 `pages.yml` 的域名和子路径均提升至文件顶部 `env:`，派生独立站点只需修改顶部配置与触发分支。
