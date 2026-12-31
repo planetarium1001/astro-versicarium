@@ -433,7 +433,9 @@ describe('admin content drag motion: 指针链路 DOM 契约（ac-28 / ac-29）'
     expect(ghost.style.height).toBe('40px');
     expect(ghost.style.width).toBe('600px');
     // 位移 = 指针差（纵向 1:1；本次 dx 0）。
-    expect(ghost.style.transform).toBe('translate3d(0px, 10px, 0)');
+    // jsdom 31 会把 translate3d 的第三位从 0 规范化成 0px，两种序列化都合法，
+    // 断言只锁「位移值对不对」，不锁 CSS 序列化的字面形态。
+    expect(ghost.style.transform).toMatch(/^translate3d\(0px, 10px, 0(px)?\)$/);
 
     // 原行是占位（保留块级高度，视觉由 CSS 用 outline + opacity 表达）。
     expect(item.getAttribute('data-admin-order-dragging')).toBe('true');
